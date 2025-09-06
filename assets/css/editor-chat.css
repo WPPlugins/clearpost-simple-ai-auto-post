@@ -1,0 +1,334 @@
+/**
+ * Editor Chat Styles
+ *
+ * Styles for the AI Editor Chat component in the WordPress Block Editor
+ *
+ * @package Simple_Ai_Auto_Post
+ * @since 1.1.3
+ */
+
+/* Import existing design system for consistency */
+@import url('./design-system.css');
+
+/* Model selector styling */
+.saiap-model-selector {
+    margin-bottom: 16px;
+    padding: 12px;
+    background-color: #f6f7f7;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+}
+
+.saiap-model-selector label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #1e1e1e;
+}
+
+.saiap-model-selector select {
+    width: 100%;
+    padding: 6px 8px;
+    font-size: 13px;
+    border: 1px solid #8c8f94;
+    border-radius: 3px;
+    background-color: #fff;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.saiap-model-selector select:focus {
+    border-color: #007cba;
+    box-shadow: 0 0 0 1px #007cba;
+    outline: none;
+}
+
+.saiap-chat-body-wrapper {
+    position: relative;
+    height: 60vh;
+}
+
+/* Chat Container Overrides */
+.saiap-editor-chat-wrapper .components-panel__body .is-opened .components-panel__body-title {
+    display: none;
+}
+
+.saiap-editor-chat-wrapper .cs-main-container {
+    height: 100% !important;
+    border-radius: 8px;
+    border: 1px solid var(--neutral-border, #E5E7EB);
+    background-color: #fff;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    display: flex !important;
+    flex-direction: column !important;
+}
+
+.saiap-editor-chat-wrapper .cs-chat-container {
+    height: 100% !important;
+}
+
+.saiap-editor-chat-wrapper .cs-message-input__tools .cs-button--send {
+    align-self: center;
+}
+
+.saiap-editor-chat-wrapper .cs-message-list {
+    background-color: var(--neutral-bg);
+    padding-top: 12px;
+    padding-bottom: 12px;
+    padding-left: 0;
+    padding-right: 0;
+}
+
+/* Message Styling */
+.saiap-editor-chat-wrapper .cs-message {
+    margin-bottom: 12px;
+    font-size: 14px;
+    line-height: 1.4;
+}
+
+.saiap-editor-chat-wrapper .cs-message--incoming {
+    margin-right: auto;
+}
+
+.saiap-editor-chat-wrapper .cs-message--incoming .cs-message__content {
+    background-color: transparent;
+    color: var(--text-primary, #1F2937);
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+}
+
+.saiap-editor-chat-wrapper .cs-message--outgoing {
+    border-radius: 12px 12px 4px 12px;
+    max-width: 85%;
+    margin-left: auto;
+}
+
+.saiap-editor-chat-wrapper .cs-message--outgoing .cs-message__content {
+    background-color: var(--primary-color, #1E3A8A);
+    color: #fff;
+}
+
+.saiap-editor-chat-wrapper .cs-message__content {
+    font-size: 14px;
+    line-height: 1.4;
+    word-wrap: break-word;
+}
+
+/* Message Input Styling */
+.saiap-editor-chat-wrapper .cs-message-input {
+    border-top: 1px solid var(--neutral-border, #E5E7EB);
+    background-color: #fff;
+    padding: 0;
+}
+
+.saiap-editor-chat-wrapper .cs-message-input__content-editor {
+    border: 1px solid var(--neutral-border, #E5E7EB);
+    border-radius: 0;
+    padding: 12px;
+    font-size: 14px;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: #fff;
+    min-height: 62px;
+    max-height: 144px;
+    overflow-y: auto;
+    margin: 0;
+}
+
+.saiap-editor-chat-wrapper .cs-message-input__content-editor:focus {
+    outline: 2px solid var(--primary-hover, #3B82F6);
+    outline-offset: 1px;
+    border-color: var(--primary-color, #1E3A8A);
+}
+
+.saiap-editor-chat-wrapper .cs-message-input__content-editor[data-placeholder]:empty::before {
+    content: attr(data-placeholder);
+    color: var(--text-placeholder, #9CA3AF);
+    font-style: italic;
+}
+
+/* Send Button */
+.saiap-editor-chat-wrapper .cs-button--send {
+    background-color: var(--primary-color, #1E3A8A) !important;
+    color: #fff !important;
+    border: none !important;
+    border-radius: 50% !important;
+    width: 32px !important;
+    height: 32px !important;
+    margin: 8px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    cursor: pointer !important;
+    transition: background-color 0.2s ease-in-out !important;
+}
+
+.saiap-editor-chat-wrapper .cs-message-input__content-editor-wrapper {
+    padding: 0 !important;
+    margin-left: .2em !important;
+}
+
+.saiap-editor-chat-wrapper .cs-button--send:hover {
+    background-color: var(--primary-hover, #3B82F6) !important;
+}
+
+.saiap-editor-chat-wrapper .cs-button--send:disabled {
+    background-color: var(--text-placeholder, #9CA3AF) !important;
+    cursor: not-allowed !important;
+}
+
+.saiap-editor-chat-wrapper .cs-button--send svg {
+    fill: #fff !important;
+    width: 16px !important;
+    height: 16px !important;
+}
+
+/* Typing Indicator */
+.saiap-editor-chat-wrapper .cs-typing-indicator {
+    background-color: #fff;
+    border: 1px solid var(--neutral-border, #E5E7EB);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 12px;
+    font-size: 14px;
+    color: var(--text-secondary, #6B7280);
+    font-style: italic;
+}
+
+.saiap-editor-chat-wrapper .cs-typing-indicator__content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.saiap-editor-chat-wrapper .cs-typing-indicator__dots {
+    display: flex;
+    gap: 4px;
+}
+
+.saiap-editor-chat-wrapper .cs-typing-indicator__dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background-color: var(--primary-color, #1E3A8A);
+    animation: typing-pulse 1.4s infinite ease-in-out;
+}
+
+.saiap-editor-chat-wrapper .cs-typing-indicator__dot:nth-child(1) {
+    animation-delay: -0.32s;
+}
+
+.saiap-editor-chat-wrapper .cs-typing-indicator__dot:nth-child(2) {
+    animation-delay: -0.16s;
+}
+
+@keyframes typing-pulse {
+    0%, 80%, 100% {
+        opacity: 0.3;
+        transform: scale(0.8);
+    }
+    40% {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+/* Panel Integration */
+.components-panel__body.is-opened>.components-panel__body-title {
+    display: none;
+}
+
+.saiap-editor-chat-wrapper .components-panel__body {
+    padding: 0;
+}
+
+.saiap-editor-chat-wrapper .components-panel__body-title {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text-primary, #1F2937);
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--neutral-border, #E5E7EB);
+    margin-bottom: 0;
+}
+
+/* Chat Info Section */
+.saiap-chat-info {
+    margin-top: 10px;
+    padding: 12px 16px;
+    font-size: 12px;
+    color: var(--text-secondary, #6B7280);
+    background-color: var(--neutral-bg);
+    border-top: 1px solid var(--neutral-border, #E5E7EB);
+}
+
+.saiap-chat-info p {
+    margin: 0 0 5px 0;
+    line-height: 1.4;
+}
+
+.saiap-chat-info p:last-child {
+    margin-bottom: 0;
+}
+
+.saiap-chat-info strong {
+    color: var(--text-primary, #1F2937);
+    font-weight: 600;
+}
+
+.saiap-chat-info em {
+    font-style: italic;
+    color: var(--text-placeholder, #9CA3AF);
+}
+
+/* Responsive Design */
+@media (max-width: 782px) {
+    .saiap-editor-chat-wrapper .cs-main-container {
+        height: 300px !important;
+    }
+    
+    .saiap-editor-chat-wrapper .cs-message {
+        font-size: 13px;
+    }
+    
+    .saiap-editor-chat-wrapper .cs-message-input__content-editor {
+        font-size: 13px;
+        padding: 6px 10px;
+        min-height: 32px;
+    }
+    
+    .saiap-editor-chat-wrapper .cs-button--send {
+        width: 28px !important;
+        height: 28px !important;
+    }
+    
+    .saiap-editor-chat-wrapper .cs-button--send svg {
+        width: 14px !important;
+        height: 14px !important;
+    }
+}
+
+/* Accessibility Improvements */
+.saiap-editor-chat-wrapper .cs-message-input__content-editor:focus-visible {
+    outline: 2px solid var(--primary-hover, #3B82F6);
+    outline-offset: 2px;
+}
+
+.saiap-editor-chat-wrapper .cs-button--send:focus-visible {
+    outline: 2px solid var(--primary-hover, #3B82F6);
+    outline-offset: 2px;
+}
+
+/* High Contrast Mode */
+@media (prefers-contrast: high) {
+    .saiap-editor-chat-wrapper .cs-message--incoming {
+        border-width: 2px;
+    }
+    
+    .saiap-editor-chat-wrapper .cs-message-input__content-editor {
+        border-width: 2px;
+    }
+    
+    .saiap-editor-chat-wrapper .cs-button--send {
+        border: 2px solid #fff !important;
+    }
+}

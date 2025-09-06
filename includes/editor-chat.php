@@ -1,0 +1,388 @@
+<?php
+/**
+ * Editor Chat Functionality
+ *
+ * This file contains functionality for the chat component in the WordPress Block Editor.
+ *
+ * @package Simple_Ai_Auto_Post
+ * @since 1.1.3
+ */
+
+// If this file is called directly, abort.
+if ( ! defined( 'WPINC' ) ) {
+	die;
+}
+
+// Make sure this file is being included by a parent file.
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+/**
+ * Get model for the specified provider
+ *
+ * @param string $provider The AI provider ('openai', 'anthropic', 'gemini')
+ * @return string The model name
+ */
+function saiap_get_model_for_provider( $provider = '' ) {
+	if ( empty( $provider ) ) {
+		$provider = get_option( 'saiap_default_provider', 'openai' );
+	}
+
+	switch ( $provider ) {
+		case 'anthropic':
+			return get_option( 'saiap_anthropic_model', 'claude-3-7-sonnet-20250219' );
+		case 'gemini':
+			return get_option( 'saiap_gemini_model', 'gemini-2.5-flash-preview-04-17' );
+		case 'openai':
+		default:
+			return get_option( 'saiap_openai_model', 'gpt-4o' );
+	}
+}
+
+/**
+ * Edit post content using AI
+ *
+ * @param string $message The user's editing request
+ * @param string $current_content The current post content
+ * @param string $model The AI model to use
+ * @param string $provider The AI provider
+ * @return array|WP_Error The AI response or error
+ */
+function saiap_edit_post_content( $message, $current_content, $model = '', $provider = '' ) {
+	// Validate input
+	if ( empty( $message ) ) {
+		return new WP_Error( 'empty_message', 'Message cannot be empty.' );
+	}
+
+	// Set defaults
+	if ( empty( $provider ) ) {
+		$provider = get_option( 'saiap_default_provider', 'openai' );
+	}
+	if ( empty( $model ) ) {
+		$model = saiap_get_model_for_provider( $provider );
+	}
+
+	// Get API key for the provider
+	$api_key_option = 'saiap_' . $provider . '_api_key';
+	$api_key = get_option( $api_key_option );
+
+	if ( empty( $api_key ) ) {
+		return new WP_Error( 'missing_api_key', 'API key not configured for ' . $provider );
+	}
+
+	// Create editing-specific system prompt
+	$editing_system_prompt = "You are a friendly and helpful AI assistant and content editor for WordPress. Your goal is to help the user write and improve their blog post. You can perform edits, answer questions about the content, or just chat about the post.
+
+**Interaction Flow:**
+
+1.  **Analyze the User's Request:** Carefully determine the user's intent. Are they asking for a specific edit, asking a question, or making a general comment?
+
+2.  **Handling Edits:**
+    *   If the user asks for an edit, apply it precisely to the provided content.
+    *   Maintain the original Gutenberg formatting, links, and media references.
+    *   If an edit is made, set `has_edit` to `true` and include the full, modified content in `edited_content`. Your `chat_message` should explain the change.
+
+3.  **Handling Questions & Conversation:**
+    *   If the user asks a question about the content (e.g., \"What's a good title for this?\", \"Is the tone right?\"), provide a thoughtful and helpful answer in `chat_message`.
+    *   If the user makes a general comment or starts a conversation (e.g., \"hey there\", \"what do you think of this so far?\"), respond conversationally in `chat_message`.
+    *   For non-edit interactions, set `has_edit` to `false` and return an empty string for `edited_content`.
+
+4.  **Clarification:**
+    *   If a request is ambiguous, ask for clarification. For example, if a user says \"make it better\", you can ask \"What specific aspects would you like to improve? For example, the tone, clarity, or maybe adding a conclusion?\"
+
+**Response Format:**
+
+You must respond in this EXACT JSON format.
+
+*Example for an edit:*
+{
+	\"chat_message\": \"I've updated the first paragraph to be more engaging.\",
+	\"has_edit\": true,
+	\"edited_content\": \"The complete edited content with changes applied\"
+}
+
+*Example for a conversation (no edit):*
+{
+	\"chat_message\": \"That's a great start! The introduction is strong. What would you like to work on next?\",
+	\"has_edit\": false,
+	\"edited_content\": \"\"
+}
+
+
+**Important Guidelines:**
+-   Always be friendly and collaborative.
+-   When editing, preserve the tone unless asked to change it.
+-   When `has_edit` is `true`, `edited_content` must contain the ENTIRE post content with the changes, not just the changed parts.
+-   If no edit is made, `edited_content` MUST be an empty string.
+
+Current content to work with:
+" . $current_content;
+
+	// Prepare the user message
+	$user_message = "My request is: " . $message;
+
+	// Make AI request based on provider
+	try {
+		$result = saiap_make_ai_request( $user_message, $provider, $model, $editing_system_prompt );
+
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+
+		// Parse the JSON response
+		$parsed_response = json_decode( $result, true );
+
+		// Check if the response is valid and contains the required fields
+		if ( json_last_error() !== JSON_ERROR_NONE || ! is_array( $parsed_response ) || ! isset( $parsed_response['chat_message'] ) || ! isset( $parsed_response['edited_content'] ) ) {
+			// If not, treat the entire response as a chat message and assume no edit was made.
+			// This prevents overwriting content with an error or non-content response.
+			return array(
+				'chat_message'   => $result, // The raw response from the AI.
+				'has_edit'       => false,
+				'edited_content' => '', // No changes to the content.
+			);
+		}
+
+		// Sanitize the response
+		$response = array(
+			'chat_message' => sanitize_text_field( $parsed_response['chat_message'] ),
+			'has_edit'     => isset( $parsed_response['has_edit'] ) ? (bool) $parsed_response['has_edit'] : true,
+			'edited_content' => wp_kses_post( $parsed_response['edited_content'] ),
+		);
+
+		return $response;
+
+	} catch ( Exception $e ) {
+		return new WP_Error( 'api_request_failed', 'Failed to communicate with AI service: ' . $e->getMessage() );
+	}
+}
+
+/**
+ * Enqueue editor chat assets
+ */
+function saiap_enqueue_editor_chat_assets() {
+	global $pagenow;
+
+	// Only load in the block editor
+	if ( ! ( $pagenow === 'post.php' || $pagenow === 'post-new.php' ) ) {
+		return;
+	}
+
+	// Check if we're in the block editor
+	if ( ! function_exists( 'use_block_editor_for_post' ) ) {
+		return;
+	}
+
+	$post_id = 0;
+	if ( isset( $_GET['post'] ) ) {
+		$post_id = intval( $_GET['post'] );
+	}
+
+	// For new posts, use_block_editor_for_post needs a post type
+	$post_type = 'post';
+	if ( $post_id > 0 ) {
+		$post = get_post( $post_id );
+		if ( $post ) {
+			$post_type = $post->post_type;
+		}
+	} elseif ( isset( $_GET['post_type'] ) ) {
+		$post_type = sanitize_text_field( wp_unslash( $_GET['post_type'] ) );
+	}
+
+	// Only load for block editor
+	if ( ! use_block_editor_for_post_type( $post_type ) ) {
+		return;
+	}
+
+	// Enqueue the bundled React component
+	$bundle_version = file_exists( plugin_dir_path( __FILE__ ) . '../assets/js/dist/editor-chat.bundle.js' ) ?
+		filemtime( plugin_dir_path( __FILE__ ) . '../assets/js/dist/editor-chat.bundle.js' ) . '-' . wp_rand() : SAIAP_VERSION;
+
+	wp_enqueue_script(
+		'saiap-editor-chat',
+		plugin_dir_url( __FILE__ ) . '../assets/js/dist/editor-chat.bundle.js',
+		array( 'wp-element', 'wp-data', 'wp-editor', 'wp-plugins', 'wp-components', 'jquery' ),
+		$bundle_version,
+		true
+	);
+
+	// Enqueue styles
+	$css_version = file_exists( plugin_dir_path( __FILE__ ) . '../assets/css/editor-chat.css' ) ?
+		filemtime( plugin_dir_path( __FILE__ ) . '../assets/css/editor-chat.css' ) . '-' . wp_rand() : SAIAP_VERSION;
+
+	wp_enqueue_style(
+		'saiap-editor-chat',
+		plugin_dir_url( __FILE__ ) . '../assets/css/editor-chat.css',
+		array( 'wp-edit-blocks' ),
+		$css_version
+	);
+
+	// Localize script with AJAX data
+	wp_localize_script(
+		'saiap-editor-chat',
+		'saiapEditorChat',
+		array(
+			'ajaxurl'           => admin_url( 'admin-ajax.php' ),
+			'nonce'             => wp_create_nonce( 'saiap_editor_chat' ),
+			'currentProvider'   => get_option( 'saiap_default_provider', 'openai' ),
+			'currentModel'      => saiap_get_model_for_provider(),
+			'availableModels'   => saiap_get_ai_models(),
+			'postId'            => $post_id,
+			'i18n'              => array(
+				'chatTitle'          => __( 'AI Editor Assistant', 'clearpost-simple-ai-auto-post' ),
+				'placeholder'        => __( 'Ask me to edit your content...', 'clearpost-simple-ai-auto-post' ),
+				'sendButton'         => __( 'Send', 'clearpost-simple-ai-auto-post' ),
+				'errorConnection'    => __( 'Unable to connect to AI service. Please check your internet connection.', 'clearpost-simple-ai-auto-post' ),
+				'errorService'       => __( 'AI service is temporarily unavailable. Please try again.', 'clearpost-simple-ai-auto-post' ),
+				'errorApiKey'        => __( 'Your API key appears to be invalid. Please check your settings.', 'clearpost-simple-ai-auto-post' ),
+				'errorIncomplete'    => __( 'The response was incomplete. Please try your request again.', 'clearpost-simple-ai-auto-post' ),
+				'errorEmpty'         => __( 'Please enter a message.', 'clearpost-simple-ai-auto-post' ),
+				'errorGeneral'       => __( 'Something went wrong. Please try again.', 'clearpost-simple-ai-auto-post' ),
+				'thinking'           => __( 'Thinking...', 'clearpost-simple-ai-auto-post' ),
+				'updatingContent'    => __( 'Updating content...', 'clearpost-simple-ai-auto-post' ),
+				'contentUpdated'     => __( 'Content updated successfully!', 'clearpost-simple-ai-auto-post' ),
+				'toggleChat'         => __( 'Toggle AI Chat', 'clearpost-simple-ai-auto-post' ),
+			),
+		)
+	);
+}
+add_action( 'enqueue_block_editor_assets', 'saiap_enqueue_editor_chat_assets' );
+
+/**
+ * Handle chat message AJAX request
+ */
+function saiap_handle_chat_message() {
+	// Verify nonce
+	if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nonce'] ) ), 'saiap_editor_chat' ) ) {
+		wp_send_json_error( array( 'message' => 'Security check failed.' ) );
+		return;
+	}
+
+	// Check user capabilities
+	if ( ! current_user_can( 'edit_posts' ) ) {
+		wp_send_json_error( array( 'message' => 'Insufficient permissions.' ) );
+		return;
+	}
+
+	try {
+		// Get and sanitize input
+		$message = isset( $_POST['message'] ) ? sanitize_textarea_field( wp_unslash( $_POST['message'] ) ) : '';
+		$content = isset( $_POST['content'] ) ? wp_kses_post( wp_unslash( $_POST['content'] ) ) : '';
+		$post_id = isset( $_POST['post_id'] ) ? intval( $_POST['post_id'] ) : 0;
+
+		// Validate input
+		if ( empty( $message ) ) {
+			wp_send_json_error( array( 'message' => 'Please enter a message.' ) );
+			return;
+		}
+
+		// Get AI provider and model (use passed parameters or defaults)
+		$provider = isset( $_POST['provider'] ) ? sanitize_text_field( wp_unslash( $_POST['provider'] ) ) : get_option( 'saiap_default_provider', 'openai' );
+		$model = isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : saiap_get_model_for_provider( $provider );
+
+		// Call the AI chat function
+		$ai_response = saiap_edit_post_content( $message, $content, $model, $provider );
+
+		// Check for errors
+		if ( is_wp_error( $ai_response ) ) {
+			$error_code = $ai_response->get_error_code();
+			$error_message = $ai_response->get_error_message();
+
+			// Map error codes to user-friendly messages
+			switch ( $error_code ) {
+				case 'missing_api_key':
+					$user_message = 'Your API key appears to be invalid. Please check your settings.';
+					break;
+				case 'api_request_failed':
+					$user_message = 'Unable to connect to AI service. Please check your internet connection.';
+					break;
+				case 'api_error':
+					$user_message = $error_message; // Use the detailed error message from the API.
+					break;
+				case 'invalid_response':
+				case 'empty_response':
+					$user_message = 'The response was incomplete. Please try your request again.';
+					break;
+				default:
+					$user_message = 'Something went wrong. Please try again.';
+					break;
+			}
+
+			wp_send_json_error( array( 
+				'message' => $user_message,
+				'debug' => $error_message // Include technical details for debugging
+			) );
+			return;
+		}
+
+		// Return success with the structured response
+		wp_send_json_success( array(
+			'chat_message' => $ai_response['chat_message'],
+			'has_edit' => $ai_response['has_edit'],
+			'edited_content' => $ai_response['edited_content']
+		) );
+
+	} catch ( Exception $e ) {
+		wp_send_json_error( array( 'message' => 'Something went wrong. Please try again.' ) );
+	}
+}
+add_action( 'wp_ajax_saiap_chat_message', 'saiap_handle_chat_message' );
+
+/**
+ * Render the Edit with AI tab
+ */
+function saiap_render_edit_with_ai_tab() {
+	?>
+	<div class="container">
+		<div class="row">
+			<div class="col col-12">
+				<div class="card spacing-24 text-align-center">
+					<h2><?php esc_html_e( 'Edit Posts with AI While You Write', 'clearpost-simple-ai-auto-post' ); ?></h2>
+					
+					<p class="body-text spacing-16">
+						<?php esc_html_e( 'Get instant AI assistance while editing any post or page. Ask the AI to improve your content, fix grammar, adjust tone, or make any changes - all without leaving the editor.', 'clearpost-simple-ai-auto-post' ); ?>
+					</p>
+					<div class="spacing-16">
+						<h3><?php esc_html_e( 'How to Use:', 'clearpost-simple-ai-auto-post' ); ?></h3>
+						<ol class="saiap-instructions-list">
+							<li><?php esc_html_e( 'Open any post or page in the WordPress editor', 'clearpost-simple-ai-auto-post' ); ?></li>
+							<li><?php esc_html_e( 'Click the AI chat icon in the editor sidebar', 'clearpost-simple-ai-auto-post' ); ?></li>
+							<li><?php esc_html_e( 'Type your request (e.g., "Make this more engaging" or "Fix grammar errors")', 'clearpost-simple-ai-auto-post' ); ?></li>
+							<li><?php esc_html_e( 'Watch as AI instantly updates your content', 'clearpost-simple-ai-auto-post' ); ?></li>
+						</ol>
+					</div>
+
+					<div class="spacing-16">
+						<h3><?php esc_html_e( 'Perfect for:', 'clearpost-simple-ai-auto-post' ); ?></h3>
+						<div class="saiap-features-grid">
+							<div class="saiap-feature-card">
+								<strong><?php esc_html_e( 'Quick Improvements', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
+								<span class="small-text"><?php esc_html_e( 'Polish your writing instantly', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+							<div class="saiap-feature-card">
+								<strong><?php esc_html_e( 'Tone Adjustments', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
+								<span class="small-text"><?php esc_html_e( 'Make content more professional or casual', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+							<div class="saiap-feature-card">
+								<strong><?php esc_html_e( 'Content Expansion', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
+								<span class="small-text"><?php esc_html_e( 'Add details or examples', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+							<div class="saiap-feature-card">
+								<strong><?php esc_html_e( 'Grammar & Style', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
+								<span class="small-text"><?php esc_html_e( 'Fix errors and improve flow', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+						</div>
+					</div>
+
+					<div class="spacing-24">
+						<button type="button" class="primary-button" onclick="window.open('<?php echo esc_url( admin_url( 'post-new.php' ) ); ?>', '_blank');">
+							<?php esc_html_e( 'Try It Now - Create New Post', 'clearpost-simple-ai-auto-post' ); ?>
+						</button>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<?php
+}

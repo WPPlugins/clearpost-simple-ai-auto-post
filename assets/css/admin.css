@@ -1,0 +1,189 @@
+/* Admin styles using our design system */
+
+.saiap-context-display {
+    margin-top: 24px;
+}
+
+.saiap-context-section {
+    background-color: #fff;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 24px;
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.saiap-context-section h4 {
+    margin-top: 0;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--neutral-border);
+    color: var(--text-primary);
+    font-size: 18px;
+}
+
+.saiap-context-content {
+    margin-bottom: 16px;
+}
+
+.saiap-context-content ul {
+    margin-left: 24px;
+}
+
+.saiap-context-content p:first-child {
+    margin-top: 0;
+}
+
+.saiap-context-content p:last-child {
+    margin-bottom: 0;
+}
+
+.saiap-edit-mode textarea {
+    width: 100%;
+    min-height: 150px;
+    margin-bottom: 16px;
+    padding: 8px;
+    border: 1px solid var(--neutral-border);
+    border-radius: 4px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 576px) {
+    .saiap-context-section {
+        padding: 12px;
+    }
+    
+    .saiap-context-section h4 {
+        font-size: 16px;
+    }
+}
+
+/* Form elements */
+.saiap-admin-page input[type="text"],
+.saiap-admin-page input[type="password"],
+.saiap-admin-page select,
+.saiap-admin-page textarea {
+    border: 1px solid var(--neutral-border);
+    border-radius: 4px;
+    padding: 8px;
+    width: 100%;
+    max-width: 100%;
+}
+
+.saiap-admin-page input[type="checkbox"] {
+    margin-right: 8px;
+}
+
+/* Tab navigation */
+.saiap-admin-page .nav-tab-wrapper {
+    margin-bottom: 0px;
+}
+
+.saiap-admin-page .nav-tab {
+    background-color: #fff;
+    border: 1px solid var(--neutral-border);
+    border-bottom: none;
+    color: var(--text-primary);
+    padding: 8px 16px;
+    margin-right: 4px;
+    border-radius: 4px 4px 0 0;
+    transition: all 0.2s ease-in-out;
+}
+
+.saiap-admin-page .nav-tab:hover {
+    background-color: var(--neutral-bg);
+}
+
+.saiap-admin-page .nav-tab-active {
+    background-color: var(--primary-color);
+    color: #fff;
+    border-color: var(--primary-color);
+}
+
+.saiap-admin-page .nav-tab-active:hover {
+    background-color: var(--primary-hover);
+}
+
+/* Notice styling */
+.saiap-admin-page .notice {
+    background-color: #fff;
+    border-left: 4px solid var(--primary-color);
+    box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.1);
+    padding: 16px;
+    margin: 16px 0;
+    border-radius: 0 4px 4px 0;
+}
+
+.saiap-admin-page .notice-success {
+    border-left-color: var(--success-color);
+}
+
+.saiap-admin-page .notice-warning {
+    border-left-color: var(--warning-color);
+}
+
+/* Loading state */
+.saiap-loading {
+    position: relative;
+    pointer-events: none;
+    opacity: 0.7;
+}
+
+.saiap-loading::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, #E5E7EB 25%, #F9FAFB 50%, #E5E7EB 75%);
+    background-size: 200% 100%;
+    animation: pulse 1.5s infinite;
+    opacity: 0.7;
+    border-radius: 12px;
+}
+
+.saiap-notification {
+    position: fixed;
+    bottom: 20px;
+    right: 20px;
+    padding: 10px 15px;
+    border-radius: 4px;
+    color: #fff;
+    font-size: 14px;
+    z-index: 100000;
+    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+    opacity: 0.9;
+    animation: saiap-fade-in 0.3s ease-out;
+}
+
+.saiap-notification.success {
+    background-color: #46b450;
+}
+
+.saiap-notification.error {
+    background-color: #dc3232;
+}
+
+@keyframes saiap-fade-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 0.9;
+        transform: translateY(0);
+    }
+}
+
+/* Premium Feature Notice Styles for Site Context */
+.saiap-site-context-premium-notice {
+    margin: 0 0 20px 0;
+}
+
+.saiap-site-context-premium-notice p {
+    margin: 8px 0;
+}
+
+.saiap-site-context-premium-notice p:last-child {
+    margin-bottom: 0;
+}

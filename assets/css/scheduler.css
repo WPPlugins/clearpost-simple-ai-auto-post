@@ -1,0 +1,118 @@
+/* Post Scheduler Page Styles */
+.saiap-scheduler-page .scheduler-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 16px;
+    margin-top: 20px;
+}
+
+.saiap-scheduler-page .day-column {
+    background-color: #f9f9f9;
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    display: flex;
+    flex-direction: column;
+}
+
+.saiap-scheduler-page .day-header {
+    padding: 12px;
+    border-bottom: 1px solid #ddd;
+    background-color: #f0f0f0;
+    text-align: center;
+}
+
+.saiap-scheduler-page .day-header .day-name {
+    font-weight: 600;
+    font-size: 16px;
+}
+
+.saiap-scheduler-page .day-header .day-date {
+    font-size: 13px;
+    color: #555;
+}
+
+.saiap-scheduler-page .prompt-card-wrapper {
+    padding: 12px;
+    flex-grow: 1;
+}
+
+.saiap-scheduler-page .prompt-card {
+    background: #fff;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    padding: 12px;
+    min-height: 120px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+}
+
+.saiap-scheduler-page .prompt-card.empty {
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    color: #888;
+}
+
+.saiap-scheduler-page .prompt-card .prompt-content p {
+    margin: 0;
+    font-size: 14px;
+}
+
+.saiap-scheduler-page .prompt-card .prompt-actions {
+    margin-top: 12px;
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Modal Styles */
+.saiap-modal {
+    display: none; /* Hidden by default */
+    position: fixed; /* Stay in place */
+    z-index: 1000; /* Sit on top */
+    left: 0;
+    top: 0;
+    width: 100%; /* Full width */
+    height: 100%; /* Full height */
+    overflow: auto; /* Enable scroll if needed */
+    background-color: rgba(0,0,0,0.4); /* Black w/ opacity */
+}
+
+.saiap-modal-content {
+    background-color: #fefefe;
+    margin: 15% auto; /* 15% from the top and centered */
+    padding: 20px;
+    border: 1px solid #888;
+    width: 80%;
+    max-width: 500px;
+    border-radius: 4px;
+}
+
+.saiap-modal-content h2 {
+    margin-top: 0;
+}
+
+.saiap-modal-content textarea {
+    width: 100%;
+    margin-bottom: 16px;
+}
+
+.saiap-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* Premium Feature Notice Styles */
+.saiap-scheduler-premium-notice {
+    margin: 0 0 20px 0;
+}
+
+.saiap-scheduler-premium-notice p {
+    margin: 8px 0;
+}
+
+.saiap-scheduler-premium-notice p:last-child {
+    margin-bottom: 0;
+} 
