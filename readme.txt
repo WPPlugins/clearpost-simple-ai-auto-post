@@ -3,15 +3,15 @@ Contributors: purposego
 Tags: ai content generator, ai writer, gpt, claude, gemini
 Requires at least: 5.0
 Tested up to: 6.8
-Stable tag: 1.1.5
+Stable tag: 1.1.7
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
-ClearPost accelerates your content creation with AI, in WordPress. Prompt history, Gutenberg native chat editor, the latest AI models, & more.
+Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day to build traffic and rank higher - automatically.
 
 == Description ==
 
-**Imagine posting great content every day.** . Generate draft posts in one click with native Gutenberg blocks. See your full prompt history to reuse your best prompts. Use any of the top AI models from OpenAI, Anthropic, and Google Gemini. Automatically embed links in ACF fields.
+**Imagine posting great content every day.** Watch as the AI learns your site, then automatically researches and schedules posts to fit your SEO plan. Generate draft posts in one click with native formatting. See your full prompt history to reuse your best prompts. Use any of the top AI models from OpenAI, Anthropic, and Google Gemini. Automatically embed links (perfect for directories).
 
 **No more copy-pasting from ChatGPT.** Generate content directly as WordPress Gutenberg blocks with proper formatting. Focus on creating more great content that people actually want to read - not on tedious copy-pasting and fiddling with formatting.
 
@@ -36,7 +36,7 @@ We initially built this plugin to generate high-quality content for our own dire
 
 = Premium Version Features (Totally Optional) =
 
-**AI that knows your style** - Go further, faster with our Content Analysis AI Agent.
+**AI that knows your style** - Go further, faster with our Site Context AI Agent.
 
 * **Site Context AI agent** - scans and indexes your existing posts to understand your unique voice, formatting patterns, style, and topics, for 10x more relevant results - instantly.
 * **Your style, reproduced effortlessly** - the agent creates custom AI instructions based on your site's existing content, so new posts automatically match your established style. Replaces hours of frustrating prompt engineering.
@@ -49,7 +49,7 @@ ClearPost will always be free to use. Our premium cloud service gives users acce
 
 = How It Works =
 
-1. **Setup**: Enter your LLM provider API key, choose your AI model, choose your post type, and write a prompt for the post you want to create.
+1. **Setup**: Enter your OpenAI, Anthropic, or Gemini API key, choose your AI model, choose your post type, and write a prompt for the post you want to create.
 
 2. **Generate**: Click "Generate Post" to create a draft post with Gutenberg blocks and optional links.
 
@@ -139,8 +139,9 @@ The content analysis AI agent scans and indexes your existing posts to understan
 
 == Screenshots ==
 
-1. ClearPost main interface, showing your customizable settings: Prompt, post type, model, and link field.
-2. Preview of what happens when you generate a draft post. Just click the draft post to edit and publish.
+1. A post generated with ClearPost to target specific long-tail keyword, showcasing automated categories and automated linking for a directory site.
+2. ClearPost main interface, showing your customizable settings and capabilities: Use the latest models, reuse prompts, and generate any post type.
+2. Just tell the AI Editor Agent what you want changed, and it will apply the edits. Post editing on hyperspeed, loaded up with context of your whole marketing strategy.
 
 = Third Party Services =
 

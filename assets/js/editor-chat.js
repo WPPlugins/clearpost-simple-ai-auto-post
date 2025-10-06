@@ -269,11 +269,6 @@ const EditorChatComponent = () => {
 					))}
 				</select>
 			</div>
-			<div style={{ marginTop: "10px", fontSize: "12px !important", color: "#666", "marginLeft": "0.75rem", "marginRight": "0.75rem" }}>
-				<p style={{ marginTop: "5px" }}>
-					<em>Try "Make this more engaging" or "Add a conclusion paragraph"</em>
-				</p>
-			</div>
 		</PanelBody>
 	);
 };
@@ -297,6 +292,7 @@ const EditorChatPlugin = () => {
 			>
 				<div className="saiap-editor-chat-wrapper">
 					<EditorChatComponent />
+					<ImageSearchWidget />
 				</div>
 			</PluginSidebar>
 		</>
@@ -311,3 +307,113 @@ registerPlugin('saiap-editor-chat', {
 
 // Export for potential testing
 export default EditorChatComponent;
+
+/**
+ * Lightweight Image Search Widget injected below the chat component
+ */
+const ImageSearchWidget = () => {
+  const [isOpen, setIsOpen] = React.useState(false);
+  const [isLoading, setIsLoading] = React.useState(false);
+  const [error, setError] = React.useState('');
+  const [results, setResults] = React.useState([]);
+  const [selectedIndex, setSelectedIndex] = React.useState(-1);
+
+  const { postContent, postTitle, postId } = useSelect((select) => {
+    const editor = select('core/editor');
+    const post = editor.getCurrentPost();
+    return {
+      postContent: editor.getEditedPostContent(),
+      postTitle: post?.title || '',
+      postId: post ? post.id : 0
+    };
+  }, []);
+
+  const guessQuery = () => {
+    if (postTitle && postTitle.trim().length > 0) return postTitle.trim();
+    const text = (postContent || '').replace(/<[^>]+>/g, ' ').trim();
+    return text.split(/\s+/).slice(0, 6).join(' ');
+  };
+
+  const searchImages = async () => {
+    setIsLoading(true);
+    setError('');
+    try {
+      const q = guessQuery();
+      const url = `${window.saiapEditorChat.restUrl}/image-search?q=${encodeURIComponent(q)}&num=3`;
+      const resp = await fetch(url, { headers: { 'X-WP-Nonce': window.saiapEditorChat.restNonce } });
+      const data = await resp.json();
+      if (!resp.ok || !data?.results) throw new Error(data?.error || data?.message || window.saiapEditorChat.i18n.imageSearchError);
+      setResults(data.results);
+      setSelectedIndex(-1);
+    } catch (e) {
+      setError(window.saiapEditorChat.i18n.imageSearchError);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const selectImage = async () => {
+    if (selectedIndex < 0 || !results[selectedIndex]) return;
+    const chosen = results[selectedIndex];
+    try {
+      const resp = await fetch(`${window.saiapEditorChat.restUrl}/image-select`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-WP-Nonce': window.saiapEditorChat.restNonce
+        },
+        body: JSON.stringify({
+          postId: postId,
+          imageUrl: chosen.fullImageUrl,
+          alt: chosen.title || '',
+          sourceAttribution: {
+            sourcePageUrl: chosen.sourcePageUrl || '',
+            title: chosen.title || ''
+          }
+        })
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        throw new Error(err?.error || err?.message || 'failed');
+      }
+      setIsOpen(false);
+      setResults([]);
+      setSelectedIndex(-1);
+      // Best-effort toast
+      if (window.wp && wp.data && wp.data.dispatch) {
+        try { wp.data.dispatch('core/notices').createNotice('success', window.saiapEditorChat.i18n.imageSetSuccess, { isDismissible: true }); } catch (e) {}
+      }
+    } catch (e) {
+      setError(window.saiapEditorChat.i18n.errorGeneral);
+    }
+  };
+
+  return (
+    <div className="saiap-image-widget" style={{ padding: '12px' }}>
+      <button className="button" onClick={() => { setIsOpen((o) => !o); if (!isOpen) { searchImages(); } }}>
+        {window.saiapEditorChat.i18n.findImages}
+      </button>
+      {isOpen && (
+        <div className="saiap-image-picker" style={{ marginTop: '12px' }}>
+          {isLoading && <div>{window.saiapEditorChat.i18n.thinking}</div>}
+          {error && <div style={{ color: '#b32d2e' }}>{error}</div>}
+          {!isLoading && !error && (
+            <div className="saiap-image-picker-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
+              {results.map((r, idx) => (
+                <div key={idx} className={`saiap-image-card ${selectedIndex === idx ? 'saiap-image-selected' : ''}`} style={{ border: selectedIndex === idx ? '2px solid #2271b1' : '1px solid #ddd', padding: '4px', cursor: 'pointer' }} onClick={() => setSelectedIndex(idx)}>
+                  <img src={r.thumbnailUrl || r.fullImageUrl} alt={r.title || ''} style={{ width: '100%', height: '100px', objectFit: 'cover' }} />
+                  <div style={{ fontSize: '11px', marginTop: '4px' }} title={r.title}>{r.title}</div>
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ marginTop: '8px' }}>
+            <button className="button button-primary" disabled={selectedIndex < 0} onClick={selectImage}>
+              {window.saiapEditorChat.i18n.useAsFeatured}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

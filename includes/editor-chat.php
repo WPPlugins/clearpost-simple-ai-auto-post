@@ -31,12 +31,12 @@ function saiap_get_model_for_provider( $provider = '' ) {
 
 	switch ( $provider ) {
 		case 'anthropic':
-			return get_option( 'saiap_anthropic_model', 'claude-3-7-sonnet-20250219' );
+			return get_option( 'saiap_anthropic_model', 'claude-sonnet-4-20250514' );
 		case 'gemini':
-			return get_option( 'saiap_gemini_model', 'gemini-2.5-flash-preview-04-17' );
+			return get_option( 'saiap_gemini_model', 'gemini-2.5-pro' );
 		case 'openai':
 		default:
-			return get_option( 'saiap_openai_model', 'gpt-4o' );
+			return get_option( 'saiap_openai_model', 'gpt-5' );
 	}
 }
 
@@ -225,6 +225,8 @@ function saiap_enqueue_editor_chat_assets() {
 		array(
 			'ajaxurl'           => admin_url( 'admin-ajax.php' ),
 			'nonce'             => wp_create_nonce( 'saiap_editor_chat' ),
+			'restUrl'           => esc_url_raw( get_rest_url( null, 'simple-ai-auto-post/v1' ) ),
+			'restNonce'         => wp_create_nonce( 'wp_rest' ),
 			'currentProvider'   => get_option( 'saiap_default_provider', 'openai' ),
 			'currentModel'      => saiap_get_model_for_provider(),
 			'availableModels'   => saiap_get_ai_models(),
@@ -243,6 +245,11 @@ function saiap_enqueue_editor_chat_assets() {
 				'updatingContent'    => __( 'Updating content...', 'clearpost-simple-ai-auto-post' ),
 				'contentUpdated'     => __( 'Content updated successfully!', 'clearpost-simple-ai-auto-post' ),
 				'toggleChat'         => __( 'Toggle AI Chat', 'clearpost-simple-ai-auto-post' ),
+				'findImages'         => __( 'Find Featured Image', 'clearpost-simple-ai-auto-post' ),
+				'selectImage'        => __( 'Select an image', 'clearpost-simple-ai-auto-post' ),
+				'useAsFeatured'      => __( 'Use as Featured Image', 'clearpost-simple-ai-auto-post' ),
+				'imageSearchError'   => __( 'Image search failed. Please try again.', 'clearpost-simple-ai-auto-post' ),
+				'imageSetSuccess'    => __( 'Featured image set!', 'clearpost-simple-ai-auto-post' ),
 			),
 		)
 	);

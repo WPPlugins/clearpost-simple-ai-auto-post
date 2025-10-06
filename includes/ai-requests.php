@@ -69,9 +69,8 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 				'Content-Type' => 'application/json',
 			),
 			'body' => wp_json_encode( array(
-				'model' => $model ?: 'gpt-4o',
+				'model' => $model ?: 'gpt-5',
 				'messages' => $messages,
-				'max_tokens' => 4096,
 				'tool_choice' => array( 'type' => 'function', 'function' => array( 'name' => 'json_responder') ),
 				'tools'       => array(
 					array(
@@ -145,7 +144,6 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 		$request_body = array(
 			'model'       => $model ?: 'claude-sonnet-4-20250514',
 			'messages'    => $anthropic_messages,
-			'max_tokens'  => 4096,
 			'tool_choice' => array( 'type' => 'tool', 'name' => 'json_responder' ),
 			'tools'       => array( $tool_schema ),
 		);
@@ -337,7 +335,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
  * @param string $provider The AI provider (openai or anthropic)
  * @return array Generated content with title, content, link and link title
  */
-function saiap_generate_post_content( $prompt, $model = 'gpt-4o', $provider = 'openai' ) {
+function saiap_generate_post_content( $prompt, $model = 'gpt-5', $provider = 'openai' ) {
 	// Prepare the request data
 	$request_data = array(
 		'model'      => $model,
@@ -351,7 +349,6 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-4o', $provider = 'o
 				'content' => $prompt,
 			),
 		),
-		'max_tokens' => 4096,
 	);
 
 	// For users with premium license keys, try premium API first. If it fails due to auth, fall back to local API
@@ -398,7 +395,6 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-4o', $provider = 'o
 		$anthropic_request_data = array(
 			'model'      => $request_data['model'],
 			'messages'   => $anthropic_messages,
-			'max_tokens' => $request_data['max_tokens'],
 		);
 
 		// Add system parameter if we have system content
@@ -494,7 +490,6 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-4o', $provider = 'o
 		$gemini_request = array(
 			'contents'         => $gemini_messages,
 			'generationConfig' => array(
-				'maxOutputTokens' => $request_data['max_tokens'],
 				'temperature'     => 0.7,
 				'topP'            => 0.95,
 				'topK'            => 40,
@@ -634,10 +629,8 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-4o', $provider = 'o
 function saiap_get_ai_models() {
 	$models = array(
 		'openai'    => array(
+			'gpt-5'       => 'GPT-5',
 			'gpt-4.1'       => 'GPT-4.1',
-			'gpt-4o'        => 'GPT-4o',
-			'gpt-4'         => 'GPT-4',
-			'gpt-3.5-turbo' => 'GPT-3.5 Turbo',
 		),
 		'anthropic' => array(
 			'claude-opus-4-20250514'	 => 'Claude Opus 4',

@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Render the AI Agent tab
+ * Render the Context tab
  */
 function saiap_render_site_context_tab() {
 	// Get site context
@@ -53,10 +53,10 @@ function saiap_render_site_context_tab() {
 								<?php esc_html_e( 'Update Context Now', 'clearpost-simple-ai-auto-post' ); ?>
 							</button>
 							
-							<button id="saiap-toggle-context" class="secondary-button" style="float: right;">
-								<span class="saiap-toggle-text"><?php esc_html_e( 'View Details', 'clearpost-simple-ai-auto-post' ); ?></span>
-								<span class="saiap-toggle-icon">▼</span>
-							</button>
+						<button id="saiap-toggle-context" class="secondary-button" style="float: right;">
+							<span class="saiap-toggle-text"><?php esc_html_e( 'Hide Details', 'clearpost-simple-ai-auto-post' ); ?></span>
+							<span class="saiap-toggle-icon">▲</span>
+						</button>
 						</div>
 					</div>
 					
@@ -67,7 +67,7 @@ function saiap_render_site_context_tab() {
 						</p>
 					</div>
 				
-					<div id="saiap-context-display" class="saiap-context-drawer" style="display: none; margin-top: 16px; border-top: 1px solid #ddd; padding-top: 16px;">
+					<div id="saiap-context-display" class="saiap-context-drawer" style="display: block; margin-top: 16px; border-top: 1px solid #ddd; padding-top: 16px;">
 						<!-- Content will be loaded here by site-context.js -->
 					</div>
 				</div>
@@ -85,6 +85,12 @@ function saiap_ajax_fetch_context() {
 
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_send_json_error( __( 'You do not have sufficient permissions to perform this action.', 'clearpost-simple-ai-auto-post' ) );
+		return;
+	}
+
+	$license_key = get_option( 'saiap_license_key' );
+	if ( empty( $license_key ) ) {
+		wp_send_json_error( array( 'error' => 'License key not found' ) );
 		return;
 	}
 
@@ -327,10 +333,9 @@ function saiap_get_site_context() {
 				'inclusive' => true,
 			),
 		),
-		'suppress_filters' => false,  // Allow filters to modify the query
+		'suppress_filters' => false,
 	);
 
-	// Use WP_Query instead of get_posts for more detailed debugging
 	$query = new WP_Query( $args );
 
 	$formatted_posts = array();
@@ -339,31 +344,58 @@ function saiap_get_site_context() {
 			$query->the_post();
 			$post              = get_post();
 			$post_date         = get_post_time( 'c', true, $post );
+			$post_modified     = get_post_modified_time( 'c', true, $post );
 			$post_type         = get_post_type( $post );
 			
-			// Get taxonomy data (categories and tags)
-			$categories = array();
-			$post_categories = wp_get_post_categories( $post->ID, array( 'fields' => 'names' ) );
-			if ( ! empty( $post_categories ) && ! is_wp_error( $post_categories ) ) {
-				$categories = $post_categories;
+			// Dynamically get all taxonomies for the current post type
+			$all_taxonomies = get_object_taxonomies( $post_type, 'objects' );
+			$taxonomy_data = array();
+
+			error_log( '[TAXONOMY DEBUG] Processing post ID ' . $post->ID . ' - Title: "' . $post->post_title . '"' );
+			error_log( '[TAXONOMY DEBUG] Post type: ' . $post_type );
+			error_log( '[TAXONOMY DEBUG] Available taxonomies: ' . print_r( array_keys( $all_taxonomies ), true ) );
+
+			foreach ( $all_taxonomies as $tax_slug => $taxonomy ) {
+				error_log( '[TAXONOMY DEBUG] Processing taxonomy: ' . $tax_slug . ' (hierarchical: ' . ( $taxonomy->hierarchical ? 'true' : 'false' ) . ')' );
+				
+				$terms = wp_get_post_terms( $post->ID, $tax_slug, array( 'fields' => 'all' ) );
+
+				error_log( '[TAXONOMY DEBUG] Raw terms for ' . $tax_slug . ': ' . print_r( $terms, true ) );
+
+				if ( ! is_wp_error( $terms ) && ! empty( $terms ) ) {
+					// Pass raw term data
+					$raw_term_data = array();
+					foreach ( $terms as $term ) {
+						$raw_term_data[] = array(
+							'term_id' => $term->term_id,
+							'name' => $term->name,
+							'slug' => $term->slug,
+							'parent' => $term->parent,
+							'description' => $term->description
+						);
+					}
+
+					$taxonomy_data[ $tax_slug ] = array(
+						'terms'        => $raw_term_data,
+						'hierarchical' => $taxonomy->hierarchical,
+					);
+					
+					error_log( '[TAXONOMY DEBUG] Raw term data for ' . $tax_slug . ': ' . print_r( $raw_term_data, true ) );
+				} else {
+					error_log( '[TAXONOMY DEBUG] No terms found for ' . $tax_slug . ' or error occurred' );
+				}
 			}
-			
-			$tags = array();
-			$post_tags = wp_get_post_tags( $post->ID, array( 'fields' => 'names' ) );
-			if ( ! empty( $post_tags ) && ! is_wp_error( $post_tags ) ) {
-				$tags = wp_list_pluck( $post_tags, 'name' );
-			}
+
+			error_log( '[TAXONOMY DEBUG] Final taxonomy data for post ' . $post->ID . ': ' . print_r( $taxonomy_data, true ) );
 			
 			$formatted_posts[] = array(
 				'ID'           => $post->ID,
 				'title'        => $post->post_title,
 				'content'      => wp_strip_all_tags( $post->post_content ),
 				'published_at' => $post_date,
+				'modified_at'  => $post_modified,
 				'post_type'    => $post_type,
-				'taxonomy_data' => array(
-					'categories' => $categories,
-					'tags'       => $tags,
-				),
+				'taxonomy_data' => $taxonomy_data,
 			);
 		}
 		wp_reset_postdata();
@@ -442,6 +474,24 @@ function saiap_update_site_context() {
 			sleep( $retry_delay );
 		}
 
+		// Log the posts data being sent to API
+		$posts_for_api = array_map(
+			function ( $post ) {
+				return array(
+					'ID'           => $post['ID'],
+					'title'        => $post['title'],
+					'content'      => $post['content'],
+					'published_at' => $post['published_at'],
+					'modified_at'  => $post['modified_at'],
+					'post_type'    => $post['post_type'],
+					'taxonomy_data' => isset( $post['taxonomy_data'] ) ? $post['taxonomy_data'] : null,
+				);
+			},
+			$context['posts']
+		);
+		
+		error_log( '[TAXONOMY DEBUG] Sending ' . count( $posts_for_api ) . ' posts to API. Sample post data: ' . print_r( array_slice( $posts_for_api, 0, 2 ), true ) );
+
 		$response = wp_remote_post(
 			'https://saiap.gopurposego.com/api/context/update',
 			array(
@@ -457,22 +507,11 @@ function saiap_update_site_context() {
 							'homepage_content' => $context['site_data']['homepage_content'],
 							'site_description' => $context['site_data']['site_description'],
 						),
-						'posts'       => array_map(
-							function ( $post ) {
-								return array(
-									'ID'           => $post['ID'],
-									'title'        => $post['title'],
-									'content'      => $post['content'],
-									'published_at' => $post['published_at'],
-									'post_type'    => $post['post_type'],
-									'taxonomy_data' => isset( $post['taxonomy_data'] ) ? $post['taxonomy_data'] : null,
-								);
-							},
-							$context['posts']
-						),
+						'posts'       => $posts_for_api,
 						// Include aggregated metadata for richer context on the premium side
 						'post_types'  => $context['postTypes'],
 						'taxonomies'  => $context['taxonomies'],
+						'customContext' => isset( $context['customContext'] ) ? $context['customContext'] : null,
 					)
 				),
 				'timeout' => 60, // Longer timeout for full context update
@@ -591,6 +630,13 @@ function saiap_ajax_update_context() {
 	// Check if user has permission
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_send_json_error( 'You do not have permission to perform this action' );
+		return;
+	}
+
+	// If no license key exists, abort early so free users don't trigger remote calls that always fail.
+	$license_key = get_option( 'saiap_license_key' );
+	if ( empty( $license_key ) ) {
+		wp_send_json_error( 'License key not found' );
 		return;
 	}
 

@@ -280,6 +280,24 @@
     color: var(--text-placeholder, #9CA3AF);
 }
 
+/* Image picker styles */
+.saiap-image-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+
+.saiap-image-card {
+    border: 1px solid #ddd;
+    border-radius: 4px;
+    overflow: hidden;
+    background: #fff;
+}
+
+.saiap-image-selected {
+    border-color: #2271b1 !important;
+}
+
 /* Responsive Design */
 @media (max-width: 782px) {
     .saiap-editor-chat-wrapper .cs-main-container {

@@ -302,4 +302,24 @@ jQuery(document).ready(function($) {
             $('#saiap-tracking-notice').fadeOut();
         });
     });
+
+    // Generate tab CTA show/dismiss logic using sessionStorage
+    (function initGenerateCta() {
+        try {
+            var dismissed = sessionStorage.getItem('saiap_generate_cta_dismissed') === '1';
+            var $cta = $('#saiap-generate-cta');
+            if ($cta.length) {
+                if (!dismissed) {
+                    $cta.show();
+                }
+                $('#saiap-generate-cta-dismiss').on('click', function(e) {
+                    e.preventDefault();
+                    sessionStorage.setItem('saiap_generate_cta_dismissed', '1');
+                    $cta.fadeOut(150);
+                });
+            }
+        } catch (e) {
+            // no-op if sessionStorage is unavailable
+        }
+    })();
 });

@@ -1,9 +1,9 @@
 <?php
 /*
 Plugin Name: ClearPost Simple AI Auto Post | Create Content with AI
-Description: A simple plugin to help you accelerate your content creation using AI, natively inside WordPress.
+Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day to build traffic and rank higher - automatically.
 Plugin URI: https://gopurposego.com/simple-ai-blog-post-generator-wordpress-plugin/
-Version: 1.1.5
+Version: 1.1.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,34 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '1.1.5' );
+define( 'SAIAP_VERSION', '1.1.7' );
+
+// Optionally enable Demo Mode (for internal testing only)
+$__saiap_demo_enabled = ( defined( 'SAIAP_DEMO_MODE' ) && SAIAP_DEMO_MODE );
+if ( function_exists( 'error_log' ) ) {
+    error_log( '[SAIAP Demo] Constant present=' . ( defined( 'SAIAP_DEMO_MODE' ) ? 'yes' : 'no' ) . ', enabled=' . ( $__saiap_demo_enabled ? 'true' : 'false' ) );
+}
+
+if ( $__saiap_demo_enabled ) {
+	$__saiap_demo_bootstrap = plugin_dir_path( __FILE__ ) . 'dev/demo-mode/bootstrap.php';
+	if ( ! file_exists( $__saiap_demo_bootstrap ) ) {
+		if ( function_exists( 'error_log' ) ) {
+			error_log( '[SAIAP Demo] Enabled but bootstrap not found at: ' . $__saiap_demo_bootstrap );
+		}
+		add_action( 'admin_notices', function() use ($__saiap_demo_bootstrap) {
+			echo '<div class="notice notice-warning"><p><strong>Simple AI Auto Post:</strong> Demo Mode is enabled but demo files were not found at <code>' . esc_html( $__saiap_demo_bootstrap ) . '</code>. Make sure you installed the plugin from the Git repo (release ZIPs exclude dev/).</p></div>';
+		} );
+	} else {
+		if ( function_exists( 'error_log' ) ) {
+			error_log( '[SAIAP Demo] Loading bootstrap: ' . $__saiap_demo_bootstrap );
+		}
+		// Optional: debug console log to confirm load path (kept silent in UI)
+		add_action( 'admin_footer', function() use ($__saiap_demo_bootstrap) {
+			echo '<script>console.log("[SAIAP Demo] main plugin requiring bootstrap: ' . esc_js( $__saiap_demo_bootstrap ) . '");</script>';
+		} );
+		require_once $__saiap_demo_bootstrap;
+	}
+}
 
 /**
  * Plugin activation
@@ -118,6 +145,9 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/scheduler.php';
 // Include automatedtaxonomy functionality
 require_once plugin_dir_path( __FILE__ ) . 'includes/taxonomy.php';
 
+// Include images functionality (image search/select)
+require_once plugin_dir_path( __FILE__ ) . 'includes/images.php';
+
 /**
  * Register settings
  */
@@ -131,7 +161,7 @@ function saiap_register_settings() {
 
 	// OpenAI settings
 	add_option( 'saiap_openai_api_key', '' );
-	add_option( 'saiap_openai_model', 'gpt-4o' );
+	add_option( 'saiap_openai_model', 'gpt-5' );
 
 	// Anthropic settings
 	add_option( 'saiap_anthropic_api_key', '' );
@@ -254,7 +284,7 @@ function saiap_register_settings() {
 		array(
 			'type'              => 'string',
 			'sanitize_callback' => 'sanitize_text_field',
-			'default'           => 'gpt-4o',
+			'default'           => 'gpt-5',
 		)
 	);
 
@@ -528,7 +558,7 @@ function saiap_options_page() {
 			if ( $tab === 'site-context' ) :
 				?>
 				nav-tab-active<?php endif; ?>">
-				<?php esc_html_e( 'AI Agent', 'clearpost-simple-ai-auto-post' ); ?>
+				<?php esc_html_e( 'Context', 'clearpost-simple-ai-auto-post' ); ?>
 			</a>
 			<a href="?page=saiap&tab=premium" class="nav-tab 
 			<?php

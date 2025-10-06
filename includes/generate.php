@@ -132,6 +132,24 @@ function saiap_orchestrate_post_creation( $args ) {
 	// 6. Apply automatic taxonomy if taxonomy settings exist
 	saiap_edit_post_taxonomy( $post_id );
 
+	// 7. Auto-attach first image result (premium) if available, non-blocking
+	try {
+		if ( ! has_post_thumbnail( $post_id ) && function_exists( 'saiap_attach_first_image_result' ) ) {
+			$search_query = get_the_title( $post_id );
+			$attach_res = saiap_attach_first_image_result( $post_id, $search_query );
+			if ( is_int( $attach_res ) && $attach_res > 0 ) {
+				do_action( 'saiap_auto_image_attached', $post_id, $attach_res );
+			} elseif ( is_wp_error( $attach_res ) ) {
+				do_action( 'saiap_auto_image_failed', $post_id, $attach_res );
+			}
+		}
+	} catch ( Exception $e ) {
+		if ( function_exists( 'error_log' ) ) {
+			error_log( '[SAIAP] Auto-image failed: ' . $e->getMessage() );
+		}
+		do_action( 'saiap_auto_image_failed', $post_id, new WP_Error( 'auto_image_exception', $e->getMessage() ) );
+	}
+
 	// Return success data
 	return array(
 		'message' => 'Post generated successfully!',
@@ -262,9 +280,9 @@ add_action( 'wp_ajax_saiap_get_custom_fields_html', 'saiap_ajax_get_custom_field
 function saiap_render_generate_tab( $post_types, $models, $current_post_type, $custom_fields, $license_key ) {
 	// Get current settings
 	$current_provider        = get_option( 'saiap_default_provider', 'openai' );
-	$current_openai_model    = get_option( 'saiap_openai_model', 'gpt-4o' );
+	$current_openai_model    = get_option( 'saiap_openai_model', 'gpt-5' );
 	$current_anthropic_model = get_option( 'saiap_anthropic_model', 'claude-3-7-sonnet-20250219' );
-	$current_gemini_model    = get_option( 'saiap_gemini_model', 'gemini-2.5-flash-preview-04-17' );
+	$current_gemini_model    = get_option( 'saiap_gemini_model', 'gemini-2.5-pro' );
 	?>
 	<div class="container">
 		<div class="row">
@@ -295,7 +313,7 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 							<select name="saiap_openai_model" id="saiap-model" class="regular-text">
 								<?php
 								if ( ! array_key_exists( $current_openai_model, $models['openai'] ) ) {
-									$current_openai_model = 'gpt-4o';
+									$current_openai_model = 'gpt-5';
 								}
 
 								// Display OpenAI models
@@ -317,7 +335,7 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 								<?php
 
 								if ( ! array_key_exists( $current_anthropic_model, $models['anthropic'] ) ) {
-									$current_anthropic_model = 'claude-3-7-sonnet-20250219';
+									$current_anthropic_model = 'claude-sonnet-4-20250514';
 								}
 
 								// Display Anthropic models
@@ -338,10 +356,10 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 							<select name="saiap_gemini_model" id="saiap-gemini-model" class="regular-text">
 								<?php
 								// Get current gemini model
-								$current_gemini_model = get_option( 'saiap_gemini_model', 'gemini-2.5-flash-preview-04-17' );
+								$current_gemini_model = get_option( 'saiap_gemini_model', 'gemini-2.5-pro' );
 
 								if ( ! array_key_exists( $current_gemini_model, $models['gemini'] ) ) {
-									$current_gemini_model = 'gemini-2.5-flash-preview-04-17';
+									$current_gemini_model = 'gemini-2.5-pro';
 								}
 
 								// Display Gemini models
@@ -420,6 +438,26 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 							<p class="small-text"><?php esc_html_e( 'This may take a minute or two depending on the complexity of your prompt.', 'clearpost-simple-ai-auto-post' ); ?></p>
 						</div>
 					</div>
+
+					<?php
+						// Show a small Premium CTA when no license and no API keys are configured
+						$openai_key    = get_option( 'saiap_openai_api_key', '' );
+						$anthropic_key = get_option( 'saiap_anthropic_api_key', '' );
+						$gemini_key    = get_option( 'saiap_gemini_api_key', '' );
+						if ( empty( $license_key ) && empty( $openai_key ) && empty( $anthropic_key ) && empty( $gemini_key ) ) :
+					?>
+					<div id="saiap-generate-cta" class="spacing-8-row" style="display: none;">
+						<div class="notice notice-info inline">
+							<p class="small-text" style="margin: 8px 0;">
+								<?php esc_html_e( 'Skip provider setup and generate instantly with ClearPost Premium (no API keys needed).', 'clearpost-simple-ai-auto-post' ); ?>
+								<a href="https://clearpostplugin.com/#pricing" target="_blank"><?php esc_html_e( 'Learn more', 'clearpost-simple-ai-auto-post' ); ?></a>
+							</p>
+							<p style="margin: 8px 0;">
+								<button type="button" class="button-secondary" id="saiap-generate-cta-dismiss"><?php esc_html_e( 'Dismiss', 'clearpost-simple-ai-auto-post' ); ?></button>
+							</p>
+						</div>
+					</div>
+					<?php endif; ?>
 				</div>
 			</div>
 			

@@ -58,13 +58,13 @@ function saiap_save_api_keys_callback() {
 
 	// Save model based on provider
 	if ( $default_provider === 'anthropic' ) {
-		$model = isset( $_POST['saiap_anthropic_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_anthropic_model'] ) ) : 'claude-3-7-sonnet-20250219';
+		$model = isset( $_POST['saiap_anthropic_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_anthropic_model'] ) ) : 'claude-sonnet-4-20250514';
 		update_option( 'saiap_anthropic_model', $model );
 	} elseif ( $default_provider === 'gemini' ) {
-		$model = isset( $_POST['saiap_gemini_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_gemini_model'] ) ) : 'gemini-1.5-pro-latest';
+		$model = isset( $_POST['saiap_gemini_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_gemini_model'] ) ) : 'gemini-2.5-pro';
 		update_option( 'saiap_gemini_model', $model );
 	} else {
-		$model = isset( $_POST['saiap_openai_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_openai_model'] ) ) : 'gpt-4o';
+		$model = isset( $_POST['saiap_openai_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_openai_model'] ) ) : 'gpt-5';
 		update_option( 'saiap_openai_model', $model );
 	}
 
@@ -101,6 +101,9 @@ function saiap_render_ai_settings_tab( $models = array() ) {
 					<h2 class="spacing-16-row"><?php esc_html_e( 'API Settings', 'clearpost-simple-ai-auto-post' ); ?></h2>
 					<p class="spacing-16-row"><?php esc_html_e( 'Enter your API keys for any providers you wish to use.', 'clearpost-simple-ai-auto-post' ); ?></p>
 					<p class="spacing-16-row"><?php esc_html_e( 'Note: You don\'t have to do this if you\'re using our premium cloud service.', 'clearpost-simple-ai-auto-post' ); ?></p>
+					<div class="spacing-8-row">
+						<a href="https://clearpostplugin.com/#pricing" target="_blank" class="secondary-button"><?php esc_html_e( 'Try Premium (no API keys needed)', 'clearpost-simple-ai-auto-post' ); ?></a>
+					</div>
 					
 					<form id="saiap-api-settings-form" method="post">
 						<?php wp_nonce_field( 'saiap_save_api_keys_action', 'saiap_api_keys_nonce' ); ?>

@@ -186,6 +186,7 @@ p, .body-text {
 
 .primary-button:hover {
     background-color: var(--primary-hover);
+    color: #FFFFFF !important;
 }
 
 .primary-button:active {
@@ -301,11 +302,6 @@ p, .body-text {
     outline-offset: 2px;
 }
 
-/* Minimum Tap Target Size */
-.primary-button, .secondary-button {
-    min-height: 48px;
-}
-
 /* Screen Reader Accessibility */
 .sr-only {
     position: absolute;
@@ -351,12 +347,6 @@ p, .body-text {
 .saiap-admin-page h2,
 .saiap-admin-page p {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-/* Ensure proper scoping of styles */
-.saiap-admin-page .primary-button,
-.saiap-admin-page .secondary-button {
-    min-height: 48px;
 }
 
 /* Ensure our styles don't affect WordPress UI elements */
@@ -484,14 +474,6 @@ select:focus,
 textarea:focus {
     outline: 2px solid var(--primary-hover);
     outline-offset: 2px;
-}
-
-/* Ensure minimum tap target size */
-.primary-button,
-.secondary-button,
-input[type="checkbox"] {
-    min-height: 44px;
-    min-width: 44px;
 }
 
 /* Fix for checkboxes and radio buttons */

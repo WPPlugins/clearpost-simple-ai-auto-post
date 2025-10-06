@@ -152,6 +152,11 @@ function saiap_render_onboarding_checklist() {
 						<p><?php esc_html_e( 'Configure your OpenAI, Anthropic, or Google Gemini API key to enable AI content generation.', 'clearpost-simple-ai-auto-post' ); ?></p>
 						<?php if ( ! $step1_complete ) : ?>
 							<a href="?page=saiap&tab=ai-settings" class="saiap-step-link"><?php esc_html_e( 'Add API Key →', 'clearpost-simple-ai-auto-post' ); ?></a>
+							<div class="spacing-8">
+								<a href="https://clearpostplugin.com/#pricing" target="_blank" rel="noopener" class="saiap-step-link">
+									<?php esc_html_e( 'Or try Premium (no API keys needed)', 'clearpost-simple-ai-auto-post' ); ?>
+								</a>
+							</div>
 						<?php endif; ?>
 					</div>
 				</div>

@@ -55,8 +55,20 @@ jQuery(document).ready(function($) {
         }
     });
     
-    // Load site context data asynchronously if we're on the site context tab
+    // Ensure drawer is open and load context on initial page load when on the site-context tab
     if ($('#saiap-context-display').length > 0 && window.location.search.includes('tab=site-context')) {
+        const $drawer = $('#saiap-context-display');
+        const $toggleText = $('.saiap-toggle-text');
+        const $toggleIcon = $('.saiap-toggle-icon');
+
+        // Open drawer immediately and show skeleton loader while fetching
+        $drawer.show();
+        if ($drawer.is(':empty')) {
+            $drawer.html(SAIAP.ui.createSkeletonLoader(5));
+        }
+        $toggleText.text('Hide Details');
+        $toggleIcon.text('▲');
+
         loadSiteContext();
     }
     
@@ -210,7 +222,7 @@ jQuery(document).ready(function($) {
     }
 
     function loadSiteContext() {
-        $('#saiap-context-display').hide();
+        // Do not hide the drawer; keep it visible and update contents
         $('#saiap-context-error').hide();
         
         // Make AJAX request to fetch context data  
