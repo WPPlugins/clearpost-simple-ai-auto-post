@@ -143,12 +143,9 @@ function saiap_orchestrate_post_creation( $args ) {
 				do_action( 'saiap_auto_image_failed', $post_id, $attach_res );
 			}
 		}
-	} catch ( Exception $e ) {
-		if ( function_exists( 'error_log' ) ) {
-			error_log( '[SAIAP] Auto-image failed: ' . $e->getMessage() );
-		}
-		do_action( 'saiap_auto_image_failed', $post_id, new WP_Error( 'auto_image_exception', $e->getMessage() ) );
-	}
+    } catch ( Exception $e ) {
+        do_action( 'saiap_auto_image_failed', $post_id, new WP_Error( 'auto_image_exception', $e->getMessage() ) );
+    }
 
 	// Return success data
 	return array(
@@ -449,8 +446,8 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 					<div id="saiap-generate-cta" class="spacing-8-row" style="display: none;">
 						<div class="notice notice-info inline">
 							<p class="small-text" style="margin: 8px 0;">
-								<?php esc_html_e( 'Skip provider setup and generate instantly with ClearPost Premium (no API keys needed).', 'clearpost-simple-ai-auto-post' ); ?>
-								<a href="https://clearpostplugin.com/#pricing" target="_blank"><?php esc_html_e( 'Learn more', 'clearpost-simple-ai-auto-post' ); ?></a>
+								<?php esc_html_e( 'Grow organic traffic on autopilot while you sleep - with ClearPost Premium.', 'clearpost-simple-ai-auto-post' ); ?>
+								<a href="https://clearpostplugin.com/" target="_blank"><?php esc_html_e( 'Generate traffic on autopilot', 'clearpost-simple-ai-auto-post' ); ?></a>
 							</p>
 							<p style="margin: 8px 0;">
 								<button type="button" class="button-secondary" id="saiap-generate-cta-dismiss"><?php esc_html_e( 'Dismiss', 'clearpost-simple-ai-auto-post' ); ?></button>

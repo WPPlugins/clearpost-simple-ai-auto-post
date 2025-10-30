@@ -90,19 +90,45 @@ function saiap_save_api_keys_callback() {
 add_action( 'wp_ajax_saiap_save_api_keys', 'saiap_save_api_keys_callback' );
 
 /**
+ * AJAX callback for saving notification settings
+ */
+function saiap_save_notifications_callback() {
+    // Check nonce for security
+    if ( ! isset( $_POST['saiap_notifications_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['saiap_notifications_nonce'] ) ), 'saiap_save_notifications_action' ) ) {
+        wp_send_json_error( __( 'Security check failed', 'clearpost-simple-ai-auto-post' ) );
+    }
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_send_json_error( __( 'Unauthorized', 'clearpost-simple-ai-auto-post' ) );
+    }
+
+    $enabled    = isset( $_POST['saiap_notify_on_schedule'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_notify_on_schedule'] ) ) : 'no';
+    $recipients = isset( $_POST['saiap_notify_recipients'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_notify_recipients'] ) ) : '';
+
+    update_option( 'saiap_notify_on_schedule', $enabled === 'yes' ? 'yes' : 'no' );
+    update_option( 'saiap_notify_recipients', $recipients );
+
+    wp_send_json_success( array( 'message' => __( 'Notification settings saved!', 'clearpost-simple-ai-auto-post' ) ) );
+}
+
+add_action( 'wp_ajax_saiap_save_notifications', 'saiap_save_notifications_callback' );
+
+/**
  * Render the Settings tab
  */
 function saiap_render_ai_settings_tab( $models = array() ) {
+	$license_key = get_option( 'saiap_license_key', '' );
 	?>
 	<div class="tab-content ai-settings-tab-content">
 		<div class="container">
+			<?php if ( empty( $license_key ) ) : ?>
 			<div class="col col-12">
 				<div class="card">
 					<h2 class="spacing-16-row"><?php esc_html_e( 'API Settings', 'clearpost-simple-ai-auto-post' ); ?></h2>
-					<p class="spacing-16-row"><?php esc_html_e( 'Enter your API keys for any providers you wish to use.', 'clearpost-simple-ai-auto-post' ); ?></p>
-					<p class="spacing-16-row"><?php esc_html_e( 'Note: You don\'t have to do this if you\'re using our premium cloud service.', 'clearpost-simple-ai-auto-post' ); ?></p>
+					<p class="spacing-16-row"><?php esc_html_e( 'Enter your API keys for any LLM providers you wish to use.', 'clearpost-simple-ai-auto-post' ); ?></p>
+					<p class="spacing-16-row"><?php esc_html_e( 'Note: You don\'t have to do this if you\'re using ClearPost Premium (no API keys needed).', 'clearpost-simple-ai-auto-post' ); ?></p>
 					<div class="spacing-8-row">
-						<a href="https://clearpostplugin.com/#pricing" target="_blank" class="secondary-button"><?php esc_html_e( 'Try Premium (no API keys needed)', 'clearpost-simple-ai-auto-post' ); ?></a>
+						<a href="https://clearpostplugin.com/" target="_blank" class="secondary-button"><?php esc_html_e( 'Grow organic traffic on autopilot (no API keys needed)', 'clearpost-simple-ai-auto-post' ); ?></a>
 					</div>
 					
 					<form id="saiap-api-settings-form" method="post">
@@ -141,6 +167,40 @@ function saiap_render_ai_settings_tab( $models = array() ) {
 						</div>
 						
 						<div id="api-settings-message" class="spacing-16" style="display: none;"></div>
+					</form>
+				</div>
+			</div>
+			<?php endif; ?>
+
+			<div class="col col-12">
+				<div class="card">
+					<h2 class="spacing-16-row"><?php esc_html_e( 'Notifications', 'clearpost-simple-ai-auto-post' ); ?></h2>
+					<p class="spacing-16-row"><?php esc_html_e( 'Get an email when the scheduler creates a new draft.', 'clearpost-simple-ai-auto-post' ); ?></p>
+
+					<form id="saiap-notifications-form" method="post">
+						<?php wp_nonce_field( 'saiap_save_notifications_action', 'saiap_notifications_nonce' ); ?>
+
+						<div class="spacing-16-row">
+							<label for="saiap_notify_on_schedule" class="body-text"><?php esc_html_e( 'Enable email notifications', 'clearpost-simple-ai-auto-post' ); ?></label>
+							<select id="saiap_notify_on_schedule" name="saiap_notify_on_schedule" class="regular-text">
+								<option value="no" <?php selected( get_option( 'saiap_notify_on_schedule', 'no' ), 'no' ); ?>><?php esc_html_e( 'No', 'clearpost-simple-ai-auto-post' ); ?></option>
+								<option value="yes" <?php selected( get_option( 'saiap_notify_on_schedule', 'no' ), 'yes' ); ?>><?php esc_html_e( 'Yes', 'clearpost-simple-ai-auto-post' ); ?></option>
+							</select>
+						</div>
+
+						<div class="spacing-16-row">
+							<label for="saiap_notify_recipients" class="body-text"><?php esc_html_e( 'Recipients (comma-separated emails)', 'clearpost-simple-ai-auto-post' ); ?></label>
+							<input type="text" id="saiap_notify_recipients" name="saiap_notify_recipients" class="large-text" value="<?php echo esc_attr( get_option( 'saiap_notify_recipients', get_option( 'admin_email', '' ) ) ); ?>" />
+							<p class="small-text"><?php esc_html_e( 'Defaults to the site admin email.', 'clearpost-simple-ai-auto-post' ); ?></p>
+						</div>
+
+						<div class="spacing-24 text-align-center">
+							<button type="button" id="saiap-save-notifications" class="primary-button" onclick="saveNotificationSettings()">
+								<?php esc_html_e( 'Save Notification Settings', 'clearpost-simple-ai-auto-post' ); ?>
+							</button>
+						</div>
+
+						<div id="notifications-settings-message" class="spacing-16" style="display: none;"></div>
 					</form>
 				</div>
 			</div>

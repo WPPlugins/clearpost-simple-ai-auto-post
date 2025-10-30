@@ -2,8 +2,8 @@
 /*
 Plugin Name: ClearPost Simple AI Auto Post | Create Content with AI
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
-Plugin URI: https://gopurposego.com/simple-ai-blog-post-generator-wordpress-plugin/
-Version: 1.1.8
+Plugin URI: https://clearpostplugin.com/
+Version: 1.2.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,27 +17,19 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '1.1.8' );
+define( 'SAIAP_VERSION', '1.2.0' );
 
 // Optionally enable Demo Mode (for internal testing only)
 $__saiap_demo_enabled = ( defined( 'SAIAP_DEMO_MODE' ) && SAIAP_DEMO_MODE );
-if ( function_exists( 'error_log' ) ) {
-    error_log( '[SAIAP Demo] Constant present=' . ( defined( 'SAIAP_DEMO_MODE' ) ? 'yes' : 'no' ) . ', enabled=' . ( $__saiap_demo_enabled ? 'true' : 'false' ) );
-}
+ 
 
 if ( $__saiap_demo_enabled ) {
 	$__saiap_demo_bootstrap = plugin_dir_path( __FILE__ ) . 'dev/demo-mode/bootstrap.php';
-	if ( ! file_exists( $__saiap_demo_bootstrap ) ) {
-		if ( function_exists( 'error_log' ) ) {
-			error_log( '[SAIAP Demo] Enabled but bootstrap not found at: ' . $__saiap_demo_bootstrap );
-		}
+    if ( ! file_exists( $__saiap_demo_bootstrap ) ) {
 		add_action( 'admin_notices', function() use ($__saiap_demo_bootstrap) {
 			echo '<div class="notice notice-warning"><p><strong>Simple AI Auto Post:</strong> Demo Mode is enabled but demo files were not found at <code>' . esc_html( $__saiap_demo_bootstrap ) . '</code>. Make sure you installed the plugin from the Git repo (release ZIPs exclude dev/).</p></div>';
 		} );
-	} else {
-		if ( function_exists( 'error_log' ) ) {
-			error_log( '[SAIAP Demo] Loading bootstrap: ' . $__saiap_demo_bootstrap );
-		}
+    } else {
 		// Optional: debug console log to confirm load path (kept silent in UI)
 		add_action( 'admin_footer', function() use ($__saiap_demo_bootstrap) {
 			echo '<script>console.log("[SAIAP Demo] main plugin requiring bootstrap: ' . esc_js( $__saiap_demo_bootstrap ) . '");</script>';
@@ -192,6 +184,11 @@ function saiap_register_settings() {
 	add_option( 'saiap_context_post_limit', '50' );
 	add_option( 'saiap_context_post_age', '365' ); // days
 
+	// Notifications defaults
+	$admin_email_default = get_option( 'admin_email', '' );
+	add_option( 'saiap_notify_on_schedule', 'no' );
+	add_option( 'saiap_notify_recipients', $admin_email_default );
+
 	register_setting(
 		'saiap_options_group',
 		'saiap_ai_prompt',
@@ -255,6 +252,26 @@ function saiap_register_settings() {
 			'type'              => 'integer',
 			'sanitize_callback' => 'absint',
 			'default'           => 365,
+		)
+	);
+
+	// Register notification settings
+	register_setting(
+		'saiap_options_group',
+		'saiap_notify_on_schedule',
+		array(
+			'type'              => 'string',
+			'sanitize_callback' => 'sanitize_text_field',
+			'default'           => 'no',
+		)
+	);
+	register_setting(
+		'saiap_options_group',
+		'saiap_notify_recipients',
+		array(
+			'type'              => 'string',
+			'sanitize_callback' => 'sanitize_text_field',
+			'default'           => $admin_email_default,
 		)
 	);
 	// AI Provider settings

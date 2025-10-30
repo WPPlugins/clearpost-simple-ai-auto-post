@@ -26,8 +26,6 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return bool|WP_Error True on success, WP_Error on failure
  */
 function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) {
-	error_log( '[TAXONOMY APPLY DEBUG] Starting taxonomy application for post ID: ' . $post_id );
-	error_log( '[TAXONOMY APPLY DEBUG] Taxonomy suggestions received: ' . print_r( $taxonomy_suggestions, true ) );
 	
 	if ( ! $post_id || ! is_numeric( $post_id ) ) {
 		return new WP_Error( 'invalid_post_id', 'Invalid post ID provided' );
@@ -43,25 +41,22 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 
 	if ( ! empty( $taxonomy_suggestions ) && is_array( $taxonomy_suggestions ) ) {
 		foreach ( $taxonomy_suggestions as $tax_slug => $terms ) {
-			error_log( '[TAXONOMY APPLY DEBUG] Processing taxonomy: ' . $tax_slug . ' with terms: ' . print_r( $terms, true ) );
+            
 			
-			if ( empty( $terms ) ) {
-				error_log( '[TAXONOMY APPLY DEBUG] Skipping empty terms for ' . $tax_slug );
-				continue;
-			}
+            if ( empty( $terms ) ) {
+                continue;
+            }
 			$taxonomy_obj = get_taxonomy( $tax_slug );
-			if ( ! $taxonomy_obj ) {
-				error_log( '[TAXONOMY APPLY DEBUG] Taxonomy object not found for ' . $tax_slug );
-				continue;
-			}
+            if ( ! $taxonomy_obj ) {
+                continue;
+            }
 			
-			error_log( '[TAXONOMY APPLY DEBUG] Taxonomy ' . $tax_slug . ' is hierarchical: ' . ( $taxonomy_obj->hierarchical ? 'true' : 'false' ) );
+            
 			
 			$term_ids = array();
 			
 			// Handle raw terms from AI
-			if ( is_array( $terms ) && isset( $terms[0] ) && is_array( $terms[0] ) && isset( $terms[0]['name'] ) ) {
-				error_log( '[TAXONOMY APPLY DEBUG] Processing raw term data format for ' . $tax_slug );
+            if ( is_array( $terms ) && isset( $terms[0] ) && is_array( $terms[0] ) && isset( $terms[0]['name'] ) ) {
 				
 				// First pass: Create all terms and build a map of suggested term_id to actual term_id
 				$term_id_map = array();
@@ -75,7 +70,7 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 						continue;
 					}
 
-					error_log( '[TAXONOMY APPLY DEBUG] Processing term: ' . $term_name . ' (suggested parent: ' . $suggested_parent . ')' );
+                    
 					
 					// Check if term exists by name
 					$existing_term = get_term_by( 'name', $term_name, $tax_slug );
@@ -85,32 +80,29 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 						if ( $taxonomy_obj->hierarchical && $suggested_parent > 0 ) {
 							// For hierarchical taxonomies, we need to find the actual parent term_id
 							$actual_parent_id = isset( $term_id_map[ $suggested_parent ] ) ? $term_id_map[ $suggested_parent ] : 0;
-							if ( $actual_parent_id > 0 ) {
-								$term_args['parent'] = $actual_parent_id;
-								error_log( '[TAXONOMY APPLY DEBUG] Setting parent for ' . $term_name . ' to ' . $actual_parent_id );
-							}
+                            if ( $actual_parent_id > 0 ) {
+                                $term_args['parent'] = $actual_parent_id;
+                            }
 						}
 						
 						$term_result = wp_insert_term( $term_name, $tax_slug, $term_args );
-						if ( ! is_wp_error( $term_result ) ) {
+                        if ( ! is_wp_error( $term_result ) ) {
 							$actual_term_id = $term_result['term_id'];
 							$term_ids[] = $actual_term_id;
 							// Map the suggested term_id to the actual term_id for parent relationships
 							$suggested_term_id = isset( $term_data['term_id'] ) ? intval( $term_data['term_id'] ) : count( $term_id_map ) + 1;
 							$term_id_map[ $suggested_term_id ] = $actual_term_id;
-							error_log( '[TAXONOMY APPLY DEBUG] Created new term: ' . $term_name . ' (ID: ' . $actual_term_id . ')' );
 						} else {
 							$errors[] = $term_result->get_error_message();
-							error_log( '[TAXONOMY APPLY DEBUG] Error creating term ' . $term_name . ': ' . $term_result->get_error_message() );
 						}
 					} else {
 						// Term already exists
 						$actual_term_id = $existing_term->term_id;
 						$term_ids[] = $actual_term_id;
-						// Map the suggested term_id to the actual term_id
+                        // Map the suggested term_id to the actual term_id
 						$suggested_term_id = isset( $term_data['term_id'] ) ? intval( $term_data['term_id'] ) : count( $term_id_map ) + 1;
 						$term_id_map[ $suggested_term_id ] = $actual_term_id;
-						error_log( '[TAXONOMY APPLY DEBUG] Found existing term: ' . $term_name . ' (ID: ' . $actual_term_id . ')' );
+                        
 					}
 				}
 				
@@ -126,41 +118,35 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 							$actual_parent_id = isset( $term_id_map[ $suggested_parent ] ) ? $term_id_map[ $suggested_parent ] : 0;
 							
 							if ( $actual_term_id > 0 && $actual_parent_id > 0 ) {
-								$update_result = wp_update_term( $actual_term_id, $tax_slug, array( 'parent' => $actual_parent_id ) );
-								if ( ! is_wp_error( $update_result ) ) {
-									error_log( '[TAXONOMY APPLY DEBUG] Updated parent for term ' . $term_name . ' (ID: ' . $actual_term_id . ') to parent ID: ' . $actual_parent_id );
-								} else {
-									error_log( '[TAXONOMY APPLY DEBUG] Error updating parent for term ' . $term_name . ': ' . $update_result->get_error_message() );
-								}
+                                $update_result = wp_update_term( $actual_term_id, $tax_slug, array( 'parent' => $actual_parent_id ) );
+                                if ( is_wp_error( $update_result ) ) {
+                                    // collect error silently
+                                }
 							}
 						}
 					}
 				}
 			} 
 			
-			if ( ! empty( $term_ids ) ) {
-				$all_term_ids[ $tax_slug ] = $term_ids;
-				error_log( '[TAXONOMY APPLY DEBUG] Final term IDs for ' . $tax_slug . ': ' . print_r( $term_ids, true ) );
-			}
+            if ( ! empty( $term_ids ) ) {
+                $all_term_ids[ $tax_slug ] = $term_ids;
+            }
 		}
 	}
 
-	error_log( '[TAXONOMY APPLY DEBUG] All term IDs to apply: ' . print_r( $all_term_ids, true ) );
+    
 
 	$success_count = 0;
 	foreach ( $all_term_ids as $tax_slug => $term_ids_to_apply ) {
-		error_log( '[TAXONOMY APPLY DEBUG] Applying ' . count( $term_ids_to_apply ) . ' terms to ' . $tax_slug );
 		$result = wp_set_post_terms( $post_id, $term_ids_to_apply, $tax_slug, true ); // Append terms
-		if ( ! is_wp_error( $result ) ) {
+        if ( ! is_wp_error( $result ) ) {
 			$success_count += count( $term_ids_to_apply );
-			error_log( '[TAXONOMY APPLY DEBUG] Successfully applied terms to ' . $tax_slug );
 		} else {
 			$errors[] = $result->get_error_message();
-			error_log( '[TAXONOMY APPLY DEBUG] Error applying terms to ' . $tax_slug . ': ' . $result->get_error_message() );
 		}
 	}
 
-	error_log( '[TAXONOMY APPLY DEBUG] Application complete. Success count: ' . $success_count . ', Errors: ' . print_r( $errors, true ) );
+    
 
 	if ( ! empty( $errors ) ) {
 		return new WP_Error( 'taxonomy_application_error', implode( '; ', $errors ) );
@@ -183,19 +169,16 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
  * @param array &$errors An array to collect any errors.
  */
 function saiap_create_nested_terms( $terms, $tax_slug, $parent_id, &$term_ids, &$errors ) {
-	error_log( '[TAXONOMY NESTED DEBUG] Creating nested terms for taxonomy: ' . $tax_slug . ', parent_id: ' . $parent_id );
-	error_log( '[TAXONOMY NESTED DEBUG] Terms to process: ' . print_r( $terms, true ) );
 	
 	foreach ( $terms as $key => $value ) {
 		$term_name = is_string( $key ) ? $key : $value;
 		$children = is_string( $key ) ? $value : array();
 
-		error_log( '[TAXONOMY NESTED DEBUG] Processing term: ' . $term_name . ' (key: ' . $key . ')' );
-		error_log( '[TAXONOMY NESTED DEBUG] Children for ' . $term_name . ': ' . print_r( $children, true ) );
+        
 
 		if ( is_array( $term_name ) ) {
 			// Handle cases where the array is not associative
-			error_log( '[TAXONOMY NESTED DEBUG] Term name is array, processing sub-items' );
+            
 			foreach ( $term_name as $sub_key => $sub_value ) {
 				saiap_create_nested_terms( array( $sub_key => $sub_value ), $tax_slug, $parent_id, $term_ids, $errors );
 			}
@@ -203,40 +186,32 @@ function saiap_create_nested_terms( $terms, $tax_slug, $parent_id, &$term_ids, &
 		}
 
 		$term_name = trim( $term_name );
-		if ( empty( $term_name ) ) {
-			error_log( '[TAXONOMY NESTED DEBUG] Skipping empty term name' );
-			continue;
-		}
+        if ( empty( $term_name ) ) {
+            continue;
+        }
 
-		error_log( '[TAXONOMY NESTED DEBUG] Looking for existing term: ' . $term_name . ' in taxonomy: ' . $tax_slug );
 		$term = get_term_by( 'name', $term_name, $tax_slug );
 		if ( ! $term ) {
-			error_log( '[TAXONOMY NESTED DEBUG] Term not found, creating new term: ' . $term_name . ' with parent_id: ' . $parent_id );
 			$term_result = wp_insert_term( $term_name, $tax_slug, array( 'parent' => $parent_id ) );
 			if ( ! is_wp_error( $term_result ) ) {
 				$current_term_id = $term_result['term_id'];
-				error_log( '[TAXONOMY NESTED DEBUG] Successfully created term: ' . $term_name . ' (ID: ' . $current_term_id . ')' );
 			} else {
 				$errors[] = "Failed to create term '{$term_name}': " . $term_result->get_error_message();
-				error_log( '[TAXONOMY NESTED DEBUG] Error creating term ' . $term_name . ': ' . $term_result->get_error_message() );
 				continue;
 			}
 		} else {
 			$current_term_id = $term['term_id'];
-			error_log( '[TAXONOMY NESTED DEBUG] Found existing term: ' . $term_name . ' (ID: ' . $current_term_id . ')' );
 		}
 
 		$term_ids[] = $current_term_id;
 
-		if ( ! empty( $children ) && is_array( $children ) ) {
-			error_log( '[TAXONOMY NESTED DEBUG] Processing children for term: ' . $term_name . ' (ID: ' . $current_term_id . ')' );
+        if ( ! empty( $children ) && is_array( $children ) ) {
 			saiap_create_nested_terms( $children, $tax_slug, $current_term_id, $term_ids, $errors );
 		} else {
-			error_log( '[TAXONOMY NESTED DEBUG] No children for term: ' . $term_name . ' (ID: ' . $current_term_id . ')' );
+            
 		}
 	}
-	
-	error_log( '[TAXONOMY NESTED DEBUG] Completed nested terms creation for taxonomy: ' . $tax_slug . ', parent_id: ' . $parent_id . ', term_ids: ' . print_r( $term_ids, true ) );
+    
 }
 
 /**
@@ -278,9 +253,7 @@ function saiap_edit_post_taxonomy( $post_id ) {
 		return new WP_Error( 'no_taxonomies_found', 'No taxonomies are registered for this post type.' );
 	}
 
-	error_log( '[TAXONOMY API DEBUG] Sending taxonomy analysis request for post ID: ' . $post_id );
-	error_log( '[TAXONOMY API DEBUG] Post content length: ' . strlen( $post_content ) );
-	error_log( '[TAXONOMY API DEBUG] Available taxonomies: ' . print_r( $available_taxonomies, true ) );
+    
 
 	// Attempt to get taxonomy_settings from cached context or fetch fresh
 	$taxonomy_settings = '';
@@ -289,11 +262,9 @@ function saiap_edit_post_taxonomy( $post_id ) {
 		$cached_context = get_option( 'saiap_context_cache', null );
 	}
 	if ( is_array( $cached_context ) && isset( $cached_context['taxonomy_settings'] ) && ! empty( $cached_context['taxonomy_settings'] ) ) {
-		$taxonomy_settings = $cached_context['taxonomy_settings'];
-		error_log( '[TAXONOMY API DEBUG] Using cached taxonomy_settings' );
+        $taxonomy_settings = $cached_context['taxonomy_settings'];
 	}
-	if ( empty( $taxonomy_settings ) ) {
-		error_log( '[TAXONOMY API DEBUG] taxonomy_settings not in cache; fetching from /api/context' );
+    if ( empty( $taxonomy_settings ) ) {
 		$context_response = wp_remote_post(
 			'https://saiap.gopurposego.com/api/context',
 			array(
@@ -315,8 +286,7 @@ function saiap_edit_post_taxonomy( $post_id ) {
 			$context_body   = wp_remote_retrieve_body( $context_response );
 			$context_data   = json_decode( $context_body, true );
 			if ( 200 === $context_status && isset( $context_data['context']['taxonomy_settings'] ) && ! empty( $context_data['context']['taxonomy_settings'] ) ) {
-				$taxonomy_settings = $context_data['context']['taxonomy_settings'];
-				error_log( '[TAXONOMY API DEBUG] Retrieved taxonomy_settings from /api/context' );
+                $taxonomy_settings = $context_data['context']['taxonomy_settings'];
 			}
 		}
 	}
@@ -328,9 +298,8 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	);
 	if ( ! empty( $taxonomy_settings ) ) {
 		$payload['taxonomy_settings'] = is_array( $taxonomy_settings ) ? wp_json_encode( $taxonomy_settings ) : (string) $taxonomy_settings;
-	} else {
-		error_log( '[TAXONOMY API DEBUG] taxonomy_settings unavailable; proceeding with availableTaxonomies only' );
-	}
+    } else {
+    }
 	$payload['availableTaxonomies'] = $available_taxonomies;
 
 	$api_response = wp_remote_post(
@@ -344,7 +313,7 @@ function saiap_edit_post_taxonomy( $post_id ) {
 		)
 	);
 
-	error_log( '[TAXONOMY API DEBUG] API response received' );
+    
 
 	if ( is_wp_error( $api_response ) ) {
 		return new WP_Error( 'api_request_failed', 'Taxonomy analysis API request failed: ' . $api_response->get_error_message() );
@@ -361,8 +330,7 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	$response_body = wp_remote_retrieve_body( $api_response );
 	$taxonomy_data = json_decode( $response_body, true );
 
-	error_log( '[TAXONOMY API DEBUG] Raw API response: ' . $response_body );
-	error_log( '[TAXONOMY API DEBUG] Parsed taxonomy data: ' . print_r( $taxonomy_data, true ) );
+    
 
 	$result_key = null;
 	if ( isset( $taxonomy_data['taxonomies'] ) && ! empty( $taxonomy_data['taxonomies'] ) ) {
@@ -370,12 +338,11 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	} elseif ( isset( $taxonomy_data['taxonomy'] ) && ! empty( $taxonomy_data['taxonomy'] ) ) {
 		$result_key = 'taxonomy';
 	}
-	if ( ! $result_key ) {
-		error_log( '[TAXONOMY API DEBUG] No taxonomy suggestions received from AI' );
+    if ( ! $result_key ) {
 		return new WP_Error( 'no_taxonomy_suggestions', 'No taxonomy suggestions received from AI' );
 	}
 
-	error_log( '[TAXONOMY API DEBUG] Applying taxonomy suggestions: ' . print_r( $taxonomy_data[ $result_key ], true ) );
+    
 
 	$apply_result = saiap_apply_post_taxonomy( $post_id, $taxonomy_data[ $result_key ] );
 	

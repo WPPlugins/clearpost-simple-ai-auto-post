@@ -168,16 +168,16 @@ function saiap_set_featured_image_from_url( $post_id, $image_url, $alt = '', $at
 	}
 
 	$file_array = array(
-		'name'     => basename( parse_url( $imageUrl, PHP_URL_PATH ) ) ?: 'image.jpg',
+		'name'     => basename( wp_parse_url( $imageUrl, PHP_URL_PATH ) ) ?: 'image.jpg',
 		'tmp_name' => $tmp,
 	);
 
 	$overrides = array( 'test_form' => false );
-	$results   = wp_handle_sideload( $file_array, $overrides );
-	if ( isset( $results['error'] ) ) {
-		@unlink( $tmp );
-		return new WP_Error( 'sideload_failed', $results['error'] );
-	}
+    $results   = wp_handle_sideload( $file_array, $overrides );
+    if ( isset( $results['error'] ) ) {
+        wp_delete_file( $tmp );
+        return new WP_Error( 'sideload_failed', $results['error'] );
+    }
 
 	$filename    = $results['file'];
 	$wp_filetype = wp_check_filetype( $filename, null );

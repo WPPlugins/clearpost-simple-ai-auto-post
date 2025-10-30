@@ -63,15 +63,10 @@ function saiap_edit_post_content( $message, $current_content, $model = '', $prov
 		$model = saiap_get_model_for_provider( $provider );
 	}
 
-	// Get API key for the provider
-	$api_key_option = 'saiap_' . $provider . '_api_key';
-	$api_key = get_option( $api_key_option );
+    // Premium-first: If license key exists, try premium chat endpoint before local provider
+    $license_key = get_option( 'saiap_license_key', '' );
 
-	if ( empty( $api_key ) ) {
-		return new WP_Error( 'missing_api_key', 'API key not configured for ' . $provider );
-	}
-
-	// Create editing-specific system prompt
+    // Create editing-specific system prompt
 	$editing_system_prompt = "You are a friendly and helpful AI assistant and content editor for WordPress. Your goal is to help the user write and improve their blog post. You can perform edits, answer questions about the content, or just chat about the post.
 
 **Interaction Flow:**
@@ -119,43 +114,110 @@ You must respond in this EXACT JSON format.
 Current content to work with:
 " . $current_content;
 
-	// Prepare the user message
+    // Prepare the user message
 	$user_message = "My request is: " . $message;
 
-	// Make AI request based on provider
-	try {
-		$result = saiap_make_ai_request( $user_message, $provider, $model, $editing_system_prompt );
+    // Attempt premium call if license is present
+    if ( ! empty( $license_key ) ) {
+        $domain   = function_exists( 'saiap_get_server_host' ) ? saiap_get_server_host() : wp_parse_url( home_url(), PHP_URL_HOST );
+        $messages = array(
+            array( 'role' => 'system', 'content' => $editing_system_prompt ),
+            array( 'role' => 'user', 'content' => $user_message ),
+        );
 
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
+        $premium_response = wp_remote_post(
+            'https://saiap.gopurposego.com/api/chat/edit',
+            array(
+                'headers' => array(
+                    'Content-Type' => 'application/json',
+                ),
+                'body'    => wp_json_encode(
+                    array(
+                        'license_key' => $license_key,
+                        'domain'      => $domain,
+                        'provider'    => $provider,
+                        'model'       => $model,
+                        'messages'    => $messages,
+                    )
+                ),
+                'timeout' => 120,
+            )
+        );
 
-		// Parse the JSON response
-		$parsed_response = json_decode( $result, true );
+        if ( is_wp_error( $premium_response ) ) {
+            // Network or request error — surface as request failure (no fallback)
+            return new WP_Error( 'api_request_failed', esc_html( $premium_response->get_error_message() ) );
+        }
 
-		// Check if the response is valid and contains the required fields
-		if ( json_last_error() !== JSON_ERROR_NONE || ! is_array( $parsed_response ) || ! isset( $parsed_response['chat_message'] ) || ! isset( $parsed_response['edited_content'] ) ) {
-			// If not, treat the entire response as a chat message and assume no edit was made.
-			// This prevents overwriting content with an error or non-content response.
-			return array(
-				'chat_message'   => $result, // The raw response from the AI.
-				'has_edit'       => false,
-				'edited_content' => '', // No changes to the content.
-			);
-		}
+        $status_code = wp_remote_retrieve_response_code( $premium_response );
+        $body        = wp_remote_retrieve_body( $premium_response );
 
-		// Sanitize the response
-		$response = array(
-			'chat_message' => sanitize_text_field( $parsed_response['chat_message'] ),
-			'has_edit'     => isset( $parsed_response['has_edit'] ) ? (bool) $parsed_response['has_edit'] : true,
-			'edited_content' => wp_kses_post( $parsed_response['edited_content'] ),
-		);
+        if ( $status_code === 401 || $status_code === 403 ) {
+            // Auth error — fall back to local provider if possible
+        } elseif ( $status_code !== 200 ) {
+            // Other server/provider error — surface without fallback
+            $data = json_decode( $body, true );
+            $msg  = isset( $data['error'] ) ? sanitize_text_field( $data['error'] ) : 'Premium service error';
+            return new WP_Error( 'api_error', $msg );
+        } else {
+            // 200 OK — parse structured response
+            $data = json_decode( $body, true );
+            if ( isset( $data['chat_message'] ) && isset( $data['edited_content'] ) && isset( $data['has_edit'] ) ) {
+                return array(
+                    'chat_message'   => sanitize_text_field( $data['chat_message'] ),
+                    'has_edit'       => (bool) $data['has_edit'],
+                    'edited_content' => wp_kses_post( $data['edited_content'] ),
+                );
+            }
 
-		return $response;
+            // Invalid structured response
+            return new WP_Error( 'invalid_response', 'Invalid response from premium chat API' );
+        }
+    }
 
-	} catch ( Exception $e ) {
-		return new WP_Error( 'api_request_failed', 'Failed to communicate with AI service: ' . $e->getMessage() );
-	}
+    // Fallback to local provider flow (or primary when no license)
+    // Get API key for the provider
+    $api_key_option = 'saiap_' . $provider . '_api_key';
+    $api_key = get_option( $api_key_option );
+
+    if ( empty( $api_key ) ) {
+        return new WP_Error( 'missing_api_key', 'API key not configured for ' . $provider );
+    }
+
+    // Make AI request based on provider
+    try {
+        $result = saiap_make_ai_request( $user_message, $provider, $model, $editing_system_prompt );
+
+        if ( is_wp_error( $result ) ) {
+            return $result;
+        }
+
+        // Parse the JSON response
+        $parsed_response = json_decode( $result, true );
+
+        // Check if the response is valid and contains the required fields
+        if ( json_last_error() !== JSON_ERROR_NONE || ! is_array( $parsed_response ) || ! isset( $parsed_response['chat_message'] ) || ! isset( $parsed_response['edited_content'] ) ) {
+            // If not, treat the entire response as a chat message and assume no edit was made.
+            // This prevents overwriting content with an error or non-content response.
+            return array(
+                'chat_message'   => $result, // The raw response from the AI.
+                'has_edit'       => false,
+                'edited_content' => '', // No changes to the content.
+            );
+        }
+
+        // Sanitize the response
+        $response = array(
+            'chat_message' => sanitize_text_field( $parsed_response['chat_message'] ),
+            'has_edit'     => isset( $parsed_response['has_edit'] ) ? (bool) $parsed_response['has_edit'] : true,
+            'edited_content' => wp_kses_post( $parsed_response['edited_content'] ),
+        );
+
+        return $response;
+
+    } catch ( Exception $e ) {
+        return new WP_Error( 'api_request_failed', 'Failed to communicate with AI service: ' . $e->getMessage() );
+    }
 }
 
 /**
@@ -175,6 +237,7 @@ function saiap_enqueue_editor_chat_assets() {
 	}
 
 	$post_id = 0;
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only access to current editor screen context
 	if ( isset( $_GET['post'] ) ) {
 		$post_id = intval( $_GET['post'] );
 	}
@@ -186,6 +249,7 @@ function saiap_enqueue_editor_chat_assets() {
 		if ( $post ) {
 			$post_type = $post->post_type;
 		}
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post_type detection in editor context
 	} elseif ( isset( $_GET['post_type'] ) ) {
 		$post_type = sanitize_text_field( wp_unslash( $_GET['post_type'] ) );
 	}

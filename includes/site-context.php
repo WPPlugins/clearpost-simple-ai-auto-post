@@ -37,11 +37,11 @@ function saiap_render_site_context_tab() {
 		<div class="row">
 			<div class="col col-12">
 				<div class="card spacing-24">
-					<h2 class="spacing-16-row"><?php esc_html_e( 'Site Context Agent', 'clearpost-simple-ai-auto-post' ); ?></h2>
+					<h2 class="spacing-16-row"><?php esc_html_e( 'Context + SEO AI Agent', 'clearpost-simple-ai-auto-post' ); ?></h2>
 					
 					<div class="spacing-16">
 						<p class="body-text">
-							<?php esc_html_e( 'The AI Site Context Agent uses our cloud service to analyze your posts, generates vector embeddings, and creates a context architecture to automatically create 10x more relevant content that matches your site\'s existing style and topics.', 'clearpost-simple-ai-auto-post' ); ?>
+							<?php esc_html_e( 'The Context + SEO AI Agent autonomously learns your site, runs SEO analysis, finds the best keywords in your niche, and maintains a context architecture to create 10x more relevant content that naturally ranks.', 'clearpost-simple-ai-auto-post' ); ?>
 						</p>
 						
 						<p class="small-text spacing-8">
@@ -351,16 +351,14 @@ function saiap_get_site_context() {
 			$all_taxonomies = get_object_taxonomies( $post_type, 'objects' );
 			$taxonomy_data = array();
 
-			error_log( '[TAXONOMY DEBUG] Processing post ID ' . $post->ID . ' - Title: "' . $post->post_title . '"' );
-			error_log( '[TAXONOMY DEBUG] Post type: ' . $post_type );
-			error_log( '[TAXONOMY DEBUG] Available taxonomies: ' . print_r( array_keys( $all_taxonomies ), true ) );
+            
 
 			foreach ( $all_taxonomies as $tax_slug => $taxonomy ) {
-				error_log( '[TAXONOMY DEBUG] Processing taxonomy: ' . $tax_slug . ' (hierarchical: ' . ( $taxonomy->hierarchical ? 'true' : 'false' ) . ')' );
+                
 				
 				$terms = wp_get_post_terms( $post->ID, $tax_slug, array( 'fields' => 'all' ) );
 
-				error_log( '[TAXONOMY DEBUG] Raw terms for ' . $tax_slug . ': ' . print_r( $terms, true ) );
+                
 
 				if ( ! is_wp_error( $terms ) && ! empty( $terms ) ) {
 					// Pass raw term data
@@ -380,13 +378,13 @@ function saiap_get_site_context() {
 						'hierarchical' => $taxonomy->hierarchical,
 					);
 					
-					error_log( '[TAXONOMY DEBUG] Raw term data for ' . $tax_slug . ': ' . print_r( $raw_term_data, true ) );
+                    
 				} else {
-					error_log( '[TAXONOMY DEBUG] No terms found for ' . $tax_slug . ' or error occurred' );
+                    
 				}
 			}
 
-			error_log( '[TAXONOMY DEBUG] Final taxonomy data for post ' . $post->ID . ': ' . print_r( $taxonomy_data, true ) );
+            
 			
 			$formatted_posts[] = array(
 				'ID'           => $post->ID,
@@ -490,7 +488,7 @@ function saiap_update_site_context() {
 			$context['posts']
 		);
 		
-		error_log( '[TAXONOMY DEBUG] Sending ' . count( $posts_for_api ) . ' posts to API. Sample post data: ' . print_r( array_slice( $posts_for_api, 0, 2 ), true ) );
+        
 
 		$response = wp_remote_post(
 			'https://saiap.gopurposego.com/api/context/update',

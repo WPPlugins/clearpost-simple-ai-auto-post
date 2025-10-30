@@ -18,7 +18,11 @@ function saiap_onboarding_init() {
 	// Only show on plugin admin pages
     // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	if ( is_admin() && isset( $_GET['page'] ) && sanitize_text_field( wp_unslash( $_GET['page'] ) ) === 'saiap' ) {
-		add_action( 'admin_notices', 'saiap_render_onboarding_checklist' );
+		// Do not show onboarding for premium users (license key present)
+		$license_key = get_option( 'saiap_license_key', '' );
+		if ( empty( $license_key ) ) {
+			add_action( 'admin_notices', 'saiap_render_onboarding_checklist' );
+		}
 	}
 
 	// Register AJAX handlers
@@ -101,6 +105,12 @@ function saiap_onboarding_is_dismissed() {
  * Render the onboarding checklist
  */
 function saiap_render_onboarding_checklist() {
+	// Do not render onboarding for premium users (license key present)
+	$license_key = get_option( 'saiap_license_key', '' );
+	if ( ! empty( $license_key ) ) {
+		return;
+	}
+
 	// Don't show if dismissed or complete
 	if ( saiap_onboarding_is_dismissed() || saiap_onboarding_is_complete() ) {
 		return;
@@ -131,13 +141,6 @@ function saiap_render_onboarding_checklist() {
 				<p><?php esc_html_e( 'Complete these steps to start generating content with AI:', 'clearpost-simple-ai-auto-post' ); ?></p>
 			</div>
 			
-			<div class="saiap-onboarding-progress">
-				<div class="saiap-progress-bar">
-					<div class="saiap-progress-fill" style="width: <?php echo esc_attr( $progress_percentage ); ?>%"></div>
-				</div>
-				<span class="saiap-progress-text"><?php echo esc_html( $completed_steps ); ?>/3 <?php esc_html_e( 'steps completed', 'clearpost-simple-ai-auto-post' ); ?></span>
-			</div>
-			
 			<div class="saiap-onboarding-steps">
 				<div class="saiap-step <?php echo $step1_complete ? 'completed' : 'incomplete'; ?>">
 					<div class="saiap-step-indicator">
@@ -151,12 +154,7 @@ function saiap_render_onboarding_checklist() {
 						<h4><?php esc_html_e( 'Add AI Provider API Key', 'clearpost-simple-ai-auto-post' ); ?></h4>
 						<p><?php esc_html_e( 'Configure your OpenAI, Anthropic, or Google Gemini API key to enable AI content generation.', 'clearpost-simple-ai-auto-post' ); ?></p>
 						<?php if ( ! $step1_complete ) : ?>
-							<a href="?page=saiap&tab=ai-settings" class="saiap-step-link"><?php esc_html_e( 'Add API Key →', 'clearpost-simple-ai-auto-post' ); ?></a>
-							<div class="spacing-8">
-								<a href="https://clearpostplugin.com/#pricing" target="_blank" rel="noopener" class="saiap-step-link">
-									<?php esc_html_e( 'Or try Premium (no API keys needed)', 'clearpost-simple-ai-auto-post' ); ?>
-								</a>
-							</div>
+						<a href="?page=saiap&tab=ai-settings" class="button button-primary saiap-step-primary-action"><?php esc_html_e( 'Add API Key', 'clearpost-simple-ai-auto-post' ); ?></a>
 						<?php endif; ?>
 					</div>
 				</div>
@@ -197,8 +195,8 @@ function saiap_render_onboarding_checklist() {
 			</div>
 			
 			<div class="saiap-onboarding-help">
-				<!-- TODO: Update this link to the new getting started guide -->
-				<p><?php esc_html_e( 'Need help?', 'clearpost-simple-ai-auto-post' ); ?> <a href="#" class="saiap-help-link" target="_blank"><?php esc_html_e( 'View our getting started guide', 'clearpost-simple-ai-auto-post' ); ?></a></p>
+				<p><?php esc_html_e( 'Need help?', 'clearpost-simple-ai-auto-post' ); ?> <a href="https://clearpostplugin.com/getting-started-with-clearpost-wordpress-plugin/" class="saiap-help-link" target="_blank"><?php esc_html_e( 'View our getting started guide', 'clearpost-simple-ai-auto-post' ); ?></a></p>
+				<p class="saiap-onboarding-upsell-footnote"><a href="https://clearpostplugin.com/" target="_blank" rel="noopener noreferrer" class="saiap-help-link button button-primary button-hero"><?php esc_html_e( 'Skip the setup and start generating traffic on autopilot', 'clearpost-simple-ai-auto-post' ); ?></a></p>
 			</div>
 		</div>
 		
@@ -238,6 +236,12 @@ function saiap_ajax_dismiss_onboarding() {
 function saiap_enqueue_onboarding_assets( $hook ) {
 	// Only load on plugin settings page
 	if ( $hook !== 'toplevel_page_saiap' ) {
+		return;
+	}
+
+	// Do not load onboarding assets for premium users (license key present)
+	$license_key = get_option( 'saiap_license_key', '' );
+	if ( ! empty( $license_key ) ) {
 		return;
 	}
 

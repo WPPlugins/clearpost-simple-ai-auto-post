@@ -282,6 +282,65 @@ jQuery(document).ready(function($) {
         }
     }
 
+    // Notification Settings save function
+    window.saveNotificationSettings = function() {
+        var form = document.getElementById('saiap-notifications-form');
+        var btn = document.getElementById('saiap-save-notifications');
+
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+        }
+
+        var formData = new FormData(form);
+        formData.append('action', 'saiap_save_notifications');
+
+        var nonceField = document.querySelector('input[name="saiap_notifications_nonce"]');
+        if (nonceField) {
+            formData.append('saiap_notifications_nonce', nonceField.value);
+        }
+
+        $.ajax({
+            url: ajaxurl,
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function(response) {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Save Notification Settings';
+                }
+
+                var messageType = response.success ? 'success' : 'error';
+                var message = response.success 
+                    ? (response.data?.message || 'Notification settings saved successfully.') 
+                    : (response.data || 'Error saving notification settings.');
+
+                showNotificationsMessage(messageType, message);
+            },
+            error: function() {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Save Notification Settings';
+                }
+                showNotificationsMessage('error', 'Server error occurred. Please try again later.');
+            }
+        });
+    };
+
+    function showNotificationsMessage(type, message) {
+        var msgElem = document.getElementById('notifications-settings-message');
+        if (msgElem) {
+            msgElem.innerHTML = '<div class="notice notice-' + type + ' inline"><p>' + message + '</p></div>';
+            msgElem.style.display = 'block';
+
+            setTimeout(function() {
+                msgElem.style.display = 'none';
+            }, 5000);
+        }
+    }
+
     // Tracking consent notice handlers
     $('#saiap-tracking-allow').on('click', function() {
         $.post(ajaxurl, {

@@ -41,68 +41,80 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 	}
 	$messages[] = array( 'role' => 'user', 'content' => $user_message );
 
-	// Make API call based on provider
-	if ( $provider === 'openai' ) {
-		$schema = array(
-			'type'       => 'object',
-			'properties' => array(
-				'chat_message'   => array(
-					'type'        => 'string',
-					'description' => 'Brief explanation of what you changed or a conversational response.',
+    // Make API call based on provider
+    if ( $provider === 'openai' ) {
+        $schema = array(
+            'type'       => 'object',
+            'properties' => array(
+                'chat_message'   => array(
+                    'type'        => 'string',
+                    'description' => 'Brief explanation of what you changed or a conversational response.',
+                ),
+                'has_edit'       => array(
+                    'type'        => 'boolean',
+                    'description' => 'Whether an edit was made to the content.',
+                ),
+                'edited_content' => array(
+                    'type'        => 'string',
+                    'description' => 'The complete edited content. If no edit is made, this should be an empty string.',
+                ),
+            ),
+            'required'   => array( 'chat_message', 'has_edit', 'edited_content' ),
+            'additionalProperties' => false,
+        );
+
+        // Convert messages to Responses API input format
+        $input = array();
+        foreach ( $messages as $m ) {
+            $input[] = array(
+                'role'    => $m['role'],
+                'content' => array(
+                    array( 'type' => 'input_text', 'text' => $m['content'] ),
+                ),
+            );
+        }
+
+        $response = wp_remote_post( 'https://api.openai.com/v1/responses', array(
+            'headers' => array(
+                'Authorization' => 'Bearer ' . $api_key,
+                'Content-Type' => 'application/json',
+            ),
+            'body' => wp_json_encode( array(
+                'model' => $model ?: 'gpt-5',
+                'tools' => array( array( 'type' => 'web_search' ) ),
+                'input' => $input,
+                'text' => array(
+                    'format' => array(
+                        'type' => 'json_schema',
+                        'name' => 'json_responder',
+                        'schema' => $schema,
+                        'strict' => true,
+                    )
 				),
-				'has_edit'       => array(
-					'type'        => 'boolean',
-					'description' => 'Whether an edit was made to the content.',
-				),
-				'edited_content' => array(
-					'type'        => 'string',
-					'description' => 'The complete edited content. If no edit is made, this should be an empty string.',
-				),
-			),
-			'required'   => array( 'chat_message', 'has_edit', 'edited_content' ),
-			'additionalProperties' => false,
-		);
+            ) ),
+            'timeout' => 180,
+        ) );
 
-		$response = wp_remote_post( 'https://api.openai.com/v1/chat/completions', array(
-			'headers' => array(
-				'Authorization' => 'Bearer ' . $api_key,
-				'Content-Type' => 'application/json',
-			),
-			'body' => wp_json_encode( array(
-				'model' => $model ?: 'gpt-5',
-				'messages' => $messages,
-				'tool_choice' => array( 'type' => 'function', 'function' => array( 'name' => 'json_responder') ),
-				'tools'       => array(
-					array(
-						'type' => 'function',
-						'function' => array(
-							'name' => 'json_responder',
-							'description' => 'Responds with a JSON object containing a chat message and edited content.',
-							'parameters' => $schema,
-							'strict' => true,
-						)
-					)
-				)
-			) ),
-			'timeout' => 120,
-		) );
+        if ( is_wp_error( $response ) ) {
+            return $response;
+        }
 
-		if ( is_wp_error( $response ) ) {
-			return $response;
-		}
+        $body = wp_remote_retrieve_body( $response );
+        $data = json_decode( $body, true );
 
-		$body = wp_remote_retrieve_body( $response );
-		$data = json_decode( $body, true );
-		
-		if ( isset( $data['choices'][0]['message']['tool_calls'][0]['function']['arguments'] ) ) {
-			return $data['choices'][0]['message']['tool_calls'][0]['function']['arguments'];
-		}
+        // Responses API returns output_text or output tree
+        if ( isset( $data['output_text'] ) && is_string( $data['output_text'] ) && $data['output_text'] !== '' ) {
+            return $data['output_text'];
+        }
+        if ( isset( $data['output'][0]['content'][0]['text'] ) && is_string( $data['output'][0]['content'][0]['text'] ) ) {
+            return $data['output'][0]['content'][0]['text'];
+        }
 
-		if ( isset( $data['error']['message'] ) ) {
-			return new WP_Error( 'api_error', 'OpenAI API Error: ' . sanitize_text_field( $data['error']['message'] ) );
-		}
-		
-		return new WP_Error( 'invalid_response', 'Invalid response from OpenAI API' );
+        if ( isset( $data['error']['message'] ) ) {
+            return new WP_Error( 'api_error', 'OpenAI API Error: ' . sanitize_text_field( $data['error']['message'] ) );
+        }
+
+        return new WP_Error( 'invalid_response', 'Invalid response from OpenAI Responses API' );
 		
 	} elseif ( $provider === 'anthropic' ) {
 		$tool_schema = array(
@@ -140,12 +152,12 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 			}
 		}
 
-		// Prepare request body for Anthropic
+		// Prepare request body for Anthropic (enable web search + JSON tool)
 		$request_body = array(
 			'model'       => $model ?: 'claude-sonnet-4-20250514',
 			'messages'    => $anthropic_messages,
-			'tool_choice' => array( 'type' => 'tool', 'name' => 'json_responder' ),
-			'tools'       => array( $tool_schema ),
+			'tool_choice' => 'auto',
+			'tools'       => array( array( 'type' => 'web_search' ), $tool_schema ),
 		);
 
 		// Add system parameter if we have system content
@@ -187,7 +199,13 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 
 		if ( isset( $data['content'] ) && is_array( $data['content'] ) ) {
 			foreach ( $data['content'] as $content_block ) {
-				if ( isset( $content_block['type'] ) && 'tool_use' === $content_block['type'] && isset( $content_block['input'] ) ) {
+				if (
+					isset( $content_block['type'] ) &&
+					'tool_use' === $content_block['type'] &&
+					isset( $content_block['name'] ) &&
+					'json_responder' === $content_block['name'] &&
+					isset( $content_block['input'] )
+				) {
 					return wp_json_encode( $content_block['input'] );
 				}
 			}
@@ -547,53 +565,71 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5', $provider = 'op
 
 		$content = $data['candidates'][0]['content']['parts'][0]['text'];
 
-	} elseif ( $provider === 'openai' ) {
-		// Request to OpenAI API
-		$api_key = get_option( 'saiap_openai_api_key' );
+    } elseif ( $provider === 'openai' ) {
+        // Request to OpenAI Responses API
+        $api_key = get_option( 'saiap_openai_api_key' );
 
-		if ( empty( $api_key ) ) {
-			throw new Exception( 'OpenAI API key is required. Please enter your API key in the settings.' );
-		}
+        if ( empty( $api_key ) ) {
+            throw new Exception( 'OpenAI API key is required. Please enter your API key in the settings.' );
+        }
 
-		$response = wp_remote_post(
-			'https://api.openai.com/v1/chat/completions',
-			array(
-				'headers' => array(
-					'Authorization' => 'Bearer ' . $api_key,
-					'Content-Type'  => 'application/json',
-				),
-				'body'    => wp_json_encode( $request_data ),
-				'timeout' => 120,
-			)
-		);
+        // Convert messages to Responses API input format
+        $input = array();
+        foreach ( $request_data['messages'] as $m ) {
+            $input[] = array(
+                'role'    => $m['role'],
+                'content' => array(
+                    array( 'type' => 'input_text', 'text' => $m['content'] ),
+                ),
+            );
+        }
 
-		if ( is_wp_error( $response ) ) {
-			throw new Exception( esc_html( $response->get_error_message() ) );
-		}
+        $response = wp_remote_post(
+            'https://api.openai.com/v1/responses',
+            array(
+                'headers' => array(
+                    'Authorization' => 'Bearer ' . $api_key,
+                    'Content-Type'  => 'application/json',
+                ),
+                'body'    => wp_json_encode( array(
+                    'model' => $request_data['model'],
+                    'tools' => array( array( 'type' => 'web_search' ) ),
+                    'input' => $input,
+                ) ),
+                'timeout' => 180,
+            )
+        );
 
-		$status_code = wp_remote_retrieve_response_code( $response );
-		if ( $status_code !== 200 ) {
-			$error_message = 'OpenAI API error: ';
-			$body          = wp_remote_retrieve_body( $response );
-			$data          = json_decode( $body, true );
+        if ( is_wp_error( $response ) ) {
+            throw new Exception( esc_html( $response->get_error_message() ) );
+        }
 
-			if ( isset( $data['error']['message'] ) ) {
-				$error_message .= sanitize_text_field( $data['error']['message'] );
-			} else {
-				$error_message .= 'HTTP status ' . $status_code;
-			}
+        $status_code = wp_remote_retrieve_response_code( $response );
+        if ( $status_code !== 200 ) {
+            $error_message = 'OpenAI API error: ';
+            $body          = wp_remote_retrieve_body( $response );
+            $data          = json_decode( $body, true );
 
-			throw new Exception( esc_html( $error_message ) );
-		}
+            if ( isset( $data['error']['message'] ) ) {
+                $error_message .= sanitize_text_field( $data['error']['message'] );
+            } else {
+                $error_message .= 'HTTP status ' . $status_code;
+            }
 
-		$body = wp_remote_retrieve_body( $response );
-		$data = json_decode( $body, true );
+            throw new Exception( esc_html( $error_message ) );
+        }
 
-		if ( ! $data || ! isset( $data['choices'][0]['message']['content'] ) ) {
-			throw new Exception( 'Invalid response from OpenAI API. Please check your API key and try again.' );
-		}
+        $body = wp_remote_retrieve_body( $response );
+        $data = json_decode( $body, true );
 
-		$content = $data['choices'][0]['message']['content'];
+        // Responses API returns output_text or output tree
+        if ( isset( $data['output_text'] ) && is_string( $data['output_text'] ) && $data['output_text'] !== '' ) {
+            $content = $data['output_text'];
+        } elseif ( isset( $data['output'][0]['content'][0]['text'] ) && is_string( $data['output'][0]['content'][0]['text'] ) ) {
+            $content = $data['output'][0]['content'][0]['text'];
+        } else {
+            throw new Exception( 'Invalid response from OpenAI Responses API. Please check your API key and try again.' );
+        }
 	} else {
 		// Unknown provider
 		throw new Exception( 'Unknown AI provider: ' . esc_html( $provider ) . '. Please select OpenAI, Anthropic, or Gemini.' );

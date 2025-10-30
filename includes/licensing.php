@@ -129,24 +129,25 @@ function saiap_render_premium_tab( $license_key ) {
 	);
 
 	?>
+	<?php if ( empty( $license_key ) ) : ?>
 	<div class="container">
 		<div class="card">
-			<h3 class="spacing-16-row"><?php esc_html_e( 'AI that knows your voice and goals', 'clearpost-simple-ai-auto-post' ); ?></h3>
+			<h3 class="spacing-16-row"><?php esc_html_e( 'Grow organic traffic on autopilot', 'clearpost-simple-ai-auto-post' ); ?></h3>
 			
 			<div class="row">
 				<div class="col col-6">
 					<p class="body-text spacing-16-row">
 					<?php
-						esc_html_e( 'Go further, faster with our Site Context Agent:', 'clearpost-simple-ai-auto-post' );
+						esc_html_e( 'Finally get found on Google. Get recommended by ChatGPT. Get the content engine that runs while you sleep.', 'clearpost-simple-ai-auto-post' );
 					?>
 					</p>
 					<ul>
-						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ Site context agent: Indexes and vectorizes your existing posts to understand your unique voice, formatting patterns, style, and topics.', 'clearpost-simple-ai-auto-post' ); ?></li>
-						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ Autonomous post scheduling: Get prompts and posts generating automatically while you sleep.', 'clearpost-simple-ai-auto-post' ); ?></li>
-						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ Enhanced AI chat: Your post editor copilot understands your full site context.', 'clearpost-simple-ai-auto-post' ); ?></li>
-						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ Your style, reproduced effortlessly: The agent creates custom AI instructions based on your site\'s existing content, so new posts automatically match your established style. Replaces hours of frustrating prompt engineering.', 'clearpost-simple-ai-auto-post' ); ?></li>
-						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ Maintain control: You can edit the AI-created system prompts for fine-grained control over how new posts come out.', 'clearpost-simple-ai-auto-post' ); ?></li>
-						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ Predictable price for AI usage: For a simple, predictable monthly subscription, with no nasty surprises from AI provider invoices.', 'clearpost-simple-ai-auto-post' ); ?></li>
+						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ Relax while your AI content engine pumps out content that drives organic traffic to your site.', 'clearpost-simple-ai-auto-post' ); ?></li>
+						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ Context + SEO AI Agent deeply analyzes your site, target audience, and objectives to produce a context architecture that ensures your new posts naturally rank and sound like you.', 'clearpost-simple-ai-auto-post' ); ?></li>
+						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ ClearPost autonomously schedules and generates articles every day, then pings you to review and publish.', 'clearpost-simple-ai-auto-post' ); ?></li>
+						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ AI Chat-to-Edit: Just chat with the AI and watch it edit your posts in real time.', 'clearpost-simple-ai-auto-post' ); ?></li>						
+						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ Auto Google Image Search: Our AI does a Google Image search for you, and suggests images for every post.', 'clearpost-simple-ai-auto-post' ); ?></li>
+						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ AI that lives in your site: ClearPost is WordPress-native, and always learning and getting smarter - so your content gets better and better over time.', 'clearpost-simple-ai-auto-post' ); ?></li>
 						<li class="body-text spacing-8-row"><?php esc_html_e( '✓ Premium support', 'clearpost-simple-ai-auto-post' ); ?></li>
 					</ul>
 				</div>
@@ -160,7 +161,7 @@ function saiap_render_premium_tab( $license_key ) {
 						</ul>
 						
 						<p class="small-text" style="margin: 16px 0 8px 0;">
-							<?php esc_html_e( 'Imagine a simple way to use AI to accelerate your workflow. Drop a prompt, click Generate, and watch as Gutenberg blocks fill up with great content that fits your style and voice. Set up a week\'s worth of drafts in a coffee break.', 'clearpost-simple-ai-auto-post' ); ?>
+							<?php esc_html_e( 'Imagine the impact on your business when you start publishing great content every single day.', 'clearpost-simple-ai-auto-post' ); ?>
 						</p>
 						
 						<h4><?php esc_html_e( 'Picture your analytics one month from now:', 'clearpost-simple-ai-auto-post' ); ?></h4>
@@ -176,8 +177,8 @@ function saiap_render_premium_tab( $license_key ) {
 					</div>
 								
 					<div class="spacing-24">
-						<a href="https://clearpostplugin.com/#pricing" target="_blank" class="primary-button" style="display: inline-block; text-decoration: none;">
-							<?php esc_html_e( 'Upgrade Now', 'clearpost-simple-ai-auto-post' ); ?>
+						<a href="https://clearpostplugin.com/" target="_blank" class="primary-button" style="display: inline-block; text-decoration: none;">
+							<?php esc_html_e( 'Grow organic traffic on autopilot', 'clearpost-simple-ai-auto-post' ); ?>
 						</a>
 					</div>
 				</div>
@@ -185,6 +186,7 @@ function saiap_render_premium_tab( $license_key ) {
 
 		</div>
 	</div>
+	<?php endif; ?>
 	<div class="container">
 		<div class="card">
 			<div class="col col-6">
@@ -233,7 +235,7 @@ function saiap_render_premium_tab( $license_key ) {
 					<div class="spacing-16" style="background: var(--surface-secondary); padding: 16px; border-left: 4px solid var(--text-secondary);">
 						<p class="small-text" style="margin: 0;">
 							<?php esc_html_e( 'To cancel your subscription, please email ', 'clearpost-simple-ai-auto-post' ); ?>
-							<a href="mailto:support@gopurposego.com">support@gopurposego.com</a>
+							<a href="mailto:support@clearpostplugin.com">support@clearpostplugin.com</a>
 						</p>
 					</div>
 				<?php endif; ?>

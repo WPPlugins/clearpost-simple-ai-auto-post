@@ -38,7 +38,6 @@ jQuery(document).ready(function ($) {
                             </div>
                             <div class="prompt-actions">
                                 <button class="button-secondary edit-prompt">${saiapAdmin.i18n.edit}</button>
-                                <button class="button-secondary regenerate-prompt">${saiapAdmin.i18n.regenerate}</button>
                             </div>
                         </div>
                     `);
@@ -100,12 +99,11 @@ jQuery(document).ready(function ($) {
         // Show an admin notice above the scheduler grid because this feature requires use of our cloud service
         const noticeHtml = `
             <div class="notice notice-info saiap-scheduler-premium-notice">
-                <p><strong>Post Scheduler - Premium Feature</strong></p>
-                <p>This feature allows you to schedule AI-generated posts up to 7 days in advance with automated content creation. It uses your site's context architecture saved in our premium cloud service.</p>
-                <p style="margin-top:8px;">Auto-generate 7 days of posts in your exact style.</p>
+                <p><strong>Post Scheduler - Generate organic traffic on autopilot</strong></p>
+                <p>Watch as ClearPost learns what your audience wants and schedules posts that get traffic while you sleep.</p>
+                <p style="margin-top:8px;">Get found on Google. Get recommended by ChatGPT. On autopilot.</p>
                 <p>
-                    <button class="button-primary premium-upgrade-btn">Upgrade to Premium</button>
-                    <a class="button-link" href="https://clearpostplugin.com/#pricing" target="_blank" style="margin-left: 10px;">Learn more about Premium</a>
+                    <a class="button-link" href="https://clearpostplugin.com/" target="_blank" style="margin-left: 10px;">Grow traffic automatically</a>
                     <button class="button-secondary notice-dismiss-btn" style="margin-left: 10px;">Dismiss</button>
                 </p>
             </div>
@@ -115,12 +113,6 @@ jQuery(document).ready(function ($) {
         if (!$('.saiap-scheduler-premium-notice').length) {
             schedulerGrid.before(noticeHtml);
         }
-
-        // Handle upgrade button click
-        $('.premium-upgrade-btn').on('click', function(e) {
-            e.preventDefault();
-            window.open('https://clearpostplugin.com/#pricing', '_blank');
-        });
 
         // Handle dismiss button
         $('.notice-dismiss-btn').on('click', function(e) {
@@ -144,48 +136,7 @@ jQuery(document).ready(function ($) {
         }, 100);
     });
 
-    // Event handler for regenerating a prompt
-    schedulerGrid.on('click', '.regenerate-prompt', function () {
-        const button = $(this);
-        const card = button.closest('.prompt-card');
-        const promptId = card.data('id');
-
-        if (!promptId) {
-            alert('Could not find prompt ID.');
-            return;
-        }
-
-        // Add loading state
-        card.css('opacity', '0.5');
-        button.prop('disabled', true);
-
-		$.ajax({
-            url: saiapAdmin.ajaxurl,
-            method: 'POST',
-            data: {
-				action: 'saiap_regenerate_prompt',
-                nonce: saiapAdmin.schedulerNonce,
-                prompt_id: promptId
-            },
-            success: function (response) {
-                if (response.success) {
-                    // Update the UI with the new prompt
-                    card.find('.prompt-content p').text(response.data.prompt);
-                } else {
-                    const errorMessage = getErrorMessage(response.data);
-                    alert('Error regenerating prompt: ' + errorMessage);
-                }
-            },
-            error: function () {
-                alert('Server error while regenerating prompt.');
-            },
-            complete: function () {
-                // Remove loading state
-                card.css('opacity', '1');
-                button.prop('disabled', false);
-            }
-        });
-    });
+    
 
     // Modal handling
     const modal = $('#saiap-scheduler-modal');

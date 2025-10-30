@@ -194,10 +194,10 @@ jQuery(document).ready(function($) {
         // Show an admin notice above the site context interface
         const noticeHtml = `
             <div class="notice notice-info saiap-site-context-premium-notice">
-                <p><strong>Site Context AI Agent - Premium Feature</strong></p>
-                <p>This AI agent analyzes your existing content to understand your unique voice, style, and topics. It creates custom AI instructions so new posts automatically match your established style, replacing hours of manual prompt engineering.</p>
+                <p><strong>The Secret to Posts that Rank (and Sound Like You)</strong></p>
+                <p>This AI agent analyzes your existing content to understand your style, your audience, and your goals. It creates a custom context architecture that ensures your new posts naturally rank and sound like you.</p>
                 <p>
-                    <button class="button-primary premium-upgrade-btn">Upgrade to Premium</button>
+                    <button class="button-primary premium-upgrade-btn">Grow organic traffic on autopilot</button>
                     <button class="button-secondary notice-dismiss-btn" style="margin-left: 10px;">Dismiss</button>
                 </p>
             </div>
@@ -211,7 +211,7 @@ jQuery(document).ready(function($) {
         // Handle upgrade button click
         $('.premium-upgrade-btn').on('click', function(e) {
             e.preventDefault();
-            window.open('https://clearpostplugin.com/#pricing', '_blank');
+            window.open('https://clearpostplugin.com/', '_blank');
         });
 
         // Handle dismiss button
