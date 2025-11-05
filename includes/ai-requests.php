@@ -118,6 +118,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 		
 	} elseif ( $provider === 'anthropic' ) {
 		$tool_schema = array(
+			'type'          => 'custom',
 			'name'          => 'json_responder',
 			'description'   => 'Responds with a JSON object containing a chat message and edited content.',
 			'input_schema'  => array(
@@ -156,8 +157,8 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 		$request_body = array(
 			'model'       => $model ?: 'claude-sonnet-4-20250514',
 			'messages'    => $anthropic_messages,
-			'tool_choice' => 'auto',
-			'tools'       => array( array( 'type' => 'web_search' ), $tool_schema ),
+			'tool_choice' => array( 'type' => 'tool', 'name' => 'json_responder' ),
+			'tools'       => array( array( 'type' => 'web_search_20250305', 'name' => 'web_search' ), $tool_schema ),
 		);
 
 		// Add system parameter if we have system content

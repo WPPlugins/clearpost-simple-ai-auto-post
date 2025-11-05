@@ -464,31 +464,51 @@ function saiap_update_site_context() {
 
 	$context = saiap_get_site_context();
 
-	$max_retries = 2;
-	$retry_delay = 3; // seconds
+	// Prepare posts for API and collect present IDs
+	$posts_for_api = array_map(
+		function ( $post ) {
+			return array(
+				'ID'           => $post['ID'],
+				'title'        => $post['title'],
+				'content'      => $post['content'],
+				'published_at' => $post['published_at'],
+				'modified_at'  => $post['modified_at'],
+				'post_type'    => $post['post_type'],
+				'taxonomy_data' => isset( $post['taxonomy_data'] ) ? $post['taxonomy_data'] : null,
+			);
+		},
+		$context['posts']
+	);
+	$present_post_ids = array_map(
+		function( $p ) { return $p['ID']; },
+		$posts_for_api
+	);
 
-	for ( $attempt = 0; $attempt <= $max_retries; $attempt++ ) {
-		if ( $attempt > 0 ) {
-			sleep( $retry_delay );
-		}
+	// Chunk posts to keep request size low
+	$chunk_size = 20; // heuristic; adjust as needed
+	$chunks = array_chunk( $posts_for_api, $chunk_size );
 
-		// Log the posts data being sent to API
-		$posts_for_api = array_map(
-			function ( $post ) {
-				return array(
-					'ID'           => $post['ID'],
-					'title'        => $post['title'],
-					'content'      => $post['content'],
-					'published_at' => $post['published_at'],
-					'modified_at'  => $post['modified_at'],
-					'post_type'    => $post['post_type'],
-					'taxonomy_data' => isset( $post['taxonomy_data'] ) ? $post['taxonomy_data'] : null,
-				);
-			},
-			$context['posts']
+    // Send partial chunks (aggregate errors, don't early return)
+    $partial_errors    = array();
+    $successful_chunks = 0;
+    $total_chunks      = count( $chunks );
+    foreach ( $chunks as $chunk_index => $chunk_posts ) {
+		$partial_body = wp_json_encode(
+			array(
+				'license_key' => $license_key,
+				'domain'      => $context['site_data']['domain'],
+				'site_data'   => array(
+					'homepage_content' => $context['site_data']['homepage_content'],
+					'site_description' => $context['site_data']['site_description'],
+				),
+				'posts'       => $chunk_posts,
+				'is_partial'  => true,
+				// Include aggregated metadata for richer context on the premium side
+				'post_types'  => $context['postTypes'],
+				'taxonomies'  => $context['taxonomies'],
+				'customContext' => isset( $context['customContext'] ) ? $context['customContext'] : null,
+			)
 		);
-		
-        
 
 		$response = wp_remote_post(
 			'https://saiap.gopurposego.com/api/context/update',
@@ -497,65 +517,88 @@ function saiap_update_site_context() {
 					'Content-Type' => 'application/json',
 					'Accept'       => 'application/json',
 				),
-				'body'    => wp_json_encode(
-					array(
-						'license_key' => $license_key,
-						'domain'      => $context['site_data']['domain'],
-						'site_data'   => array(
-							'homepage_content' => $context['site_data']['homepage_content'],
-							'site_description' => $context['site_data']['site_description'],
-						),
-						'posts'       => $posts_for_api,
-						// Include aggregated metadata for richer context on the premium side
-						'post_types'  => $context['postTypes'],
-						'taxonomies'  => $context['taxonomies'],
-						'customContext' => isset( $context['customContext'] ) ? $context['customContext'] : null,
-					)
-				),
-				'timeout' => 60, // Longer timeout for full context update
+				'body'    => $partial_body,
+				'timeout' => 60,
 			)
 		);
 
-		// Log response details
-		if ( is_wp_error( $response ) ) {
+        if ( is_wp_error( $response ) ) {
+            $partial_errors[] = array(
+                'chunk'   => $chunk_index + 1,
+                'total'   => $total_chunks,
+                'message' => $response->get_error_message(),
+                'status'  => null,
+            );
+            continue;
+        }
 
-		} else {
-			$status_code = wp_remote_retrieve_response_code( $response );
-			$headers     = wp_remote_retrieve_headers( $response );
+        $status_code = wp_remote_retrieve_response_code( $response );
+        if ( $status_code !== 200 ) {
+            $body_err     = wp_remote_retrieve_body( $response );
+            $data_err     = json_decode( $body_err, true );
+            $error_detail = ( $data_err && isset( $data_err['error'] ) ) ? $data_err['error'] : 'Server returned status code: ' . $status_code;
+            $partial_errors[] = array(
+                'chunk'   => $chunk_index + 1,
+                'total'   => $total_chunks,
+                'message' => $error_detail,
+                'status'  => $status_code,
+            );
+            continue;
+        }
 
-			$body = wp_remote_retrieve_body( $response );
-
-			$data = json_decode( $body, true );
-		}
-
-		if ( ! is_wp_error( $response ) ) {
-			$status_code = wp_remote_retrieve_response_code( $response );
-			if ( $status_code === 200 ) {
-				break; // Success, exit retry loop
-			}
-			if ( $status_code !== 503 && $status_code !== 404 ) {
-				break; // Don't retry on non-503/404 errors
-			}
-		}
+        $successful_chunks++;
 	}
 
-	if ( is_wp_error( $response ) ) {
-		return new WP_Error( 'api_error', 'Failed to update context: ' . $response->get_error_message() );
-	}
+	// Final prune request with IDs only
+	$prune_body = wp_json_encode(
+		array(
+			'license_key'       => $license_key,
+			'domain'            => $context['site_data']['domain'],
+			'present_post_ids'  => $present_post_ids,
+		)
+	);
+
+	$response = wp_remote_post(
+		'https://saiap.gopurposego.com/api/context/update',
+		array(
+			'headers' => array(
+				'Content-Type' => 'application/json',
+				'Accept'       => 'application/json',
+			),
+			'body'    => $prune_body,
+			'timeout' => 60,
+		)
+	);
+
+    if ( is_wp_error( $response ) ) {
+        $aggregate_note = '';
+        if ( ! empty( $partial_errors ) ) {
+            $aggregate_note = ' Partial errors: ' . wp_json_encode( $partial_errors );
+        }
+        return new WP_Error( 'api_error', 'Failed to finalize context update: ' . $response->get_error_message() . $aggregate_note );
+    }
 
 	$status_code = wp_remote_retrieve_response_code( $response );
 	$body        = wp_remote_retrieve_body( $response );
 	$data        = json_decode( $body, true );
 
-	if ( $status_code !== 200 ) {
-		$error_message = 'Failed to update context. ';
-		if ( $data && isset( $data['error'] ) ) {
-			$error_message .= $data['error'];
-		} else {
-			$error_message .= 'Server returned status code: ' . $status_code;
-		}
-		return new WP_Error( 'api_error', $error_message );
-	}
+    if ( $status_code !== 200 ) {
+        $error_message = 'Failed to finalize context update. ';
+        if ( $data && isset( $data['error'] ) ) {
+            $error_message .= $data['error'];
+        } else {
+            $error_message .= 'Server returned status code: ' . $status_code;
+        }
+        if ( ! empty( $partial_errors ) ) {
+            $error_message .= ' Partial errors: ' . wp_json_encode( $partial_errors );
+        }
+        return new WP_Error( 'api_error', $error_message );
+    }
+
+    // If all chunks failed but prune succeeded, surface aggregated error
+    if ( $successful_chunks === 0 && $total_chunks > 0 ) {
+        return new WP_Error( 'api_error', 'Failed to update context: all ' . $total_chunks . ' chunk(s) failed. Details: ' . wp_json_encode( $partial_errors ) );
+    }
 
 	// Store the last update timestamp
 	$timestamp = time();
@@ -570,28 +613,35 @@ function saiap_update_site_context() {
 	}
 
 	// Set appropriate message based on changes and failures
-	if ( ! $has_changes ) {
+    if ( ! $has_changes ) {
 		$message = 'No changes detected. Site context remains the same.';
 	} else {
-		$message = 'Site context updated successfully.';
+        $message = 'Site context updated successfully.';
 
-		if ( isset( $data['syncResult'] ) && isset( $data['syncResult']['failedCount'] ) && $data['syncResult']['failedCount'] > 0 ) {
+        if ( isset( $data['syncResult'] ) && isset( $data['syncResult']['failedCount'] ) && $data['syncResult']['failedCount'] > 0 ) {
 			$has_failures = true;
 			$message     .= ' However, ' . $data['syncResult']['failedCount'] . ' posts failed to sync.';
 		}
 	}
+
+    // Reflect any transport-level chunk failures in the flags/message
+    if ( ! empty( $partial_errors ) ) {
+        $has_failures = true;
+        $message     .= ' Some chunks failed during upload.';
+    }
 
 	// Update cache if context is in the response
 	if ( isset( $data['context'] ) ) {
 		update_option( 'saiap_context_cache', $data['context'] );
 	}
 
-	return array(
+    return array(
 		'message'      => $message,
 		'has_failures' => $has_failures,
 		'has_changes'  => $has_changes,
 		'sync_result'  => isset( $data['syncResult'] ) ? $data['syncResult'] : null,
 		'timestamp'    => $timestamp,
+        'partial_errors' => ! empty( $partial_errors ) ? $partial_errors : null,
 	);
 }
 

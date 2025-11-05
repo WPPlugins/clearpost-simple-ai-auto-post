@@ -82,7 +82,7 @@ function saiap_orchestrate_post_creation( $args ) {
 	// 2. Create post
 	$post_data = array(
 		'post_title'   => ! empty( $args['title'] ) ? $args['title'] : $generated['title'],
-		'post_content' => $generated['content'],
+		'post_content' => saiap_prepare_post_content( $generated['content'] ),
 		'post_status'  => 'draft',
 		'post_type'    => $args['post_type'],
 	);
@@ -153,6 +153,33 @@ function saiap_orchestrate_post_creation( $args ) {
 		'post_id' => $post_id,
 		'edit_url' => get_edit_post_link( $post_id, '' ),
 	);
+}
+
+/**
+ * Normalize generated content for WordPress/Gutenberg display.
+ * - If content already contains blocks or <p> tags, return as-is.
+ * - Otherwise, convert plaintext newlines to paragraphs using wpautop and sanitize.
+ *
+ * @param string $raw Raw generated content
+ * @return string Normalized HTML content
+ */
+function saiap_prepare_post_content( $raw ) {
+    if ( ! is_string( $raw ) || $raw === '' ) {
+        return '';
+    }
+    // If the content already contains block delimiters or existing paragraph tags, keep it
+    if ( ( function_exists( 'has_blocks' ) && has_blocks( $raw ) ) ||
+         strpos( $raw, '<!-- wp:' ) !== false ||
+         strpos( $raw, '<p' ) !== false ) {
+        return $raw;
+    }
+
+    // Normalize line endings and convert to paragraphs
+    $normalized = str_replace( array( "\r\n", "\r" ), "\n", $raw );
+    $html       = wpautop( $normalized );
+
+    // Sanitize to allowed post HTML
+    return wp_kses_post( $html );
 }
 
 /**
