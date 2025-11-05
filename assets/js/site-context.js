@@ -236,6 +236,17 @@ jQuery(document).ready(function($) {
             success: function(response) {
                 
                 if (response.success && response.data) {
+                    // First-time experience: no context exists yet
+                    if (response.data.no_context_yet) {
+                        const firstTimeHtml = `
+                            <div class="notice notice-info is-dismissible">
+                                <p class="body-text"><strong>No site context yet</strong></p>
+                                <p class="body-text">Click “Update Context Now” to generate your site summary, topics, style guide, and taxonomy rules. This helps the AI produce content that matches your site.</p>
+                            </div>
+                        `;
+                        $('#saiap-context-display').html(firstTimeHtml);
+                        return;
+                    }
                     // Update the last updated timestamp if available
                     if (response.data.last_updated) {
                         $('.saiap-last-updated-time').text(response.data.last_updated);

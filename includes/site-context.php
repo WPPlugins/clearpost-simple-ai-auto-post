@@ -146,14 +146,28 @@ function saiap_ajax_fetch_context() {
 	$body        = wp_remote_retrieve_body( $response );
 	$data        = json_decode( $body, true );
 
-	if ( $status_code !== 200 || ! isset( $data['context'] ) ) {
-		wp_send_json_error(
-			array(
-				'message' => __( 'Failed to retrieve site context. Please try updating the context.', 'clearpost-simple-ai-auto-post' ),
-			)
-		);
-		return;
-	}
+    if ( $status_code !== 200 || ! isset( $data['context'] ) ) {
+        // If premium indicates no context exists yet, map to a friendly first-time response
+        if ( $status_code === 404 && isset( $data['code'] ) && $data['code'] === 'NO_CONTEXT' ) {
+            wp_send_json_success(
+                array(
+                    'context'         => null,
+                    'fromCache'       => false,
+                    'last_updated'    => $last_updated_formatted,
+                    'no_context_yet'  => true,
+                    'message'         => __( 'No site context yet. Click "Update Context Now" to generate your site summary and taxonomy rules.', 'clearpost-simple-ai-auto-post' ),
+                )
+            );
+            return;
+        }
+
+        wp_send_json_error(
+            array(
+                'message' => __( 'Failed to retrieve site context. Please try updating the context.', 'clearpost-simple-ai-auto-post' ),
+            )
+        );
+        return;
+    }
 
 	// Cache the context data for 24 hours
 	set_transient( 'saiap_site_context_data', $data['context'], 24 * HOUR_IN_SECONDS );
@@ -697,6 +711,13 @@ function saiap_ajax_update_context() {
 		// Store the context in the cache for immediate display
 		if ( isset( $result['context'] ) ) {
 			update_option( 'saiap_context_cache', $result['context'] );
+			// Invalidate transient cache so next fetch reflects latest context
+			delete_transient( 'saiap_site_context_data' );
+			// Optionally set fresh transient to avoid extra network fetch
+			set_transient( 'saiap_site_context_data', $result['context'], 24 * HOUR_IN_SECONDS );
+		} else {
+			// No context returned; ensure stale transient is cleared
+			delete_transient( 'saiap_site_context_data' );
 		}
 
 		// Ensure the last updated timestamp is set for immediate UI reflection
