@@ -1,4 +1,5 @@
 import React, { useState, useRef } from 'react';
+import ReactMarkdown from 'react-markdown';
 import {
 	MainContainer,
 	ChatContainer,
@@ -222,7 +223,20 @@ const EditorChatComponent = () => {
 								<Message 
 									key={i} 
 									model={message}
-								/>
+								>
+									<Message.CustomContent>
+										<ReactMarkdown
+											linkTarget="_blank"
+											components={{
+												a: ({ node, ...props }) => (
+													<a {...props} target="_blank" rel="noopener noreferrer" />
+												)
+											}}
+										>
+											{message.message}
+										</ReactMarkdown>
+									</Message.CustomContent>
+								</Message>
 							))}
 						</MessageList>
 						<MessageInput 

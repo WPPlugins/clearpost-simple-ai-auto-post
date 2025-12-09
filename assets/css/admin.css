@@ -2,6 +2,10 @@
 
 .saiap-context-display {
     margin-top: 24px;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+    overflow: hidden;
 }
 
 .saiap-context-section {
@@ -27,6 +31,25 @@
 
 .saiap-context-content ul {
     margin-left: 24px;
+    list-style-type: disc;
+    padding-left: 20px;
+}
+
+.saiap-context-content ul ul {
+    list-style-type: circle;
+    margin-top: 8px;
+    margin-bottom: 8px;
+}
+
+.saiap-context-content ol {
+    margin-left: 24px;
+    list-style-type: decimal;
+    padding-left: 20px;
+}
+
+.saiap-context-content li {
+    margin-bottom: 8px;
+    line-height: 1.6;
 }
 
 .saiap-context-content p:first-child {
@@ -35,6 +58,32 @@
 
 .saiap-context-content p:last-child {
     margin-bottom: 0;
+}
+
+/* SEO Strategy section - scrollable content */
+.saiap-strategy-section .saiap-summary-view {
+    max-height: 400px;
+    overflow-y: auto;
+    padding-right: 8px;
+}
+
+/* Custom scrollbar styling for the strategy section */
+.saiap-strategy-section .saiap-summary-view::-webkit-scrollbar {
+    width: 6px;
+}
+
+.saiap-strategy-section .saiap-summary-view::-webkit-scrollbar-track {
+    background: var(--neutral-bg, #f1f1f1);
+    border-radius: 3px;
+}
+
+.saiap-strategy-section .saiap-summary-view::-webkit-scrollbar-thumb {
+    background: var(--neutral-border, #ccc);
+    border-radius: 3px;
+}
+
+.saiap-strategy-section .saiap-summary-view::-webkit-scrollbar-thumb:hover {
+    background: #999;
 }
 
 .saiap-edit-mode textarea {

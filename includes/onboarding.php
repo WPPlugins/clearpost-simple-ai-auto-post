@@ -15,13 +15,14 @@ if ( ! defined( 'WPINC' ) ) {
  * Initialize onboarding hooks
  */
 function saiap_onboarding_init() {
-	// Only show on plugin admin pages
-    // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	if ( is_admin() && isset( $_GET['page'] ) && sanitize_text_field( wp_unslash( $_GET['page'] ) ) === 'saiap' ) {
-		// Do not show onboarding for premium users (license key present)
+	// Only show on plugin admin pages (any tab under the main plugin page).
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( is_admin() && isset( $_GET['page'] ) && 'saiap' === sanitize_text_field( wp_unslash( $_GET['page'] ) ) ) {
 		$license_key = get_option( 'saiap_license_key', '' );
 		if ( empty( $license_key ) ) {
 			add_action( 'admin_notices', 'saiap_render_onboarding_checklist' );
+		} else {
+			add_action( 'admin_notices', 'saiap_render_premium_onboarding_checklist' );
 		}
 	}
 
@@ -102,7 +103,174 @@ function saiap_onboarding_is_dismissed() {
 }
 
 /**
- * Render the onboarding checklist
+ * Check if a premium onboarding step is complete.
+ *
+ * @param int $step Step number (1–4).
+ * @return bool
+ */
+function saiap_premium_onboarding_step_is_complete( $step ) {
+	$step = (int) $step;
+
+	if ( $step < 1 || $step > 4 ) {
+		return false;
+	}
+
+	$option_key = 'saiap_premium_onboarding_step' . $step . '_done';
+
+	return (bool) get_option( $option_key, false );
+}
+
+/**
+ * Mark a premium onboarding step as complete.
+ *
+ * @param int $step Step number (1–4).
+ * @return void
+ */
+function saiap_premium_onboarding_mark_step_complete( $step ) {
+	$step = (int) $step;
+
+	if ( $step < 1 || $step > 4 ) {
+		return;
+	}
+
+	$option_key = 'saiap_premium_onboarding_step' . $step . '_done';
+
+	if ( ! get_option( $option_key, false ) ) {
+		update_option( $option_key, true );
+	}
+}
+
+/**
+ * Check if premium onboarding is complete.
+ *
+ * @return bool
+ */
+function saiap_premium_onboarding_is_complete() {
+	for ( $step = 1; $step <= 4; $step++ ) {
+		if ( ! saiap_premium_onboarding_step_is_complete( $step ) ) {
+			return false;
+		}
+	}
+
+	return true;
+}
+
+/**
+ * Check if premium onboarding has been dismissed.
+ *
+ * @return bool
+ */
+function saiap_premium_onboarding_is_dismissed() {
+	return (bool) get_option( 'saiap_premium_onboarding_dismissed', false );
+}
+
+/**
+ * Get the steps configuration for premium onboarding.
+ *
+ * @return array[]
+ */
+function saiap_get_premium_onboarding_steps() {
+	$step1_complete = saiap_premium_onboarding_step_is_complete( 1 );
+	$step2_complete = saiap_premium_onboarding_step_is_complete( 2 );
+	$step3_complete = saiap_premium_onboarding_step_is_complete( 3 );
+	$step4_complete = saiap_premium_onboarding_step_is_complete( 4 );
+
+	$post_types_url = add_query_arg(
+		array(
+			'page' => 'saiap',
+			'tab'  => 'site-context',
+		),
+		admin_url( 'admin.php' )
+	) . '#saiap-post-types-section';
+
+	$step1_description = sprintf(
+		/* translators: 1: opening link tag, 2: closing link tag. */
+		__(
+			'Run “Update Context Now” so the AI learns your content, keywords, and style. %1$sAdd a Post Type template%2$s so the AI knows exactly what structure to use.',
+			'clearpost-simple-ai-auto-post'
+		),
+		'<a href="' . esc_url( $post_types_url ) . '" target="_blank" rel="noopener noreferrer">',
+		'</a>'
+	);
+
+	return array(
+		array(
+			'number'         => 1,
+			'completed'      => $step1_complete,
+			'title'          => __( 'Teach ClearPost your site', 'clearpost-simple-ai-auto-post' ),
+			'description'    => $step1_description,
+			'primary_action' => array(
+				'label'      => __( 'Go to Context tab', 'clearpost-simple-ai-auto-post' ),
+				'url'        => add_query_arg(
+					array(
+						'page' => 'saiap',
+						'tab'  => 'site-context',
+					),
+					admin_url( 'admin.php' )
+				),
+				'is_primary' => true,
+				'enabled'    => ! $step1_complete,
+			),
+		),
+		array(
+			'number'         => 2,
+			'completed'      => $step2_complete,
+			'title'          => __( 'Generate your first Premium draft', 'clearpost-simple-ai-auto-post' ),
+			'description'    => __( 'Use the Generate tab to create a post using your site context and SEO plan.', 'clearpost-simple-ai-auto-post' ),
+			'primary_action' => array(
+				'label'      => __( 'Open Generate', 'clearpost-simple-ai-auto-post' ),
+				'url'        => add_query_arg(
+					array(
+						'page' => 'saiap',
+						'tab'  => 'settings',
+					),
+					admin_url( 'admin.php' )
+				),
+				'is_primary' => false,
+				'enabled'    => $step1_complete && ! $step2_complete,
+			),
+		),
+		array(
+			'number'         => 3,
+			'completed'      => $step3_complete,
+			'title'          => __( 'Use the Research Agent', 'clearpost-simple-ai-auto-post' ),
+			'description'    => __( 'Ask the Research Agent to build your content calendar.', 'clearpost-simple-ai-auto-post' ),
+			'primary_action' => array(
+				'label'      => __( 'Open Research', 'clearpost-simple-ai-auto-post' ),
+				'url'        => add_query_arg(
+					array(
+						'page' => 'saiap',
+						'tab'  => 'scheduler',
+					),
+					admin_url( 'admin.php' )
+				),
+				'is_primary' => false,
+				'enabled'    => $step2_complete && ! $step3_complete,
+			),
+		),
+		array(
+			'number'         => 4,
+			'completed'      => $step4_complete,
+			'title'          => __( 'Schedule your first post', 'clearpost-simple-ai-auto-post' ),
+			'description'    => __( 'Save at least one scheduled prompt so ClearPost can start generating drafts for you automatically.', 'clearpost-simple-ai-auto-post' ),
+			'primary_action' => array(
+				'label'      => __( 'Schedule a prompt', 'clearpost-simple-ai-auto-post' ),
+				'url'        => add_query_arg(
+					array(
+						'page' => 'saiap',
+						'tab'  => 'scheduler',
+					),
+					admin_url( 'admin.php' )
+				),
+				'is_primary' => false,
+				'enabled'    => $step3_complete && ! $step4_complete,
+			),
+		),
+	);
+}
+
+/**
+ * Render the main onboarding checklist.
  */
 function saiap_render_onboarding_checklist() {
 	// Do not render onboarding for premium users (license key present)
@@ -186,7 +354,7 @@ function saiap_render_onboarding_checklist() {
 					</div>
 					<div class="saiap-step-content">
 						<h4><?php esc_html_e( 'Publish Your First Post', 'clearpost-simple-ai-auto-post' ); ?></h4>
-						<p><?php esc_html_e( 'Review and publish your AI-generated content to complete the setup.', 'clearpost-simple-ai-auto-post' ); ?></p>
+						<p><?php esc_html_e( 'Review and publish your post to start getting traffic from search and ChatGPT.', 'clearpost-simple-ai-auto-post' ); ?></p>
 						<?php if ( ! $step3_complete && $step2_complete ) : ?>
 							<a href="<?php echo esc_url( admin_url( 'edit.php' ) ); ?>" class="saiap-step-link"><?php esc_html_e( 'View Posts →', 'clearpost-simple-ai-auto-post' ); ?></a>
 						<?php endif; ?>
@@ -200,6 +368,110 @@ function saiap_render_onboarding_checklist() {
 			</div>
 		</div>
 		
+		<button type="button" class="notice-dismiss" onclick="saiapDismissOnboarding()">
+			<span class="screen-reader-text"><?php esc_html_e( 'Dismiss this notice.', 'clearpost-simple-ai-auto-post' ); ?></span>
+		</button>
+	</div>
+	<?php
+}
+
+/**
+ * Render the premium onboarding checklist.
+ */
+function saiap_render_premium_onboarding_checklist() {
+	// Only render for licensed sites.
+	$license_key = get_option( 'saiap_license_key', '' );
+	if ( empty( $license_key ) ) {
+		return;
+	}
+
+	if ( saiap_premium_onboarding_is_dismissed() || saiap_premium_onboarding_is_complete() ) {
+		return;
+	}
+
+	$steps = saiap_get_premium_onboarding_steps();
+	if ( empty( $steps ) || ! is_array( $steps ) ) {
+		return;
+	}
+
+	$total_steps     = count( $steps );
+	$completed_steps = 0;
+
+	foreach ( $steps as $step ) {
+		if ( ! empty( $step['completed'] ) ) {
+			++$completed_steps;
+		}
+	}
+
+	$progress_percentage = $total_steps > 0 ? ( $completed_steps / $total_steps ) * 100 : 0;
+	?>
+	<div id="saiap-onboarding-checklist" class="notice notice-info is-dismissible">
+		<div class="saiap-onboarding-container">
+			<div class="saiap-onboarding-header">
+				<h3><?php esc_html_e( 'Get Started with ClearPost Premium', 'clearpost-simple-ai-auto-post' ); ?></h3>
+				<p><?php esc_html_e( 'Complete these steps to put your AI content engine on autopilot:', 'clearpost-simple-ai-auto-post' ); ?></p>
+			</div>
+
+			<div class="saiap-onboarding-progress">
+				<div class="saiap-progress-bar">
+					<div class="saiap-progress-fill" style="width: <?php echo esc_attr( $progress_percentage ); ?>%;"></div>
+				</div>
+				<div class="saiap-progress-text">
+					<?php
+					printf(
+						/* translators: 1: completed steps, 2: total steps. */
+						esc_html__( '%1$d/%2$d steps completed', 'clearpost-simple-ai-auto-post' ),
+						(int) $completed_steps,
+						(int) $total_steps
+					);
+					?>
+				</div>
+			</div>
+
+			<div class="saiap-onboarding-steps">
+				<?php foreach ( $steps as $step ) : ?>
+					<?php
+					$is_completed       = ! empty( $step['completed'] );
+					$primary_action     = isset( $step['primary_action'] ) ? $step['primary_action'] : array();
+					$secondary_action   = isset( $step['secondary_action'] ) ? $step['secondary_action'] : array();
+					$can_show_primary   = ! empty( $primary_action );
+					$can_show_secondary = empty( $primary_action ) && ! empty( $secondary_action );
+					?>
+					<div class="saiap-step <?php echo $is_completed ? 'completed' : 'incomplete'; ?>">
+						<div class="saiap-step-indicator">
+							<?php if ( $is_completed ) : ?>
+								<span class="dashicons dashicons-yes-alt"></span>
+							<?php else : ?>
+								<span class="saiap-step-number"><?php echo esc_html( $step['number'] ); ?></span>
+							<?php endif; ?>
+						</div>
+						<div class="saiap-step-content">
+							<h4><?php echo esc_html( $step['title'] ); ?></h4>
+							<p><?php echo wp_kses_post( $step['description'] ); ?></p>
+							<?php if ( $can_show_primary ) : ?>
+								<a href="<?php echo esc_url( $primary_action['url'] ); ?>" class="<?php echo ! empty( $primary_action['is_primary'] ) ? 'button button-primary saiap-step-primary-action' : 'saiap-step-link'; ?>">
+									<?php echo esc_html( $primary_action['label'] ); ?>
+								</a>
+							<?php elseif ( $can_show_secondary ) : ?>
+								<a href="<?php echo esc_url( $secondary_action['url'] ); ?>" class="<?php echo ! empty( $secondary_action['is_primary'] ) ? 'button button-primary saiap-step-primary-action' : 'saiap-step-link'; ?>">
+									<?php echo esc_html( $secondary_action['label'] ); ?>
+								</a>
+							<?php endif; ?>
+						</div>
+					</div>
+				<?php endforeach; ?>
+			</div>
+
+			<div class="saiap-onboarding-help">
+				<p>
+					<?php esc_html_e( 'Want a deeper walkthrough?', 'clearpost-simple-ai-auto-post' ); ?>
+					<a href="https://clearpostplugin.com/getting-started-with-clearpost-wordpress-plugin/" class="saiap-help-link" target="_blank" rel="noopener noreferrer">
+						<?php esc_html_e( 'Read the getting started guide', 'clearpost-simple-ai-auto-post' ); ?>
+					</a>
+				</p>
+			</div>
+		</div>
+
 		<button type="button" class="notice-dismiss" onclick="saiapDismissOnboarding()">
 			<span class="screen-reader-text"><?php esc_html_e( 'Dismiss this notice.', 'clearpost-simple-ai-auto-post' ); ?></span>
 		</button>
@@ -225,7 +497,12 @@ function saiap_ajax_dismiss_onboarding() {
 	}
 
 	// Dismiss onboarding
-	update_option( 'saiap_onboarding_dismissed', true );
+	$license_key = get_option( 'saiap_license_key', '' );
+	if ( empty( $license_key ) ) {
+		update_option( 'saiap_onboarding_dismissed', true );
+	} else {
+		update_option( 'saiap_premium_onboarding_dismissed', true );
+	}
 
 	wp_send_json_success();
 }
@@ -239,15 +516,15 @@ function saiap_enqueue_onboarding_assets( $hook ) {
 		return;
 	}
 
-	// Do not load onboarding assets for premium users (license key present)
 	$license_key = get_option( 'saiap_license_key', '' );
-	if ( ! empty( $license_key ) ) {
-		return;
-	}
-
-	// Don't load if dismissed or complete
-	if ( saiap_onboarding_is_dismissed() || saiap_onboarding_is_complete() ) {
-		return;
+	if ( empty( $license_key ) ) {
+		if ( saiap_onboarding_is_dismissed() || saiap_onboarding_is_complete() ) {
+			return;
+		}
+	} else {
+		if ( saiap_premium_onboarding_is_dismissed() || saiap_premium_onboarding_is_complete() ) {
+			return;
+		}
 	}
 
 	// Enqueue CSS

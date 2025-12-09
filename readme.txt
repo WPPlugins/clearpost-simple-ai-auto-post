@@ -2,8 +2,8 @@
 Contributors: purposego
 Tags: ai content generator, ai writer, gpt, claude, gemini
 Requires at least: 5.0
-Tested up to: 6.8
-Stable tag: 1.2.21
+Tested up to: 6.9
+Stable tag: 1.2.22
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -141,9 +141,9 @@ The content analysis AI agent scans and indexes your existing posts to understan
 
 1. A post generated with ClearPost to target specific long-tail keyword, showcasing automated categories and automated linking for a directory site.
 2. ClearPost main interface, showing your customizable settings and capabilities: Use the latest models, reuse prompts, and generate any post type.
-2. Just tell the AI Editor Agent what you want changed, and it will apply the edits. Post editing on hyperspeed, loaded up with context of your whole marketing strategy.
+2. Just tell the AI Editor Agent what you want changed, and it will apply the edits. Post editing at hyperspeed, loaded up with context of your whole marketing strategy.
 
-= Third Party Services =
+== Third Party Services ==
 
 This plugin connects to the following third party services to provide AI content generation functionality:
 
@@ -195,10 +195,18 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 
 == Changelog ==
 
+= 1.2.22 =
+* Big update! Post maps, inline images, new models, formatting improvements, and more.
+* Post map formulas: Add, edit, and reuse post maps to guide the AI to create posts in your specific format.
+* Drop in a link to the post you want to mimic, and the AI will create an editable post map structure.
+* Inline image placement: Automatically add on-brand inline images into the right sections of each post.
+* Images are fetched from Google Images and inserted in the background after generation.
+* New models: Gemini 3, GPT 5.1, Claude Sonnet and Opus 4.5 now available.
+* Better SEO Strategy and Keywords with refined target keywords you can edit.
+* Models are now enabled to search the internet for sources and link them.
+* Tables are now supported inside posts for easier data visualization.
+* Added markdown support in the AI post editor chat, including links.
+* Fixed a formatting issue in newly generated posts.
+
 = 1.0 =
 * Initial release
-
-== Upgrade Notice ==
-
-= 1.0 =
-Initial release of ClearPost.

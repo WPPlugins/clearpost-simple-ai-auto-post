@@ -63,7 +63,10 @@
 /* Skeleton loader for site context */
 .saiap-skeleton-loader {
     width: 100%;
+    max-width: 100%;
     margin-bottom: 20px;
+    box-sizing: border-box;
+    overflow: hidden;
 }
 
 .saiap-skeleton-loader .skeleton-line {
@@ -74,6 +77,8 @@
     border-radius: 4px;
     margin-bottom: 10px;
     width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
 }
 
 .saiap-skeleton-loader .skeleton-line:nth-child(2n) {

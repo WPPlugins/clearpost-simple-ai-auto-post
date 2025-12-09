@@ -9,12 +9,19 @@ jQuery(document).ready(function($) {
     const $form = $('#saiap-generate-form');
     const $submit = $('#saiap-generate-button');
     const $prompt = $('#saiap-prompt');
+    const $typeSelect = $('#saiap-type-key');
     
     // Timer variables
     let generationTimer = null;
     let secondsElapsed = 0;
     let originalButtonText = '';
     const MAX_TIMER_SECONDS = 300; // 5 minutes max
+	let inlineImagesNoticeId = null;
+	let inlineImagesPollTimer = null;
+	let inlineImagesPollAttempts = 0;
+	let inlineImagesPollingActive = false;
+	const INLINE_IMAGES_POLL_INTERVAL_MS = 5000;
+	const INLINE_IMAGES_MAX_POLLS = 24;
     
     // Update post type changes
     $('#saiap-post-type').on('change', function() {
@@ -44,6 +51,97 @@ jQuery(document).ready(function($) {
         const provider = $(this).val();
         $('.openai-settings, .anthropic-settings, .gemini-settings').hide();
         $(`.${provider}-settings`).show();
+    });
+
+    // Populate Post Type Example selector (if present)
+    if ($typeSelect.length) {
+        // Keep existing default option
+        $.ajax({
+            url: saiapAdmin.ajaxurl,
+            type: 'POST',
+            data: {
+                action: 'saiap_post_types_list',
+                nonce: saiapAdmin.contextNonce
+            }
+        }).done(function(resp) {
+            if (!resp || !resp.success || !resp.data) return;
+            const items = resp.data.items || resp.data.types || [];
+            if (Array.isArray(items)) {
+                items.forEach(function(t) {
+                    const key = (t.type_key || '').toString();
+                    const name = (t.name || key || 'type');
+                    if (key) {
+                        $typeSelect.append(
+                            $('<option>').attr('value', key).text(name)
+                        );
+                    }
+                });
+            }
+        }).fail(function() {
+            // Silent fail; selector still usable with Auto‑infer
+        });
+    }
+
+    // Populate model selectors via AJAX (mirrors post types list pattern)
+    $.ajax({
+        url: saiapAdmin.ajaxurl,
+        type: 'POST',
+        data: {
+            action: 'saiap_models_list',
+            nonce: saiapAdmin.contextNonce
+        }
+    }).done(function(resp) {
+        if (!resp || !resp.success || !resp.data || !resp.data.providers) return;
+        
+        const providers = resp.data.providers;
+        
+        // Update OpenAI models
+        if (providers.openai && providers.openai.models) {
+            const $openaiSelect = $('#saiap-model');
+            const currentVal = $openaiSelect.val();
+            $openaiSelect.empty();
+            providers.openai.models.forEach(function(m) {
+                $openaiSelect.append(
+                    $('<option>').attr('value', m.id).text(m.name || m.id)
+                );
+            });
+            // Restore selection if still valid
+            if (currentVal && $openaiSelect.find('option[value="' + currentVal + '"]').length) {
+                $openaiSelect.val(currentVal);
+            }
+        }
+        
+        // Update Anthropic models
+        if (providers.anthropic && providers.anthropic.models) {
+            const $anthropicSelect = $('#saiap-anthropic-model');
+            const currentVal = $anthropicSelect.val();
+            $anthropicSelect.empty();
+            providers.anthropic.models.forEach(function(m) {
+                $anthropicSelect.append(
+                    $('<option>').attr('value', m.id).text(m.name || m.id)
+                );
+            });
+            if (currentVal && $anthropicSelect.find('option[value="' + currentVal + '"]').length) {
+                $anthropicSelect.val(currentVal);
+            }
+        }
+        
+        // Update Gemini models
+        if (providers.gemini && providers.gemini.models) {
+            const $geminiSelect = $('#saiap-gemini-model');
+            const currentVal = $geminiSelect.val();
+            $geminiSelect.empty();
+            providers.gemini.models.forEach(function(m) {
+                $geminiSelect.append(
+                    $('<option>').attr('value', m.id).text(m.name || m.id)
+                );
+            });
+            if (currentVal && $geminiSelect.find('option[value="' + currentVal + '"]').length) {
+                $geminiSelect.val(currentVal);
+            }
+        }
+    }).fail(function() {
+        // Silent fail; dropdowns still have server-rendered options as fallback
     });
 
     /**
@@ -189,7 +287,20 @@ jQuery(document).ready(function($) {
         if (response.success) {
             // Show success message
             showSuccessMessage(response.data.message, response.data.edit_url);
+
+            if (window.saiapTriggerStepCompletion && typeof window.saiapTriggerStepCompletion === 'function' && saiapAdmin && saiapAdmin.licenseKey) {
+                window.saiapTriggerStepCompletion(2);
+            }
+
+            // If inline images are queued, show a lightweight info notice
+            if (response.data && response.data.inline_images_status === 'queued') {
+                showInlineImagesNotice('info');
+                startInlineImagesStatusPolling(response.data.post_id);
+            } else {
+                stopInlineImagesStatusPolling();
+            }
         } else {
+            stopInlineImagesStatusPolling();
             // Show error message
             showErrorMessage(response.data.message || 'An error occurred while generating the post.');
         }
@@ -201,6 +312,7 @@ jQuery(document).ready(function($) {
     function handleError() {
         // Stop the timer
         clearTimerAndResetButton();
+        stopInlineImagesStatusPolling();
         
         // Hide loader (kept as a safeguard)
         if (typeof window.hideLoader === 'function') {
@@ -250,6 +362,140 @@ jQuery(document).ready(function($) {
             $('#' + noticeId).remove();
         });
     }
+
+    /**
+     * Show or update the inline images notice.
+     * @param {'info'|'success'|'error'} [variant]
+     * @param {string} [customText]
+     */
+    function showInlineImagesNotice(variant = 'info', customText) {
+        const defaults = {
+            info: (saiapAdmin.i18n && saiapAdmin.i18n.inlineImagesQueued) || 'Inline images are being added in the background. They may take a few seconds to appear in the draft.',
+            success: (saiapAdmin.i18n && saiapAdmin.i18n.inlineImagesComplete) || 'Inline images have been added to your draft.',
+            error: (saiapAdmin.i18n && saiapAdmin.i18n.inlineImagesError) || 'We could not add inline images automatically. Please open the draft to review.'
+        };
+        const text = customText || defaults[variant] || defaults.info;
+        const variantClasses = {
+            info: 'notice notice-info',
+            success: 'notice notice-success',
+            error: 'notice notice-error'
+        };
+        const className = (variantClasses[variant] || variantClasses.info) + ' is-dismissible';
+        const existingId = inlineImagesNoticeId;
+        const $existing = existingId ? $('#' + existingId) : null;
+
+        if ($existing && $existing.length) {
+            $existing.attr('class', className);
+            $existing.find('p').first().text(text);
+            return existingId;
+        }
+
+        const noticeId = 'saiap-inline-images-notice-' + Date.now();
+        inlineImagesNoticeId = noticeId;
+        const noticeHtml = `
+            <div id="${noticeId}" class="${className}">
+                <p></p>
+                <button type="button" class="notice-dismiss">
+                    <span class="screen-reader-text">Dismiss this notice.</span>
+                </button>
+            </div>
+        `;
+        $form.before(noticeHtml);
+        $('#' + noticeId + ' p').first().text(text);
+
+        $('#' + noticeId + ' .notice-dismiss').on('click', function(e) {
+            e.preventDefault();
+            $('#' + noticeId).remove();
+            if (inlineImagesNoticeId === noticeId) {
+                inlineImagesNoticeId = null;
+            }
+            stopInlineImagesStatusPolling();
+        });
+
+        return noticeId;
+    }
+
+    function showInlineImagesSuccessNotice(insertedCount) {
+        const baseText = (saiapAdmin.i18n && saiapAdmin.i18n.inlineImagesComplete) || 'Inline images have been added to your draft.';
+        let suffix = '';
+        if (insertedCount && insertedCount > 0) {
+            suffix = ' (' + insertedCount + ' ' + (insertedCount === 1 ? 'image' : 'images') + ')';
+        }
+        showInlineImagesNotice('success', baseText + suffix);
+    }
+
+    function showInlineImagesErrorNotice(lastError) {
+        const baseText = (saiapAdmin.i18n && saiapAdmin.i18n.inlineImagesError) || 'We could not add inline images automatically. Please open the draft to review.';
+        const detail = lastError ? ' ' + lastError : '';
+        showInlineImagesNotice('error', baseText + detail);
+    }
+
+    function startInlineImagesStatusPolling(postId) {
+        if (!postId || !saiapAdmin.inlineImagesNonce) {
+            return;
+        }
+
+        stopInlineImagesStatusPolling();
+        inlineImagesPollingActive = true;
+        inlineImagesPollAttempts = 0;
+
+        const poll = function() {
+            if (!inlineImagesPollingActive) {
+                return;
+            }
+
+            inlineImagesPollAttempts++;
+
+            $.ajax({
+                url: saiapAdmin.ajaxurl,
+                type: 'POST',
+                data: {
+                    action: 'saiap_inline_images_status',
+                    nonce: saiapAdmin.inlineImagesNonce,
+                    post_id: postId
+                }
+            }).done(function(resp) {
+                if (!resp || !resp.success || !resp.data) {
+                    return;
+                }
+
+                const status = resp.data.status;
+                if (status === 'done') {
+                    showInlineImagesSuccessNotice(resp.data.insertedCount || 0);
+                    stopInlineImagesStatusPolling();
+                    return;
+                }
+                if (status === 'error') {
+                    showInlineImagesErrorNotice(resp.data.lastError || '');
+                    stopInlineImagesStatusPolling();
+                    return;
+                }
+                if (status !== 'queued' && status !== 'processing') {
+                    stopInlineImagesStatusPolling();
+                }
+            }).always(function() {
+                if (!inlineImagesPollingActive) {
+                    return;
+                }
+                if (inlineImagesPollAttempts >= INLINE_IMAGES_MAX_POLLS) {
+                    stopInlineImagesStatusPolling();
+                    return;
+                }
+                inlineImagesPollTimer = window.setTimeout(poll, INLINE_IMAGES_POLL_INTERVAL_MS);
+            });
+        };
+
+        poll();
+    }
+
+    function stopInlineImagesStatusPolling() {
+        inlineImagesPollingActive = false;
+        if (inlineImagesPollTimer) {
+            clearTimeout(inlineImagesPollTimer);
+            inlineImagesPollTimer = null;
+        }
+        inlineImagesPollAttempts = 0;
+    }
     
     /**
      * Show an error message
@@ -279,5 +525,6 @@ jQuery(document).ready(function($) {
         if (generationTimer) {
             clearInterval(generationTimer);
         }
+        stopInlineImagesStatusPolling();
     });
 });

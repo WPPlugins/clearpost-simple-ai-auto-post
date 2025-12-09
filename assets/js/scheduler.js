@@ -228,6 +228,10 @@ jQuery(document).ready(function ($) {
 						researchResultsPanel.find(`.saiap-result-card[data-id="${pendingResearchId}"]`).remove();
 						modal.removeData('research-id');
 					}
+
+                    if (window.saiapTriggerStepCompletion && typeof window.saiapTriggerStepCompletion === 'function' && saiapAdmin && saiapAdmin.licenseKey) {
+                        window.saiapTriggerStepCompletion(4);
+                    }
                 } else {
                     const errorMessage = getErrorMessage(response.data);
                     alert('Error saving prompt: ' + errorMessage);
@@ -453,6 +457,9 @@ jQuery(document).ready(function ($) {
 					else if (evt === 'done' && parsed.ideas) {
 						renderResearchResults(parsed.ideas);
 						persistLatestResearchBatch(parsed.ideas);
+                        if (window.saiapTriggerStepCompletion && typeof window.saiapTriggerStepCompletion === 'function' && saiapAdmin && saiapAdmin.licenseKey) {
+                            window.saiapTriggerStepCompletion(3);
+                        }
                         updateResearchStatus('');
                         const bar = researchResultsPanel.find('.saiap-progress-bar');
                         if (bar.length) bar.css('width', '100%');
@@ -579,6 +586,9 @@ jQuery(document).ready(function ($) {
                         if (response.success) {
 							renderResearchResults(response.data);
 							persistLatestResearchBatch(response.data);
+                            if (window.saiapTriggerStepCompletion && typeof window.saiapTriggerStepCompletion === 'function' && saiapAdmin && saiapAdmin.licenseKey) {
+                                window.saiapTriggerStepCompletion(3);
+                            }
                         } else {
                             const errorMessage = getErrorMessage(response.data);
                             if (errorMessage.includes('Missing required fields') || errorMessage.includes('Invalid or expired license key')) {

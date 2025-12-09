@@ -80,7 +80,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
                 'Content-Type' => 'application/json',
             ),
             'body' => wp_json_encode( array(
-                'model' => $model ?: 'gpt-5',
+                'model' => $model ?: 'gpt-5.1',
                 'tools' => array( array( 'type' => 'web_search' ) ),
                 'input' => $input,
                 'text' => array(
@@ -155,7 +155,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 
 		// Prepare request body for Anthropic (enable web search + JSON tool)
 		$request_body = array(
-			'model'       => $model ?: 'claude-sonnet-4-20250514',
+			'model'       => $model ?: 'claude-sonnet-4-5',
 			'messages'    => $anthropic_messages,
 			'tool_choice' => array( 'type' => 'tool', 'name' => 'json_responder' ),
 			'tools'       => array( array( 'type' => 'web_search_20250305', 'name' => 'web_search' ), $tool_schema ),
@@ -173,7 +173,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 				'Content-Type'      => 'application/json',
 			),
 			'body'    => wp_json_encode( $request_body ),
-			'timeout' => 120,
+			'timeout' => 360, // 6 minutes
 		) );
 
 		if ( is_wp_error( $response ) ) {
@@ -279,7 +279,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 			'generationConfig' => array(
 				'response_mime_type' => 'application/json',
 				'response_schema'    => $schema,
-				'maxOutputTokens'    => 4096,
+				'maxOutputTokens'    => 100000,
 				'temperature'        => 0.7,
 				'topP'               => 0.95,
 				'topK'               => 40,
@@ -287,7 +287,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 		);
 
 		// Build URL with API key
-		$model_id = $model ?: 'gemini-2.5-flash-preview-04-17';
+		$model_id = $model ?: 'gemini-2.5-pro';
 		$url      = "https://generativelanguage.googleapis.com/v1beta/models/{$model_id}:generateContent?key={$api_key}";
 
 		// Make request to Gemini API
@@ -298,7 +298,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 					'Content-Type' => 'application/json',
 				),
 				'body'    => wp_json_encode( $gemini_request ),
-				'timeout' => 120,
+				'timeout' => 360, // 6 minutes
 			)
 		);
 
@@ -352,9 +352,10 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
  * @param string $prompt The user's prompt
  * @param string $model The AI model to use
  * @param string $provider The AI provider (openai or anthropic)
- * @return array Generated content with title, content, link and link title
+ * @param string $type_key Optional post type map key to guide generation
+ * @return array Generated content with title, content, link and link title; may include additional meta such as inline image tasks
  */
-function saiap_generate_post_content( $prompt, $model = 'gpt-5', $provider = 'openai' ) {
+function saiap_generate_post_content( $prompt, $model = 'gpt-5.1', $provider = 'openai', $type_key = '' ) {
 	// Prepare the request data
 	$request_data = array(
 		'model'      => $model,
@@ -369,6 +370,9 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5', $provider = 'op
 			),
 		),
 	);
+	if ( ! empty( $type_key ) ) {
+		$request_data['type_key'] = $type_key;
+	}
 
 	// For users with premium license keys, try premium API first. If it fails due to auth, fall back to local API
 	$license_key = get_option( 'saiap_license_key', '' );
@@ -430,7 +434,7 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5', $provider = 'op
 					'Content-Type'      => 'application/json',
 				),
 				'body'    => wp_json_encode( $anthropic_request_data ),
-				'timeout' => 120,
+				'timeout' => 360, // 6 minutes
 			)
 		);
 
@@ -527,7 +531,7 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5', $provider = 'op
 					'Content-Type' => 'application/json',
 				),
 				'body'    => wp_json_encode( $gemini_request ),
-				'timeout' => 120,
+				'timeout' => 360, // 6 minutes
 			)
 		);
 
@@ -664,32 +668,131 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5', $provider = 'op
  * @return array Array of models grouped by provider
  */
 function saiap_get_ai_models() {
-	$models = array(
+	// Fallback bundled list used when API is unavailable
+	$fallback = array(
 		'openai'    => array(
-			'gpt-5'       => 'GPT-5',
-			'gpt-4.1'       => 'GPT-4.1',
+			'gpt-5.1'    => 'GPT-5.1',
+			'gpt-5'      => 'GPT-5',
+			'gpt-4o'     => 'GPT-4o',
 		),
 		'anthropic' => array(
-			'claude-opus-4-20250514'	 => 'Claude Opus 4',
-			'claude-sonnet-4-20250514'   => 'Claude Sonnet 4',
-			'claude-3-7-sonnet-20250219' => 'Claude 3.7 Sonnet',
-			'claude-3-5-sonnet-20241022' => 'Claude 3.5 Sonnet',
-			'claude-3-5-haiku-20241022'  => 'Claude 3.5 Haiku',
-			'claude-3-5-sonnet-20240620' => 'Claude 3.5 Sonnet (Old)',
-			'claude-3-haiku-20240307'    => 'Claude 3 Haiku',
-			'claude-3-opus-20240229'     => 'Claude 3 Opus',
-			'claude-3-sonnet-20240229'   => 'Claude 3 Sonnet',
+			'claude-sonnet-4-5' => 'Claude Sonnet 4.5',
+			'claude-haiku-4-5'  => 'Claude Haiku 4.5',
+			'claude-opus-4-5'   => 'Claude Opus 4.5',
 		),
 		'gemini'    => array(
-			'gemini-2.5-pro'                 => 'Gemini 2.5 Pro',
-			'gemini-2.5-flash'               => 'Gemini 2.5 Flash',
-			'gemini-2.0-flash'               => 'Gemini 2.0 Flash',
-			'gemini-2.0-flash-lite'          => 'Gemini 2.0 Flash-Lite',
-			'gemini-1.5-pro'                 => 'Gemini 1.5 Pro',
-			'gemini-1.5-flash'               => 'Gemini 1.5 Flash',
-			'gemini-1.5-flash-8b'            => 'Gemini 1.5 Flash-8B',
+			'gemini-3-pro-preview'   => 'Gemini 3 Pro',
+			'gemini-2.5-pro'         => 'Gemini 2.5 Pro',
+			'gemini-2.5-flash'       => 'Gemini 2.5 Flash',
+			'gemini-2.5-flash-lite'  => 'Gemini 2.5 Flash Lite',
 		),
 	);
 
-	return $models;
+	// Fetch from models endpoint (no caching for now)
+	$response = wp_remote_get(
+		'https://saiap.gopurposego.com/api/models',
+		array(
+			'timeout' => 15,
+			'headers' => array(
+				'Accept' => 'application/json',
+			),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		return $fallback;
+	}
+
+	$code = wp_remote_retrieve_response_code( $response );
+	if ( $code !== 200 ) {
+		return $fallback;
+	}
+
+	$body = wp_remote_retrieve_body( $response );
+	$data = json_decode( $body, true );
+	if ( ! is_array( $data ) || empty( $data['providers'] ) ) {
+		return $fallback;
+	}
+
+	$mapped = array();
+	foreach ( $data['providers'] as $provider => $provider_data ) {
+		if ( empty( $provider_data['models'] ) || ! is_array( $provider_data['models'] ) ) {
+			continue;
+		}
+		foreach ( $provider_data['models'] as $model ) {
+			$mapped[ $provider ][ $model['id'] ] = isset( $model['name'] ) ? $model['name'] : $model['id'];
+		}
+	}
+
+	return ! empty( $mapped ) ? $mapped : $fallback;
 }
+
+/**
+ * AJAX: Fetch models list
+ */
+function saiap_ajax_models_list() {
+	check_ajax_referer( 'saiap_update_context', 'nonce' );
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( 'Insufficient permissions' );
+	}
+
+	$response = wp_remote_get(
+		'https://saiap.gopurposego.com/api/models',
+		array(
+			'timeout' => 30,
+			'headers' => array( 'Accept' => 'application/json' ),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( 'Error: ' . $response->get_error_message() );
+	}
+
+	$code = wp_remote_retrieve_response_code( $response );
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+
+	if ( 200 !== $code ) {
+		wp_send_json_error( $body && isset( $body['error'] ) ? $body['error'] : 'HTTP ' . $code );
+	}
+
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_models_list', 'saiap_ajax_models_list' );
+
+/**
+ * Cron callback to refresh the models registry transient in the background.
+ */
+function saiap_cron_refresh_models_registry() {
+	$response = wp_remote_get(
+		'https://saiap.gopurposego.com/api/models',
+		array(
+			'timeout' => 15,
+			'headers' => array( 'Accept' => 'application/json' ),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		// Backoff retry in 3 hours
+		wp_schedule_single_event( time() + 3 * HOUR_IN_SECONDS, 'saiap_refresh_models_registry_event' );
+		return;
+	}
+
+	$code = wp_remote_retrieve_response_code( $response );
+	if ( $code !== 200 ) {
+		wp_schedule_single_event( time() + 6 * HOUR_IN_SECONDS, 'saiap_refresh_models_registry_event' );
+		return;
+	}
+
+	$body = wp_remote_retrieve_body( $response );
+	$data = json_decode( $body, true );
+	if ( ! is_array( $data ) || empty( $data['providers'] ) ) {
+		return;
+	}
+
+	$ttl = 6 * HOUR_IN_SECONDS;
+	if ( isset( $data['ttlSeconds'] ) && is_numeric( $data['ttlSeconds'] ) ) {
+		$ttl = max( MINUTE_IN_SECONDS, min( DAY_IN_SECONDS, intval( $data['ttlSeconds'] ) ) );
+	}
+	set_transient( 'saiap_models_registry_v1', $data, $ttl );
+}
+add_action( 'saiap_refresh_models_registry_event', 'saiap_cron_refresh_models_registry' );

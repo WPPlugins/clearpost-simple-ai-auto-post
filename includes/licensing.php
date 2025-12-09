@@ -288,5 +288,9 @@ function saiap_generate_premium_content( $request_data, $provider = 'openai' ) {
 		throw new Exception( isset( $data['error'] ) ? esc_html( $data['error'] ) : 'Invalid response from premium API' );
 	}
 
+	if ( function_exists( 'saiap_premium_onboarding_mark_step_complete' ) ) {
+		saiap_premium_onboarding_mark_step_complete( 2 );
+	}
+
 	return $data;
 }

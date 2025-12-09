@@ -3,7 +3,7 @@
 Plugin Name: ClearPost Simple AI Auto Post | Create Content with AI
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 1.2.21
+Version: 1.2.22
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,24 +17,25 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '1.2.21' );
+define( 'SAIAP_VERSION', '1.2.22' );
 
 // Optionally enable Demo Mode (for internal testing only)
-$__saiap_demo_enabled = ( defined( 'SAIAP_DEMO_MODE' ) && SAIAP_DEMO_MODE );
- 
+// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Variable is scoped to this file only
+$saiap_demo_enabled = ( defined( 'SAIAP_DEMO_MODE' ) && SAIAP_DEMO_MODE );
 
-if ( $__saiap_demo_enabled ) {
-	$__saiap_demo_bootstrap = plugin_dir_path( __FILE__ ) . 'dev/demo-mode/bootstrap.php';
-    if ( ! file_exists( $__saiap_demo_bootstrap ) ) {
-		add_action( 'admin_notices', function() use ($__saiap_demo_bootstrap) {
-			echo '<div class="notice notice-warning"><p><strong>Simple AI Auto Post:</strong> Demo Mode is enabled but demo files were not found at <code>' . esc_html( $__saiap_demo_bootstrap ) . '</code>. Make sure you installed the plugin from the Git repo (release ZIPs exclude dev/).</p></div>';
+if ( $saiap_demo_enabled ) {
+	// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Variable is scoped to this file only
+	$saiap_demo_bootstrap = plugin_dir_path( __FILE__ ) . 'dev/demo-mode/bootstrap.php';
+	if ( ! file_exists( $saiap_demo_bootstrap ) ) {
+		add_action( 'admin_notices', function() use ( $saiap_demo_bootstrap ) {
+			echo '<div class="notice notice-warning"><p><strong>Simple AI Auto Post:</strong> Demo Mode is enabled but demo files were not found at <code>' . esc_html( $saiap_demo_bootstrap ) . '</code>. Make sure you installed the plugin from the Git repo (release ZIPs exclude dev/).</p></div>';
 		} );
-    } else {
+	} else {
 		// Optional: debug console log to confirm load path (kept silent in UI)
-		add_action( 'admin_footer', function() use ($__saiap_demo_bootstrap) {
-			echo '<script>console.log("[SAIAP Demo] main plugin requiring bootstrap: ' . esc_js( $__saiap_demo_bootstrap ) . '");</script>';
+		add_action( 'admin_footer', function() use ( $saiap_demo_bootstrap ) {
+			echo '<script>console.log("[SAIAP Demo] main plugin requiring bootstrap: ' . esc_js( $saiap_demo_bootstrap ) . '");</script>';
 		} );
-		require_once $__saiap_demo_bootstrap;
+		require_once $saiap_demo_bootstrap;
 	}
 }
 
@@ -61,6 +62,12 @@ function saiap_activate() {
 			)
 		);
 	}
+
+	// Schedule daily models registry refresh with a small random offset to avoid thundering herd
+	if ( ! wp_next_scheduled( 'saiap_refresh_models_registry_event' ) ) {
+		$offset = wp_rand( 0, HOUR_IN_SECONDS );
+		wp_schedule_event( time() + $offset, 'daily', 'saiap_refresh_models_registry_event' );
+	}
 }
 register_activation_hook( __FILE__, 'saiap_activate' );
 
@@ -70,6 +77,7 @@ register_activation_hook( __FILE__, 'saiap_activate' );
 function saiap_deactivate() {
 	// Clear the scheduled cron job
 	wp_clear_scheduled_hook( 'saiap_generate_scheduled_post' );
+	wp_clear_scheduled_hook( 'saiap_refresh_models_registry_event' );
 }
 register_deactivation_hook( __FILE__, 'saiap_deactivate' );
 
@@ -153,15 +161,15 @@ function saiap_register_settings() {
 
 	// OpenAI settings
 	add_option( 'saiap_openai_api_key', '' );
-	add_option( 'saiap_openai_model', 'gpt-5' );
+	add_option( 'saiap_openai_model', 'gpt-5.1' );
 
 	// Anthropic settings
 	add_option( 'saiap_anthropic_api_key', '' );
-	add_option( 'saiap_anthropic_model', 'claude-sonnet-4-20250514' );
+	add_option( 'saiap_anthropic_model', 'claude-sonnet-4-5' );
 
 	// Gemini settings
 	add_option( 'saiap_gemini_api_key', '' );
-	add_option( 'saiap_gemini_model', 'gemini-2.5-pro' );
+	add_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
 
 	// Get the first ACF field as default
 	$default_post_type = 'post';
@@ -301,7 +309,7 @@ function saiap_register_settings() {
 		array(
 			'type'              => 'string',
 			'sanitize_callback' => 'sanitize_text_field',
-			'default'           => 'gpt-5',
+			'default'           => 'gpt-5.1',
 		)
 	);
 
@@ -321,7 +329,7 @@ function saiap_register_settings() {
 		array(
 			'type'              => 'string',
 			'sanitize_callback' => 'sanitize_text_field',
-			'default'           => 'claude-sonnet-4-20250514',
+			'default'           => 'claude-sonnet-4-5',
 		)
 	);
 
@@ -341,7 +349,7 @@ function saiap_register_settings() {
 		array(
 			'type'              => 'string',
 			'sanitize_callback' => 'sanitize_text_field',
-			'default'           => 'gemini-2.5-pro',
+			'default'           => 'gemini-3-pro-preview',
 		)
 	);
 
@@ -390,10 +398,13 @@ function saiap_enqueue_admin_scripts( $hook ) {
 	$admin_js_version = filemtime( plugin_dir_path( __FILE__ ) . 'assets/js/admin.js' );
 	wp_enqueue_script( 'saiap-admin', plugin_dir_url( __FILE__ ) . 'assets/js/admin.js', array( 'jquery' ), $admin_js_version, true );
 
+	// Enqueue marked library for markdown parsing (bundled locally)
+	wp_enqueue_script( 'marked', plugin_dir_url( __FILE__ ) . 'assets/js/vendor/marked.min.js', array(), '11.1.1', true );
+
 	// Enqueue site context JS
 	$site_context_js_version = file_exists( plugin_dir_path( __FILE__ ) . 'assets/js/site-context.js' ) ?
 		filemtime( plugin_dir_path( __FILE__ ) . 'assets/js/site-context.js' ) : SAIAP_VERSION;
-	wp_enqueue_script( 'saiap-site-context-js', plugin_dir_url( __FILE__ ) . 'assets/js/site-context.js', array( 'jquery', 'saiap-admin' ), $site_context_js_version, true );
+	wp_enqueue_script( 'saiap-site-context-js', plugin_dir_url( __FILE__ ) . 'assets/js/site-context.js', array( 'jquery', 'saiap-admin', 'marked' ), $site_context_js_version, true );
 
 	// Enqueue prompt history assets
 	$prompt_history_css_version = filemtime( plugin_dir_path( __FILE__ ) . 'assets/css/prompt-history.css' );
@@ -426,6 +437,7 @@ function saiap_enqueue_admin_scripts( $hook ) {
 			'contextNonce'       => wp_create_nonce( 'saiap_update_context' ),
 			'licenseNonce'       => wp_create_nonce( 'saiap_validate_license' ),
 			'formNonce'          => wp_create_nonce( 'saiap_form_action' ),
+			'inlineImagesNonce'  => wp_create_nonce( 'saiap_inline_images_status' ),
 			'schedulerNonce'     => wp_create_nonce( 'saiap_scheduler_nonce' ),
 			'trackingNonce'      => wp_create_nonce( 'saiap_tracking_pref' ),
 			'i18n'               => array(
@@ -440,12 +452,12 @@ function saiap_enqueue_admin_scripts( $hook ) {
 				'saveChanges'        => __( 'Save Changes', 'clearpost-simple-ai-auto-post' ),
 				'cancel'             => __( 'Cancel', 'clearpost-simple-ai-auto-post' ),
 				'siteSummary'        => __( 'Site Summary', 'clearpost-simple-ai-auto-post' ),
-				'keyTopics'          => __( 'Key Topics', 'clearpost-simple-ai-auto-post' ),
+				'keyTopics'          => __( 'Target Keywords', 'clearpost-simple-ai-auto-post' ),
 				'writingStyleGuide'  => __( 'Writing Style Guide', 'clearpost-simple-ai-auto-post' ),
 				'futureContentIdeas' => __( 'Future Content Ideas', 'clearpost-simple-ai-auto-post' ),
-				'noTopicsFound'      => __( 'No topics found.', 'clearpost-simple-ai-auto-post' ),
+				'noTopicsFound'      => __( 'No keywords found.', 'clearpost-simple-ai-auto-post' ),
 				'noIdeasFound'       => __( 'No future content ideas found.', 'clearpost-simple-ai-auto-post' ),
-				'oneTopicPerLine'    => __( 'Enter one topic per line.', 'clearpost-simple-ai-auto-post' ),
+				'oneTopicPerLine'    => __( 'Enter one keyword per line.', 'clearpost-simple-ai-auto-post' ),
 				'oneIdeaPerLine'     => __( 'Enter one idea per line.', 'clearpost-simple-ai-auto-post' ),
 				'usePrompt'          => __( 'Use this prompt', 'clearpost-simple-ai-auto-post' ),
 				'model'              => __( 'Model', 'clearpost-simple-ai-auto-post' ),
@@ -457,6 +469,9 @@ function saiap_enqueue_admin_scripts( $hook ) {
 				'errorEmptyPrompt'   => __( 'Please enter a prompt.', 'clearpost-simple-ai-auto-post' ),
 				'errorServer'        => __( 'Server error. Please try again.', 'clearpost-simple-ai-auto-post' ),
 				'editPost'           => __( 'Edit Post', 'clearpost-simple-ai-auto-post' ),
+				'inlineImagesQueued' => __( 'Inline images are being added in the background. They may take a few seconds to appear in the draft.', 'clearpost-simple-ai-auto-post' ),
+				'inlineImagesComplete' => __( 'Inline images have been added to your draft.', 'clearpost-simple-ai-auto-post' ),
+				'inlineImagesError'    => __( 'We could not add inline images automatically. Please open the draft to review.', 'clearpost-simple-ai-auto-post' ),
 				// Scheduler strings
 				'noPromptScheduled'    => __( 'No prompt scheduled.', 'clearpost-simple-ai-auto-post' ),
 				'add'                  => __( 'Add', 'clearpost-simple-ai-auto-post' ),

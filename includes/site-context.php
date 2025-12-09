@@ -70,6 +70,66 @@ function saiap_render_site_context_tab() {
 					<div id="saiap-context-display" class="saiap-context-drawer" style="display: block; margin-top: 16px; border-top: 1px solid #ddd; padding-top: 16px;">
 						<!-- Content will be loaded here by site-context.js -->
 					</div>
+					
+					<!-- Modals (hardcoded shells; populated and shown by JS) -->
+					<div id="saiap-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:1000;"></div>
+					<div id="saiap-add-post-type-modal" style="display:none;position:fixed;left:50%;top:20%;transform:translateX(-50%);background:#fff;padding:16px;border-radius:6px;min-width:360px;z-index:1001;">
+						<h4 style="margin-top:0;"><?php esc_html_e( 'Add Post Type from URL', 'clearpost-simple-ai-auto-post' ); ?></h4>
+						<label for="saiap-exemplar-url"><?php esc_html_e( 'Exemplar URL', 'clearpost-simple-ai-auto-post' ); ?></label>
+						<input type="url" id="saiap-exemplar-url" class="widefat" placeholder="https://example.com/post" />
+						<p class="small-text" style="margin:8px 0 0;">
+							<a href="#" id="saiap-add-post-type-manual"><?php esc_html_e( 'Or create it manually instead', 'clearpost-simple-ai-auto-post' ); ?></a>
+						</p>
+						<div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end;">
+							<button id="saiap-add-post-type-cancel" class="secondary-button"><?php esc_html_e( 'Cancel', 'clearpost-simple-ai-auto-post' ); ?></button>
+							<button id="saiap-add-post-type-submit" class="primary-button"><?php esc_html_e( 'Create', 'clearpost-simple-ai-auto-post' ); ?></button>
+				</div>
+			</div>
+					
+                    <div id="saiap-edit-post-type-modal" style="display:none;position:fixed;left:50%;top:10%;transform:translateX(-50%);background:#fff;padding:16px;border-radius:6px;min-width:520px;max-width:90vw;max-height:80vh;overflow:auto;z-index:1001;">
+						<h4 style="margin-top:0;"><?php esc_html_e( 'Edit Post Type', 'clearpost-simple-ai-auto-post' ); ?></h4>
+						<input type="hidden" id="saiap-pt-type-key" />
+						<div class="spacing-8-row">
+							<label for="saiap-pt-name"><?php esc_html_e( 'Name', 'clearpost-simple-ai-auto-post' ); ?></label>
+							<input type="text" id="saiap-pt-name" class="widefat" />
+						</div>
+						<div class="spacing-8-row">
+							<label for="saiap-pt-key"><?php esc_html_e( 'Type Key', 'clearpost-simple-ai-auto-post' ); ?></label>
+							<input type="text" id="saiap-pt-key" class="widefat" readonly />
+						</div>
+						<div class="spacing-8-row">
+							<label for="saiap-pt-map"><?php esc_html_e( 'Post Map (Markdown)', 'clearpost-simple-ai-auto-post' ); ?></label>
+							<textarea id="saiap-pt-map" class="widefat" rows="6"></textarea>
+						</div>
+						<div class="spacing-8-row">
+							<label for="saiap-pt-style"><?php esc_html_e( 'Style Notes', 'clearpost-simple-ai-auto-post' ); ?></label>
+							<textarea id="saiap-pt-style" class="widefat" rows="4"></textarea>
+						</div>
+						<div class="spacing-8-row">
+							<label><?php esc_html_e( 'Exemplars (URLs only, up to 4)', 'clearpost-simple-ai-auto-post' ); ?></label>
+							<div id="saiap-pt-exemplars" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+							<div style="display:flex;gap:8px;margin-top:8px;">
+								<input type="url" id="saiap-pt-ex-url" class="widefat" placeholder="https://example.com/post" />
+								<button id="saiap-pt-ex-add" class="secondary-button"><?php esc_html_e( 'Add URL', 'clearpost-simple-ai-auto-post' ); ?></button>
+							</div>
+							<p class="small-text"><?php esc_html_e( 'Provide an external article URL or choose one of your existing WordPress posts. Up to 4 total.', 'clearpost-simple-ai-auto-post' ); ?></p>
+						</div>
+						<div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end;">
+							<button id="saiap-edit-post-type-cancel" class="secondary-button"><?php esc_html_e( 'Cancel', 'clearpost-simple-ai-auto-post' ); ?></button>
+							<button id="saiap-edit-post-type-save" class="primary-button"><?php esc_html_e( 'Save', 'clearpost-simple-ai-auto-post' ); ?></button>
+						</div>
+					</div>
+				</div>
+				<!-- Pick internal post modal -->
+				<div id="saiap-pick-wp-post-modal" style="display:none;position:fixed;left:50%;top:15%;transform:translateX(-50%);background:#fff;padding:16px;border-radius:6px;min-width:520px;max-width:90vw;max-height:80vh;overflow:auto;z-index:1001;">
+					<h4 style="margin-top:0;"><?php esc_html_e( 'Select a Post from Your Site', 'clearpost-simple-ai-auto-post' ); ?></h4>
+					<div class="spacing-8-row">
+						<input type="text" id="saiap-pick-search" class="widefat" placeholder="<?php esc_attr_e( 'Search by title…', 'clearpost-simple-ai-auto-post' ); ?>" />
+					</div>
+					<div id="saiap-pick-list" style="margin-top:10px; max-height: 400px; overflow:auto; border:1px solid #ddd; padding:8px;"></div>
+					<div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end;">
+						<button id="saiap-pick-cancel" class="secondary-button"><?php esc_html_e( 'Close', 'clearpost-simple-ai-auto-post' ); ?></button>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -224,11 +284,55 @@ function saiap_ajax_update_context_fields() {
 	}
 
 	// Get and sanitize context fields from POST data
+	// For markdown fields (summary, style_guide, etc.), we use a custom sanitization that:
+	// - Strips HTML tags (for security)
+	// - Preserves newlines and markdown characters (##, -, *, etc.)
+	// - Does NOT HTML-encode characters (& stays &, not &amp;)
 	$context_fields = null;
 	if ( isset( $_POST['context_fields'] ) && is_array( $_POST['context_fields'] ) ) {
-		// Sanitize the context fields recursively
-		$raw_context_fields = map_deep( wp_unslash( $_POST['context_fields'] ), 'sanitize_text_field' );
-		$context_fields     = $raw_context_fields;
+		$raw_fields     = wp_unslash( $_POST['context_fields'] );
+		$context_fields = array();
+
+		// Summary: Strip HTML tags but preserve markdown formatting (##, -, *, newlines, etc.)
+		if ( isset( $raw_fields['summary'] ) ) {
+			$context_fields['summary'] = wp_strip_all_tags( $raw_fields['summary'] );
+		}
+
+		// Topics: Array of simple strings - sanitize each item
+		if ( isset( $raw_fields['topics'] ) ) {
+			if ( is_array( $raw_fields['topics'] ) ) {
+				$context_fields['topics'] = array_map( 'sanitize_text_field', $raw_fields['topics'] );
+			} else {
+				$context_fields['topics'] = sanitize_text_field( $raw_fields['topics'] );
+			}
+		}
+
+		// Style guide: Strip HTML but preserve newlines and formatting
+		if ( isset( $raw_fields['style_guide'] ) ) {
+			$context_fields['style_guide'] = wp_strip_all_tags( $raw_fields['style_guide'] );
+		}
+
+		// Custom context: Nested structure with content field
+		if ( isset( $raw_fields['custom_context'] ) && is_array( $raw_fields['custom_context'] ) ) {
+			$context_fields['custom_context'] = array();
+			if ( isset( $raw_fields['custom_context']['content'] ) ) {
+				$context_fields['custom_context']['content'] = wp_strip_all_tags( $raw_fields['custom_context']['content'] );
+			}
+		}
+
+		// Taxonomy settings: Strip HTML but preserve newlines
+		if ( isset( $raw_fields['taxonomy_settings'] ) ) {
+			$context_fields['taxonomy_settings'] = wp_strip_all_tags( $raw_fields['taxonomy_settings'] );
+		}
+
+		// Future ideas: Array of simple strings
+		if ( isset( $raw_fields['future_ideas'] ) ) {
+			if ( is_array( $raw_fields['future_ideas'] ) ) {
+				$context_fields['future_ideas'] = array_map( 'sanitize_text_field', $raw_fields['future_ideas'] );
+			} else {
+				$context_fields['future_ideas'] = sanitize_text_field( $raw_fields['future_ideas'] );
+			}
+		}
 	} elseif ( isset( $_POST['context_fields'] ) ) {
 		// Handle non-array context fields
 		$context_fields = sanitize_text_field( wp_unslash( $_POST['context_fields'] ) );
@@ -293,11 +397,201 @@ function saiap_ajax_update_context_fields() {
 		update_option( 'saiap_custom_site_context', wp_kses_post( $context_fields['custom_context']['content'] ) );
 	}
 
+	// Clear the transient cache so that next fetch returns fresh data with updated fields
+	delete_transient( 'saiap_site_context_data' );
+
 	// Return success response
 	wp_send_json_success( $data );
 }
 add_action( 'wp_ajax_saiap_update_context_fields', 'saiap_ajax_update_context_fields' );
 
+/**
+ * AJAX: List Post Types
+ */
+function saiap_ajax_post_types_list() {
+	check_ajax_referer( 'saiap_update_context', 'nonce' );
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( 'Insufficient permissions' );
+	}
+	$license_key = get_option( 'saiap_license_key' );
+	$domain      = saiap_get_server_host();
+	$args        = array(
+		'headers' => array( 'Content-Type' => 'application/json', 'Accept' => 'application/json' ),
+		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain ) ),
+		'timeout' => 30,
+	);
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/list', $args );
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( $response->get_error_message() );
+	}
+	$code = wp_remote_retrieve_response_code( $response );
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	if ( 200 !== $code ) {
+		wp_send_json_error( $body && isset( $body['error'] ) ? $body['error'] : 'Unknown error' );
+	}
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_post_types_list', 'saiap_ajax_post_types_list' );
+
+/**
+ * AJAX: Upsert Post Type (proxy)
+ */
+function saiap_ajax_post_types_upsert() {
+	check_ajax_referer( 'saiap_update_context', 'nonce' );
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( 'Insufficient permissions' );
+	}
+	$license_key = get_option( 'saiap_license_key' );
+	$domain      = saiap_get_server_host();
+	$type        = isset( $_POST['type'] ) ? json_decode( wp_unslash( $_POST['type'] ), true ) : null;
+	if ( empty( $type ) || ! is_array( $type ) ) {
+		wp_send_json_error( 'Invalid type payload' );
+	}
+	$args = array(
+		'headers' => array( 'Content-Type' => 'application/json', 'Accept' => 'application/json' ),
+		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain, 'type' => $type ) ),
+		'timeout' => 60,
+	);
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/upsert', $args );
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( $response->get_error_message() );
+	}
+	$code = wp_remote_retrieve_response_code( $response );
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	if ( 200 !== $code ) {
+		wp_send_json_error( $body && isset( $body['error'] ) ? $body['error'] : 'Unknown error' );
+	}
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_post_types_upsert', 'saiap_ajax_post_types_upsert' );
+
+/**
+ * AJAX: Delete Post Type (proxy)
+ */
+function saiap_ajax_post_types_delete() {
+	check_ajax_referer( 'saiap_update_context', 'nonce' );
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( 'Insufficient permissions' );
+	}
+	$license_key = get_option( 'saiap_license_key' );
+	$domain      = saiap_get_server_host();
+	$type_key    = isset( $_POST['type_key'] ) ? sanitize_text_field( wp_unslash( $_POST['type_key'] ) ) : '';
+	if ( empty( $type_key ) ) {
+		wp_send_json_error( 'Missing type_key' );
+	}
+	$args = array(
+		'headers' => array( 'Content-Type' => 'application/json', 'Accept' => 'application/json' ),
+		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain, 'type_key' => $type_key ) ),
+		'timeout' => 30,
+	);
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/delete', $args );
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( $response->get_error_message() );
+	}
+	$code = wp_remote_retrieve_response_code( $response );
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	if ( 200 !== $code ) {
+		wp_send_json_error( $body && isset( $body['error'] ) ? $body['error'] : 'Unknown error' );
+	}
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_post_types_delete', 'saiap_ajax_post_types_delete' );
+
+/**
+ * AJAX: Create From URL (proxy)
+ */
+function saiap_ajax_post_types_from_url() {
+	check_ajax_referer( 'saiap_update_context', 'nonce' );
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( 'Insufficient permissions' );
+	}
+	$license_key = get_option( 'saiap_license_key' );
+	$domain      = saiap_get_server_host();
+	$url         = isset( $_POST['url'] ) ? esc_url_raw( wp_unslash( $_POST['url'] ) ) : '';
+	if ( empty( $url ) ) {
+		wp_send_json_error( 'Missing URL' );
+	}
+	$args = array(
+		'headers' => array( 'Content-Type' => 'application/json', 'Accept' => 'application/json' ),
+		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain, 'url' => $url ) ),
+		'timeout' => 120,
+	);
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/from-exemplar', $args );
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( $response->get_error_message() );
+	}
+	$code = wp_remote_retrieve_response_code( $response );
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	if ( 200 !== $code ) {
+		wp_send_json_error( $body && isset( $body['error'] ) ? $body['error'] : 'Unknown error' );
+	}
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_post_types_from_url', 'saiap_ajax_post_types_from_url' );
+
+/**
+ * AJAX: Get Post Type (proxy)
+ */
+function saiap_ajax_post_types_get() {
+	check_ajax_referer( 'saiap_update_context', 'nonce' );
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( 'Insufficient permissions' );
+	}
+	$license_key = get_option( 'saiap_license_key' );
+	$domain      = saiap_get_server_host();
+	$type_key    = isset( $_POST['type_key'] ) ? sanitize_text_field( wp_unslash( $_POST['type_key'] ) ) : '';
+	if ( empty( $type_key ) ) {
+		wp_send_json_error( 'Missing type_key' );
+	}
+	$args = array(
+		'headers' => array( 'Content-Type' => 'application/json', 'Accept' => 'application/json' ),
+		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain, 'type_key' => $type_key ) ),
+		'timeout' => 30,
+	);
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/get', $args );
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( $response->get_error_message() );
+	}
+	$code = wp_remote_retrieve_response_code( $response );
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	if ( 200 !== $code ) {
+		wp_send_json_error( $body && isset( $body['error'] ) ? $body['error'] : 'Unknown error' );
+	}
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_post_types_get', 'saiap_ajax_post_types_get' );
+
+/**
+ * AJAX: Create From URL (ASYNC start)
+ */
+function saiap_ajax_post_types_from_url_async() {
+	check_ajax_referer( 'saiap_update_context', 'nonce' );
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( 'Insufficient permissions' );
+	}
+	$license_key = get_option( 'saiap_license_key' );
+	$domain      = saiap_get_server_host();
+	$url         = isset( $_POST['url'] ) ? esc_url_raw( wp_unslash( $_POST['url'] ) ) : '';
+	if ( empty( $url ) ) {
+		wp_send_json_error( 'Missing URL' );
+	}
+	$args = array(
+		'headers' => array( 'Content-Type' => 'application/json', 'Accept' => 'application/json' ),
+		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain, 'url' => $url ) ),
+		'timeout' => 30,
+	);
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/from-exemplar/async', $args );
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( $response->get_error_message() );
+	}
+	$code = wp_remote_retrieve_response_code( $response );
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	if ( 202 !== $code ) {
+		wp_send_json_error( $body && isset( $body['error'] ) ? $body['error'] : 'Unknown error' );
+	}
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_post_types_from_url_async', 'saiap_ajax_post_types_from_url_async' );
 /**
  * Get the site context for content generation
  *
@@ -498,15 +792,48 @@ function saiap_update_site_context() {
 		$posts_for_api
 	);
 
-	// Chunk posts to keep request size low
-	$chunk_size = 20; // heuristic; adjust as needed
-	$chunks = array_chunk( $posts_for_api, $chunk_size );
+	// Build batches using a byte-budget (2MB) with 10% overhead
+	$target_bytes = 2000000;
+	$batches      = array();
+	$current_batch = array();
+	$current_bytes = 0;
 
-    // Send partial chunks (aggregate errors, don't early return)
+	foreach ( $posts_for_api as $post_payload ) {
+		$post_bytes = strlen( wp_json_encode( $post_payload ) );
+		$with_overhead = (int) ceil( $post_bytes * 1.10 );
+		if ( ( $current_bytes + $with_overhead ) <= $target_bytes ) {
+			$current_batch[] = $post_payload;
+			$current_bytes  += $with_overhead;
+		} else {
+			if ( ! empty( $current_batch ) ) {
+				$batches[] = $current_batch;
+				$current_batch = array( $post_payload );
+				$current_bytes = $with_overhead;
+			} else {
+				// Single-post floor: allow one large post up to ~9MB; otherwise skip for now
+				if ( $with_overhead <= 9000000 ) {
+					$batches[] = array( $post_payload );
+				}
+				$current_batch = array();
+				$current_bytes = 0;
+			}
+		}
+	}
+	if ( ! empty( $current_batch ) ) {
+		$batches[] = $current_batch;
+	}
+
+    // Send batches (aggregate errors, don't early return), with split-and-retry on 413
     $partial_errors    = array();
     $successful_chunks = 0;
-    $total_chunks      = count( $chunks );
-    foreach ( $chunks as $chunk_index => $chunk_posts ) {
+    $queue             = $batches;
+    $total_chunks      = count( $batches );
+    $processed_index   = 0;
+
+    while ( ! empty( $queue ) ) {
+        $chunk_posts = array_shift( $queue );
+        $processed_index++;
+
 		$partial_body = wp_json_encode(
 			array(
 				'license_key' => $license_key,
@@ -524,21 +851,21 @@ function saiap_update_site_context() {
 			)
 		);
 
-		$response = wp_remote_post(
-			'https://saiap.gopurposego.com/api/context/update',
-			array(
-				'headers' => array(
-					'Content-Type' => 'application/json',
-					'Accept'       => 'application/json',
-				),
-				'body'    => $partial_body,
-				'timeout' => 60,
-			)
-		);
+	$response = wp_remote_post(
+		'https://saiap.gopurposego.com/api/context/update',
+		array(
+			'headers' => array(
+				'Content-Type' => 'application/json',
+				'Accept'       => 'application/json',
+			),
+			'body'    => $partial_body,
+			'timeout' => 180,
+		)
+	);
 
         if ( is_wp_error( $response ) ) {
             $partial_errors[] = array(
-                'chunk'   => $chunk_index + 1,
+                'chunk'   => $processed_index,
                 'total'   => $total_chunks,
                 'message' => $response->get_error_message(),
                 'status'  => null,
@@ -547,12 +874,35 @@ function saiap_update_site_context() {
         }
 
         $status_code = wp_remote_retrieve_response_code( $response );
+        if ( $status_code === 413 ) {
+            $body_err = wp_remote_retrieve_body( $response );
+            $data_err = json_decode( $body_err, true );
+            // Split roughly in half and requeue if possible
+            if ( count( $chunk_posts ) > 1 ) {
+                $mid = (int) floor( count( $chunk_posts ) / 2 );
+                $first_half  = array_slice( $chunk_posts, 0, $mid );
+                $second_half = array_slice( $chunk_posts, $mid );
+                array_unshift( $queue, $second_half, $first_half );
+                // Do not count as error yet; allow retry
+                continue;
+            } else {
+                // Single item still too large; record error
+                $partial_errors[] = array(
+                    'chunk'   => $processed_index,
+                    'total'   => $total_chunks,
+                    'message' => 'Payload too large for single item',
+                    'status'  => 413,
+                );
+                continue;
+            }
+        }
+
         if ( $status_code !== 200 ) {
             $body_err     = wp_remote_retrieve_body( $response );
             $data_err     = json_decode( $body_err, true );
             $error_detail = ( $data_err && isset( $data_err['error'] ) ) ? $data_err['error'] : 'Server returned status code: ' . $status_code;
             $partial_errors[] = array(
-                'chunk'   => $chunk_index + 1,
+                'chunk'   => $processed_index,
                 'total'   => $total_chunks,
                 'message' => $error_detail,
                 'status'  => $status_code,
@@ -580,7 +930,7 @@ function saiap_update_site_context() {
 				'Accept'       => 'application/json',
 			),
 			'body'    => $prune_body,
-			'timeout' => 60,
+			'timeout' => 180,
 		)
 	);
 
@@ -702,11 +1052,21 @@ function saiap_ajax_update_context() {
 		return;
 	}
 
-	// Update site context
-	$result = saiap_update_site_context();
+	// Update site context with error catching
+	try {
+		$result = saiap_update_site_context();
+	} catch ( Exception $e ) {
+		wp_send_json_error( 'An unexpected error occurred: ' . $e->getMessage() );
+		return;
+	} catch ( Error $e ) {
+		wp_send_json_error( 'A fatal error occurred: ' . $e->getMessage() );
+		return;
+	}
 
 	if ( is_wp_error( $result ) ) {
 		wp_send_json_error( $result->get_error_message() );
+	} elseif ( ! is_array( $result ) ) {
+		wp_send_json_error( 'Unexpected response from context update' );
 	} else {
 		// Store the context in the cache for immediate display
 		if ( isset( $result['context'] ) ) {
@@ -729,6 +1089,16 @@ function saiap_ajax_update_context() {
 
 		// Add the formatted timestamp to the response
 		$result['last_updated'] = $last_updated_formatted;
+
+		// Normalize sync_result key to syncResult for JavaScript
+		if ( isset( $result['sync_result'] ) ) {
+			$result['syncResult'] = $result['sync_result'];
+			unset( $result['sync_result'] );
+		}
+
+		if ( ! empty( $license_key ) && function_exists( 'saiap_premium_onboarding_mark_step_complete' ) ) {
+			saiap_premium_onboarding_mark_step_complete( 1 );
+		}
 
 		wp_send_json_success( $result );
 	}

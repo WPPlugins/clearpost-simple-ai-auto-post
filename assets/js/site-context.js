@@ -70,6 +70,7 @@ jQuery(document).ready(function($) {
         $toggleIcon.text('▲');
 
         loadSiteContext();
+        loadPostTypes();
     }
     
     /*
@@ -85,10 +86,11 @@ jQuery(document).ready(function($) {
         // Show skeleton loader in context display
         $('#saiap-context-display').html(SAIAP.ui.createSkeletonLoader(5));
         
-        // Make AJAX request
+        // Make AJAX request with extended timeout for long-running updates
         $.ajax({
             url: ajaxurl,
             type: 'POST',
+            timeout: 300000, // 5 minutes - should match or exceed PHP timeout
             data: {
                 action: 'saiap_update_context',
                 nonce: saiapAdmin.contextNonce
@@ -124,7 +126,11 @@ jQuery(document).ready(function($) {
                         </div>
                     `;
                     $('#saiap-context-display').before(successMessage);
-                    
+
+                    if (window.saiapTriggerStepCompletion && saiapAdmin && saiapAdmin.licenseKey) {
+                        window.saiapTriggerStepCompletion(1);
+                    }
+
                     // Apply animations
                     setTimeout(SAIAP.ui.animateElements, 100);
                             } else {
@@ -148,13 +154,32 @@ jQuery(document).ready(function($) {
             }
             },
             error: function(xhr, status, error) {
-                console.error('AJAX error occurred:', { xhr, status, error });
+                console.error('AJAX error occurred:', { xhr, status, error, responseText: xhr.responseText });
                 SAIAP.ui.showButtonLoading($button, false);
                 
-                // Show error message
+                // Build detailed error message for debugging
+                let errorDetail = '';
+                if (xhr.status === 0) {
+                    errorDetail = 'Connection error - the request may have timed out or been blocked.';
+                } else if (xhr.status === 500) {
+                    errorDetail = 'Server error (500). Check PHP error logs for details.';
+                } else if (xhr.status === 502 || xhr.status === 504) {
+                    errorDetail = `Gateway timeout (${xhr.status}). The update is taking too long.`;
+                } else if (xhr.status === 503) {
+                    errorDetail = 'Service unavailable (503). The server may be overloaded.';
+                } else if (status === 'timeout') {
+                    errorDetail = 'Request timed out. The update may still be processing.';
+                } else if (status === 'parsererror') {
+                    errorDetail = 'Invalid response from server. Check for PHP errors or output.';
+                } else {
+                    errorDetail = `Error: ${status} - ${error || 'Unknown error'} (HTTP ${xhr.status || 'N/A'})`;
+                }
+                
+                // Show error message with details
                 const errorMessage = `
                     <div class="notice notice-error is-dismissible">
                         <p class="body-text">${saiapAdmin.i18n.contextError || 'Error updating site context.'}</p>
+                        <p class="body-text" style="font-size: 12px; color: #666;">${errorDetail}</p>
                     </div>
                 `;
                 $('#saiap-context-display').before(errorMessage);
@@ -279,6 +304,11 @@ jQuery(document).ready(function($) {
     
     // Function to render context data
     function renderContextData(context) {
+        // Default to expanded (matching existing drawer behavior)
+        const detailsDisplay = 'block';
+        const toggleIcon = '▼';
+        const toggleText = 'Collapse';
+        
         // Create the context display HTML
         const html = `
             <div class="saiap-context-display">
@@ -293,16 +323,18 @@ jQuery(document).ready(function($) {
                     <div id="saiap-edit-loader" class="spinner" style="display: inline-block; margin-left: 10px; visibility: hidden;"></div>
                 </div>
                 
-                <div class="saiap-context-section">
-                    <h4>${saiapAdmin.i18n.siteSummary || 'Site Summary'}</h4>
+                <!-- SEO Strategy section - always visible -->
+                <div class="saiap-context-section saiap-strategy-section">
+                    <h4>🎯 ${saiapAdmin.i18n.seoStrategy || 'Your SEO Strategy'}</h4>
                     <div class="saiap-context-content">
                         <!-- View mode -->
                         <div class="saiap-view-mode saiap-summary-view">
-                            ${wpautop(escapeHtml(context.summary))}
+                            ${renderMarkdown(context.summary)}
                         </div>
                         <!-- Edit mode (hidden by default) -->
                         <div class="saiap-edit-mode saiap-summary-edit" style="display: none;">
-                            <textarea id="saiap-summary-field" class="widefat" rows="6">${escapeHtml(context.summary)}</textarea>
+                            <textarea id="saiap-summary-field" class="widefat" rows="12">${escapeHtml(context.summary)}</textarea>
+                            <p class="small-text">${saiapAdmin.i18n.markdownSupported}</p>
                         </div>
                         <div class="spacing-16">
                             <button class="saiap-edit-context secondary-button">
@@ -312,16 +344,27 @@ jQuery(document).ready(function($) {
                     </div>
                 </div>
                 
+                <!-- Context Details toggle button -->
+                <div class="spacing-16" style="border-top: 1px solid #ddd; padding-top: 16px; margin-top: 16px;">
+                    <button id="saiap-toggle-details" class="secondary-button" style="display: flex; align-items: center; gap: 8px;">
+                        <span class="saiap-details-toggle-icon">${toggleIcon}</span>
+                        <span class="saiap-details-toggle-text">${toggleText} Context Details</span>
+                    </button>
+                </div>
+                
+                <!-- Collapsible Context Details sections -->
+                <div id="saiap-context-details" style="display: ${detailsDisplay};">
+                
                 <div class="saiap-context-section">
-                    <h4>${saiapAdmin.i18n.popularTopics || 'Popular Topics'}</h4>
+                    <h4>${saiapAdmin.i18n.keyTopics || 'Target Keywords'}</h4>
                     <div class="saiap-context-content">
                         <div class="saiap-view-mode saiap-topics-view">
-                            ${context.topics ? renderTopicsList(context.topics) : '<p>No popular topics found.</p>'}
+                            ${context.topics ? renderTopicsList(context.topics) : '<p>No keywords found.</p>'}
                         </div>
                         <!-- Edit mode (hidden by default) -->
                         <div class="saiap-edit-mode saiap-topics-edit" style="display: none;">
                             <textarea id="saiap-topics-field" class="widefat" rows="6">${context.topics && Array.isArray(context.topics) ? context.topics.join('\n') : ''}</textarea>
-                            <p class="small-text">${saiapAdmin.i18n.oneTopicPerLine || 'Enter one topic per line.'}</p>
+                            <p class="small-text">${saiapAdmin.i18n.oneTopicPerLine || 'Enter one keyword per line.'}</p>
                         </div>
                         <div class="spacing-16">
                             <button class="saiap-edit-context secondary-button">
@@ -336,7 +379,7 @@ jQuery(document).ready(function($) {
                     <div class="saiap-context-content">
                         <!-- View mode -->
                         <div class="saiap-view-mode saiap-style-guide-view">
-                            ${context.style_guide ? wpautop(escapeHtml(context.style_guide)) : '<p>No style guide found.</p>'}
+                            ${context.style_guide ? renderMarkdown(context.style_guide) : '<p>No style guide found.</p>'}
                         </div>
                         <!-- Edit mode (hidden by default) -->
                         <div class="saiap-edit-mode saiap-style-guide-edit" style="display: none;">
@@ -400,20 +443,31 @@ jQuery(document).ready(function($) {
                         </div>
                     </div>
                 </div>
+                
+                </div><!-- End #saiap-context-details -->
             </div>
         `;
         
         // Add the HTML to the page
         $('#saiap-context-display').html(html);
         
+        // Ensure Post Types row is present after re-render and load its data
+        const row = ensurePostTypesShell();
+        if (row && row.length) {
+            loadPostTypes();
+        }
+        
         // Attach event handlers for edit buttons
         attachEditEventHandlers();
+        
+        // Attach event handler for context details toggle
+        attachDetailsToggleHandler();
     }
     
     // Helper function to render topics list
     function renderTopicsList(topics) {
         if (!topics || !Array.isArray(topics) || topics.length === 0) {
-            return `<p>${saiapAdmin.i18n.noTopicsFound || 'No topics found.'}</p>`;
+            return `<p>${saiapAdmin.i18n.noTopicsFound || 'No keywords found.'}</p>`;
         }
         
         return `<ul>${topics.map(topic => `<li>${escapeHtml(topic)}</li>`).join('')}</ul>`;
@@ -434,6 +488,80 @@ jQuery(document).ready(function($) {
     function wpautop(text) {
         if (!text) return '';
         return '<p>' + text.replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br>') + '</p>';
+    }
+    
+    // Helper function to preprocess content for markdown rendering
+    function preprocessMarkdown(text) {
+        if (!text) return '';
+        
+        // Decode HTML entities that wp_kses_post may have encoded
+        let processed = text
+            .replace(/&amp;/g, '&')
+            .replace(/&lt;/g, '<')
+            .replace(/&gt;/g, '>')
+            .replace(/&quot;/g, '"')
+            .replace(/&#039;/g, "'");
+        
+        // Convert unicode bullets with tabs to standard markdown list format
+        // Handles: \t•\t, \t•, •\t, or just • at line start
+        processed = processed.replace(/^[\t ]*[•●○◦▪▸►]\s*/gm, '- ');
+        
+        // Convert numbered lists with tabs (e.g., "\t1.\t" or "1.\t")
+        processed = processed.replace(/^[\t ]*(\d+)\.\s*/gm, '$1. ');
+        
+        // Remove leading tabs that would create unwanted code blocks
+        // (but preserve indentation for nested lists by converting tabs to spaces)
+        processed = processed.replace(/^\t+/gm, (match) => '    '.repeat(match.length));
+        
+        return processed;
+    }
+    
+    // Helper function to render markdown to HTML
+    function renderMarkdown(text) {
+        if (!text) return '';
+        
+        // Preprocess to handle HTML entities and non-standard list formats
+        const processed = preprocessMarkdown(text);
+        
+        // Check if marked library is available
+        if (typeof marked !== 'undefined' && typeof marked.parse === 'function') {
+            try {
+                // Configure marked for better line break handling
+                marked.setOptions({
+                    breaks: true,  // Convert single newlines to <br>
+                    gfm: true      // Enable GitHub Flavored Markdown
+                });
+                return marked.parse(processed);
+            } catch (e) {
+                console.error('Error parsing markdown:', e);
+                // Fallback to wpautop if markdown parsing fails
+                return wpautop(processed);
+            }
+        }
+        // Fallback to wpautop if marked is not available
+        return wpautop(processed);
+    }
+    
+    // Function to attach event handler for context details toggle
+    function attachDetailsToggleHandler() {
+        $('#saiap-toggle-details').off('click').on('click', function(e) {
+            e.preventDefault();
+            const $details = $('#saiap-context-details');
+            const $icon = $('.saiap-details-toggle-icon');
+            const $text = $('.saiap-details-toggle-text');
+            
+            if ($details.is(':visible')) {
+                // Collapse details
+                $details.slideUp(300);
+                $icon.text('▶');
+                $text.text('Expand Context Details');
+            } else {
+                // Expand details
+                $details.slideDown(300);
+                $icon.text('▼');
+                $text.text('Collapse Context Details');
+            }
+        });
     }
     
     // Function to attach event handlers for edit buttons
@@ -518,9 +646,9 @@ jQuery(document).ready(function($) {
                     
                     if (response.success) {
                         // Update the view mode with new values
-                        $('.saiap-summary-view').html(wpautop(escapeHtml(summary)));
+                        $('.saiap-summary-view').html(renderMarkdown(summary));
                         $('.saiap-topics-view').html(renderTopicsList(topics));
-                        $('.saiap-style-guide-view').html(wpautop(escapeHtml(styleGuide)));
+                        $('.saiap-style-guide-view').html(renderMarkdown(styleGuide));
                         $('.saiap-custom-context-view').html(
                             customContextContent ? wpautop(escapeHtml(customContextContent)) : 
                             '<p>No custom context added yet. Click "Edit" to add your own context information.</p>'
@@ -584,6 +712,381 @@ jQuery(document).ready(function($) {
             });
         });
     }
+
+    // Post Types UI
+    function ensurePostTypesShell() {
+        // Try to append to context details first, fallback to main host
+        let $host = $('#saiap-context-details');
+        if (!$host.length) {
+            $host = $('#saiap-context-display');
+        }
+        if (!$host.length) return null;
+        if (!$('#saiap-post-types-section').length) {
+            const shell = `
+                <div id="saiap-post-types-section" class="saiap-context-section spacing-24" style="margin-top: 24px;">
+                  <h4>${saiapAdmin.i18n.postTypesTitle || 'Post Types'}</h4>
+                  <div class="saiap-context-content">
+                    <div class="saiap-section-header" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+                      <button id="saiap-add-post-type" class="secondary-button">${saiapAdmin.i18n.addPostType || 'Add Post Type'}</button>
+                    </div>
+                    <div class="saiap-horizontal-scroll" style="display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:8px;"></div>
+                    <div class="saiap-scroll-buttons" style="display:flex;gap:8px;margin-top:8px;">
+                      <button class="secondary-button" id="saiap-pt-scroll-left" aria-label="Scroll left">◀</button>
+                      <button class="secondary-button" id="saiap-pt-scroll-right" aria-label="Scroll right">▶</button>
+                    </div>
+                  </div>
+                </div>`;
+            $host.append($(shell));
+        }
+        if (!$('#saiap-modal-overlay').length) {
+            $('body').append(`<div id="saiap-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:1000;"></div>`);
+        }
+        if (!$('#saiap-add-post-type-modal').length) {
+            $('body').append(`
+              <div id="saiap-add-post-type-modal" style="display:none;position:fixed;left:50%;top:20%;transform:translateX(-50%);background:#fff;padding:16px;border-radius:6px;min-width:360px;z-index:1001;">
+                <h4 style="margin-top:0;">${saiapAdmin.i18n.addPostTypeTitle || 'Add Post Type from URL'}</h4>
+                <label for="saiap-exemplar-url">${saiapAdmin.i18n.exemplarUrl || 'Exemplar URL'}</label>
+                <input type="url" id="saiap-exemplar-url" class="widefat" placeholder="https://example.com/post" />
+                <p class="small-text" style="margin:8px 0 0;">
+                  <a href="#" id="saiap-add-post-type-manual">${saiapAdmin.i18n.createManually || 'Or create it manually instead'}</a>
+                </p>
+                <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end;">
+                  <button id="saiap-add-post-type-cancel" class="secondary-button">${saiapAdmin.i18n.cancel || 'Cancel'}</button>
+                  <button id="saiap-add-post-type-submit" class="primary-button">${saiapAdmin.i18n.create || 'Create'}</button>
+                </div>
+              </div>`);
+        }
+        if (!$('#saiap-edit-post-type-modal').length) {
+            $('body').append(`
+              <div id="saiap-edit-post-type-modal" style="display:none;position:fixed;left:50%;top:10%;transform:translateX(-50%);background:#fff;padding:16px;border-radius:6px;min-width:520px;max-width:90vw;max-height:80vh;overflow:auto;z-index:1001;">
+                <h4 style="margin-top:0;">${saiapAdmin.i18n.editPostTypeTitle || 'Edit Post Type'}</h4>
+                <input type="hidden" id="saiap-pt-type-key" />
+                <div class="spacing-8-row">
+                  <label for="saiap-pt-name">${saiapAdmin.i18n.name || 'Name'}</label>
+                  <input type="text" id="saiap-pt-name" class="widefat" />
+                </div>
+                <div class="spacing-8-row">
+                  <label for="saiap-pt-key">${saiapAdmin.i18n.typeKey || 'Type Key'}</label>
+                  <input type="text" id="saiap-pt-key" class="widefat" readonly />
+                </div>
+                <div class="spacing-8-row">
+                  <label for="saiap-pt-map">${saiapAdmin.i18n.postMap || 'Post Map (Markdown)'}</label>
+                  <textarea id="saiap-pt-map" class="widefat" rows="6"></textarea>
+                </div>
+                <div class="spacing-8-row">
+                  <label for="saiap-pt-style">${saiapAdmin.i18n.styleNotes || 'Style Notes'}</label>
+                  <textarea id="saiap-pt-style" class="widefat" rows="4"></textarea>
+                </div>
+                <div class="spacing-8-row">
+                  <label>${saiapAdmin.i18n.exemplarsLabel || 'Exemplars (URLs only, up to 4)'}</label>
+                  <div id="saiap-pt-exemplars" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+                  <div style="display:flex;gap:8px;margin-top:8px;">
+                    <input type="url" id="saiap-pt-ex-url" class="widefat" placeholder="https://example.com/post" />
+                    <button id="saiap-pt-ex-add" class="secondary-button">${saiapAdmin.i18n.add || 'Add'}</button>
+                  </div>
+                  <p class="small-text">${saiapAdmin.i18n.exemplarHelp || 'Give up to 4 examples of this type of post.'}</p>
+                </div>
+                <div style="margin-top:12px;display:flex;gap:8px;justify-content:flex-end;">
+                  <button id="saiap-edit-post-type-cancel" class="secondary-button">${saiapAdmin.i18n.cancel || 'Cancel'}</button>
+                  <button id="saiap-edit-post-type-save" class="primary-button">${saiapAdmin.i18n.save || 'Save'}</button>
+                </div>
+              </div>`);
+        }
+        return $('#saiap-post-types-section .saiap-horizontal-scroll');
+    }
+
+    function loadPostTypes() {
+        const $row = ensurePostTypesShell();
+        if (!$row || !$row.length) return;
+        $row.html(SAIAP.ui.createSkeletonLoader(2));
+        $.ajax({
+            url: ajaxurl,
+            type: 'POST',
+            data: { action: 'saiap_post_types_list', nonce: saiapAdmin.contextNonce },
+            success: function(resp) {
+                if (!resp || !resp.success) {
+                    $row.html('<p>Failed to load post types.</p>');
+                    return;
+                }
+                renderPostTypeCards(resp.data && Array.isArray(resp.data.items) ? resp.data.items : []);
+            },
+            error: function() { $row.html('<p>Failed to load post types.</p>'); }
+        });
+    }
+
+    function renderPostTypeCards(types) {
+        const $row = $('#saiap-post-types-section .saiap-horizontal-scroll');
+        if (!$row.length) return;
+        if (!Array.isArray(types) || types.length === 0) {
+            $row.html('<p>No post types yet. Click “Add Post Type” to create one.</p>');
+            return;
+        }
+        $row.empty();
+        types.forEach(t => {
+            const name = escapeHtml(t.name || '');
+            const key = escapeHtml(t.type_key || '');
+            const updated = t.updated_at ? new Date(t.updated_at).toLocaleString() : '';
+            const exemplars = Array.isArray(t.exemplars) ? t.exemplars : [];
+            const chips = exemplars.slice(0,4).map(ex => {
+                const label = escapeHtml(ex.title || (ex.url ? new URL(ex.url).hostname : 'Exemplar'));
+                const href = ex.url ? ` href="${escapeHtml(ex.url)}" target="_blank" rel="noopener noreferrer"` : '';
+                return `<a class="saiap-chip" ${href} style="display:inline-block;padding:4px 8px;border:1px solid #ddd;border-radius:12px;text-decoration:none;">${label}</a>`;
+            }).join(' ');
+            const card = `
+                <div class="saiap-card" data-type-key="${key}" style="min-width:280px;max-width:320px;border:1px solid #ddd;border-radius:6px;padding:12px;scroll-snap-align:start;">
+                    <div class="saiap-card-header" style="margin-bottom:8px;">
+                        <div style="font-weight:600;">${name}</div>
+                        <div title="${key}" style="font-family:monospace;color:#666;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${key}</div>
+                        <div style="font-size:12px;color:#888;">${updated}</div>
+                    </div>
+                    <div class="saiap-card-body" style="display:flex;gap:6px;flex-wrap:wrap;">${chips}</div>
+                    <div class="saiap-card-footer" style="margin-top:10px;display:flex;gap:8px;">
+                        <button class="secondary-button saiap-pt-edit">Edit</button>
+                        <button class="secondary-button saiap-pt-delete">Delete</button>
+                    </div>
+                </div>
+            `;
+            $row.append(card);
+        });
+        bindPostTypeCardActions();
+        bindHorizontalScroll();
+    }
+
+    function bindHorizontalScroll() {
+        const $row = $('#saiap-post-types-section .saiap-horizontal-scroll');
+        $('#saiap-pt-scroll-left').off('click').on('click', function() { $row.animate({ scrollLeft: $row.scrollLeft() - 320 }, 200); });
+        $('#saiap-pt-scroll-right').off('click').on('click', function() { $row.animate({ scrollLeft: $row.scrollLeft() + 320 }, 200); });
+    }
+
+    // Delegate to handle dynamically injected buttons
+    $(document).on('click', '#saiap-add-post-type', function(e){ e.preventDefault(); openAddModal(); });
+
+    // Job card helpers for async "from URL" analysis
+    function addJobCard(jobId, initial) {
+        const $row = $('#saiap-post-types-section .saiap-horizontal-scroll');
+        if (!$row.length) return null;
+        const card = $(`
+          <div class="saiap-card" id="saiap-job-${jobId}" style="min-width:280px;max-width:320px;border:1px solid #ddd;border-radius:6px;padding:12px;scroll-snap-align:start;opacity:0.9;">
+            <div class="saiap-card-header" style="margin-bottom:8px;">
+              <div style="font-weight:600;">Analyzing exemplar…</div>
+              <div style="font-family:monospace;color:#666;">job:${jobId.substring(0,8)}</div>
+              <div style="font-size:12px;color:#888;"><span class="saiap-job-ts">${new Date().toLocaleString()}</span></div>
+            </div>
+            <div class="saiap-card-body" style="display:flex;align-items:center;gap:8px;">
+              <div class="spinner" style="visibility: visible;"></div>
+              <div class="saiap-job-status" style="color:#555;">${initial || 'starting…'}</div>
+            </div>
+            <div class="saiap-card-footer" style="margin-top:10px;display:flex;gap:8px;">
+              <button class="secondary-button saiap-job-retry" style="display:none;">Retry</button>
+              <button class="secondary-button saiap-job-dismiss" style="display:none;">Dismiss</button>
+            </div>
+          </div>
+        `);
+        $row.prepend(card);
+        return card;
+    }
+    function updateJobCard(jobId, text) {
+        $(`#saiap-job-${jobId} .saiap-job-status`).text(text || 'working…');
+    }
+    function markJobError(jobId, text) {
+        updateJobCard(jobId, text || 'stream disconnected; you can retry or dismiss');
+        $(`#saiap-job-${jobId} .saiap-job-retry, #saiap-job-${jobId} .saiap-job-dismiss`).show();
+    }
+    function removeJobCard(jobId) { $(`#saiap-job-${jobId}`).remove(); }
+
+    function openAddModal() {
+        $('#saiap-exemplar-url').val('');
+        showModal('#saiap-add-post-type-modal');
+        $('#saiap-add-post-type-cancel').off('click').on('click', function() { hideModal('#saiap-add-post-type-modal'); });
+        $('#saiap-add-post-type-manual').off('click').on('click', function(e) {
+            e.preventDefault();
+            hideModal('#saiap-add-post-type-modal');
+            // Open empty editor form
+            openEditModal({ type_key: '', name: '', post_map_md: '', style_notes: '', exemplars: [] });
+        });
+        $('#saiap-add-post-type-submit').off('click').on('click', function() {
+            const url = $('#saiap-exemplar-url').val();
+            if (!url) return;
+            const $btn = $('#saiap-add-post-type-submit');
+            SAIAP.ui.showButtonLoading($btn, true);
+            // Use async job start; then attach SSE to stream status until done (job card, non-blocking)
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                data: { action: 'saiap_post_types_from_url_async', nonce: saiapAdmin.contextNonce, url },
+                success: function(resp) {
+                    hideModal('#saiap-add-post-type-modal');
+                    SAIAP.ui.showButtonLoading($btn, false);
+                    if (resp && resp.success && resp.data && resp.data.stream_url && resp.data.job_id) {
+                        const jobId = resp.data.job_id;
+                        addJobCard(jobId, 'queued');
+                        try {
+                            let es = new EventSource(resp.data.stream_url);
+                            es.addEventListener('status', function(e) {
+                                try {
+                                    const data = JSON.parse(e.data || '{}');
+                                    updateJobCard(jobId, data && data.state ? String(data.state) : 'working');
+                                } catch (_) {}
+                            });
+                            es.addEventListener('done', function(e) {
+                                try {
+                                    const data = JSON.parse(e.data || '{}');
+                                    removeJobCard(jobId);
+                                    if (data && data.type) {
+                                        loadPostTypes();
+                                        openEditModal(data.type);
+                                    } else {
+                                        loadPostTypes();
+                                    }
+                                } catch (_) {
+                                    removeJobCard(jobId);
+                                    loadPostTypes();
+                                } finally {
+                                    es.close();
+                                }
+                            });
+                            es.addEventListener('error', function() {
+                                // Offer a simple retry or dismiss on the job card
+                                es.close();
+                                markJobError(jobId, 'connection lost; retry?');
+                                $(`#saiap-job-${jobId} .saiap-job-retry`).off('click').on('click', function() {
+                                    $(this).hide();
+                                    try {
+                                        es = new EventSource(resp.data.stream_url);
+                                    } catch {
+                                        markJobError(jobId, 'retry failed');
+                                    }
+                                });
+                                $(`#saiap-job-${jobId} .saiap-job-dismiss`).off('click').on('click', function() {
+                                    removeJobCard(jobId);
+                                });
+                            });
+                        } catch (err) {
+                            markJobError(jobId, 'failed to attach stream');
+                        }
+                    } else {
+                        alert('Failed to start analysis');
+                    }
+                },
+                error: function() {
+                    hideModal('#saiap-add-post-type-modal');
+                    SAIAP.ui.showButtonLoading($btn, false);
+                    alert('Failed to start analysis');
+                }
+            });
+        });
+    }
+
+    function bindPostTypeCardActions() {
+        $('.saiap-pt-edit').off('click').on('click', function() {
+            const key = $(this).closest('.saiap-card').data('type-key');
+            // Fetch full record so post_map_md/style_notes populate correctly
+            $.ajax({
+                url: ajaxurl,
+                type: 'POST',
+                data: { action: 'saiap_post_types_get', nonce: saiapAdmin.contextNonce, type_key: key },
+                success: function(resp) {
+                    if (resp && resp.success && resp.data && resp.data.type) {
+                        openEditModal(resp.data.type);
+                    } else {
+                        // Fallback: open with key and empty fields
+                        openEditModal({ type_key: key, name: '' });
+                    }
+                },
+                error: function() {
+                    openEditModal({ type_key: key, name: '' });
+                }
+            });
+        });
+        $('.saiap-pt-delete').off('click').on('click', function() {
+            const key = $(this).closest('.saiap-card').data('type-key');
+            if (!confirm('Delete this post type?')) return;
+            $.ajax({
+                url: ajaxurl, type: 'POST',
+                data: { action: 'saiap_post_types_delete', nonce: saiapAdmin.contextNonce, type_key: key },
+                success: function(resp) {
+                    if (resp && resp.success) loadPostTypes(); else alert('Delete failed');
+                },
+                error: function() { alert('Delete failed'); }
+            });
+        });
+    }
+
+    function openEditModal(type) {
+        $('#saiap-pt-type-key').val(type.type_key || '');
+        $('#saiap-pt-name').val(type.name || '');
+        $('#saiap-pt-key').val(type.type_key || '');
+        $('#saiap-pt-map').val(type.post_map_md || '');
+        $('#saiap-pt-style').val(type.style_notes || '');
+        const exemplars = Array.isArray(type.exemplars) ? type.exemplars : [];
+        renderExemplarChips(exemplars);
+        showModal('#saiap-edit-post-type-modal');
+        $('#saiap-edit-post-type-cancel').off('click').on('click', function() { hideModal('#saiap-edit-post-type-modal'); });
+        $('#saiap-pt-ex-add').off('click').on('click', function(e) {
+            e.preventDefault();
+            const url = $('#saiap-pt-ex-url').val();
+            if (!url) return;
+            const current = collectExemplars();
+            if (current.length >= 4) return;
+            current.push({ type: 'external_url', url, title: '' });
+            renderExemplarChips(current);
+            $('#saiap-pt-ex-url').val('');
+        });
+        $('#saiap-edit-post-type-save').off('click').on('click', function() {
+            const payload = {
+                type_key: $('#saiap-pt-type-key').val() || $('#saiap-pt-key').val(),
+                name: $('#saiap-pt-name').val() || '',
+                post_map_md: $('#saiap-pt-map').val() || '',
+                style_notes: $('#saiap-pt-style').val() || '',
+                exemplars: collectExemplars()
+            };
+            $.ajax({
+                url: ajaxurl, type: 'POST',
+                data: { action: 'saiap_post_types_upsert', nonce: saiapAdmin.contextNonce, type: JSON.stringify(payload) },
+                success: function(resp) {
+                    hideModal('#saiap-edit-post-type-modal');
+                    if (resp && resp.success) loadPostTypes(); else alert('Save failed');
+                },
+                error: function() { hideModal('#saiap-edit-post-type-modal'); alert('Save failed'); }
+            });
+        });
+    }
+
+    function renderExemplarChips(exemplars) {
+        const $wrap = $('#saiap-pt-exemplars'); $wrap.empty();
+        exemplars.slice(0,4).forEach((ex, idx) => {
+            const label = escapeHtml(ex.title || (ex.url || '').toString());
+            const link = ex.url ? ` href="${escapeHtml(ex.url)}" target="_blank" rel="noopener noreferrer"` : '';
+            const chip = $(`
+                <span class="saiap-chip" style="display:inline-flex;align-items:center;gap:6px;padding:4px 8px;border:1px solid #ddd;border-radius:12px;">
+                    <a ${link} style="text-decoration:none;">${label}</a>
+                    <button class="secondary-button saiap-chip-remove" data-idx="${idx}" aria-label="Remove">✕</button>
+                </span>
+            `);
+            $wrap.append(chip);
+        });
+        $('.saiap-chip-remove').off('click').on('click', function() {
+            const idx = parseInt($(this).data('idx'), 10);
+            const current = collectExemplars();
+            current.splice(idx, 1);
+            renderExemplarChips(current);
+        });
+    }
+
+    function collectExemplars() {
+        const chips = $('#saiap-pt-exemplars .saiap-chip');
+        const result = [];
+        chips.each(function() {
+            const a = $(this).find('a');
+            const url = a.attr('href') || '';
+            const title = a.text() || '';
+            result.push({ type: 'external_url', url, title });
+        });
+        return result;
+    }
+
+    function showModal(sel) { $('#saiap-modal-overlay').show(); $(sel).show(); }
+    function hideModal(sel) { $('#saiap-modal-overlay').hide(); $(sel).hide(); }
 
     // Expose public functions
     window.SAIAP = window.SAIAP || {};

@@ -74,15 +74,24 @@ function saiap_get_custom_fields_for_post_type( $post_type ) {
 function saiap_orchestrate_post_creation( $args ) {
 	// 1. Generate content
 	try {
-		$generated = saiap_generate_post_content( $args['prompt'], $args['model'], $args['provider'] );
+		$generated = saiap_generate_post_content( $args['prompt'], $args['model'], $args['provider'], isset( $args['type_key'] ) ? $args['type_key'] : '' );
 	} catch ( Exception $e ) {
 		return new WP_Error( 'content_generation_failed', $e->getMessage() );
 	}
 
-	// 2. Create post
+	// 1a. Extract any inline image tasks (if present)
+	$inline_image_tasks = array();
+	if ( isset( $generated['meta']['inline_image_tasks'] ) && is_array( $generated['meta']['inline_image_tasks'] ) ) {
+		$inline_image_tasks = $generated['meta']['inline_image_tasks'];
+	}
+
+	// 2. Prepare content (for logging and post data)
+	$prepared_content = saiap_prepare_post_content( $generated['content'] );
+
+	// 3. Create post
 	$post_data = array(
 		'post_title'   => ! empty( $args['title'] ) ? $args['title'] : $generated['title'],
-		'post_content' => saiap_prepare_post_content( $generated['content'] ),
+		'post_content' => $prepared_content,
 		'post_status'  => 'draft',
 		'post_type'    => $args['post_type'],
 	);
@@ -132,27 +141,79 @@ function saiap_orchestrate_post_creation( $args ) {
 	// 6. Apply automatic taxonomy if taxonomy settings exist
 	saiap_edit_post_taxonomy( $post_id );
 
-	// 7. Auto-attach first image result (premium) if available, non-blocking
+	// 7. Queue inline image insertion (non-blocking) when tasks are available
+	if ( ! empty( $inline_image_tasks ) && is_array( $inline_image_tasks ) && function_exists( 'saiap_trigger_inline_images_async' ) ) {
+		update_post_meta( $post_id, '_saiap_inline_images_tasks_v1', wp_json_encode( $inline_image_tasks ) );
+		update_post_meta( $post_id, '_saiap_inline_images_status', 'queued' );
+		saiap_trigger_inline_images_async( $post_id );
+	}
+
+	// 8. Auto-attach first image result as thumbnail if available, non-blocking
 	try {
-		if ( ! has_post_thumbnail( $post_id ) && function_exists( 'saiap_attach_first_image_result' ) ) {
+		$has_thumbnail = has_post_thumbnail( $post_id );
+
+		if ( ! $has_thumbnail && function_exists( 'saiap_attach_first_image_result' ) ) {
 			$search_query = get_the_title( $post_id );
-			$attach_res = saiap_attach_first_image_result( $post_id, $search_query );
+			$attach_res   = saiap_attach_first_image_result( $post_id, $search_query );
+
 			if ( is_int( $attach_res ) && $attach_res > 0 ) {
 				do_action( 'saiap_auto_image_attached', $post_id, $attach_res );
 			} elseif ( is_wp_error( $attach_res ) ) {
 				do_action( 'saiap_auto_image_failed', $post_id, $attach_res );
 			}
 		}
-    } catch ( Exception $e ) {
-        do_action( 'saiap_auto_image_failed', $post_id, new WP_Error( 'auto_image_exception', $e->getMessage() ) );
-    }
+	} catch ( Exception $e ) {
+		do_action( 'saiap_auto_image_failed', $post_id, new WP_Error( 'auto_image_exception', $e->getMessage() ) );
+	}
 
 	// Return success data
 	return array(
-		'message' => 'Post generated successfully!',
-		'post_id' => $post_id,
-		'edit_url' => get_edit_post_link( $post_id, '' ),
+		'message'              => 'Post generated successfully!',
+		'post_id'              => $post_id,
+		'edit_url'             => get_edit_post_link( $post_id, '' ),
+		'inline_images_status' => ! empty( $inline_image_tasks ) ? 'queued' : 'none',
 	);
+}
+
+/**
+ * Strip images from AI-generated content.
+ *
+ * Removes <img> tags and wp:image blocks that the AI may have included.
+ * Images should be added via the controlled inline images feature, not by the AI.
+ *
+ * @param string $content The content to process.
+ * @return string Content with images removed.
+ */
+function saiap_strip_ai_images( $content ) {
+	if ( ! is_string( $content ) || empty( $content ) ) {
+		return $content;
+	}
+
+	$original_len = strlen( $content );
+
+	// Remove standalone <img> tags (not inside figure or other wrappers).
+	$content = preg_replace( '/<img\s+[^>]*>/i', '', $content );
+
+	// Remove wp:image blocks (including the figure wrapper).
+	// Pattern: <!-- wp:image ... --> ... <!-- /wp:image -->
+	$content = preg_replace(
+		'/<!--\s*wp:image[^>]*-->.*?<!--\s*\/wp:image\s*-->/is',
+		'',
+		$content
+	);
+
+	// Remove any orphaned <figure> tags that contained images.
+	$content = preg_replace(
+		'/<figure\s+[^>]*class\s*=\s*["\'][^"\']*wp-block-image[^"\']*["\'][^>]*>.*?<\/figure>/is',
+		'',
+		$content
+	);
+
+	// Clean up any resulting empty paragraphs or double line breaks.
+	$content = preg_replace( '/<p>\s*<\/p>/i', '', $content );
+	$content = preg_replace( '/\n{3,}/', "\n\n", $content );
+
+	return $content;
 }
 
 /**
@@ -164,22 +225,43 @@ function saiap_orchestrate_post_creation( $args ) {
  * @return string Normalized HTML content
  */
 function saiap_prepare_post_content( $raw ) {
-    if ( ! is_string( $raw ) || $raw === '' ) {
-        return '';
-    }
-    // If the content already contains block delimiters or existing paragraph tags, keep it
-    if ( ( function_exists( 'has_blocks' ) && has_blocks( $raw ) ) ||
-         strpos( $raw, '<!-- wp:' ) !== false ||
-         strpos( $raw, '<p' ) !== false ) {
-        return $raw;
-    }
+	// First, strip any AI-inserted images. Images will be added via inline images feature.
+	$raw = saiap_strip_ai_images( $raw );
 
-    // Normalize line endings and convert to paragraphs
-    $normalized = str_replace( array( "\r\n", "\r" ), "\n", $raw );
-    $html       = wpautop( $normalized );
+	// Normalize any Markdown-style inline links to HTML anchors, e.g. [Label](https://example.com)
+	// so they render correctly in WordPress content.
+	if ( is_string( $raw ) && $raw !== '' ) {
+		$raw = preg_replace_callback(
+			'/\[(.+?)\]\((https?:\/\/[^\s)]+)\)/',
+			function ( $matches ) {
+				$text = $matches[1];
+				$url  = $matches[2];
 
-    // Sanitize to allowed post HTML
-    return wp_kses_post( $html );
+				// Keep this as raw HTML; WordPress will apply appropriate sanitization via kses.
+				return '<a href="' . $url . '">' . $text . '</a>';
+			},
+			$raw
+		);
+	}
+
+	if ( ! is_string( $raw ) || $raw === '' ) {
+		return '';
+	}
+	// If the content already contains block delimiters or existing paragraph tags, keep it
+	if ( ( function_exists( 'has_blocks' ) && has_blocks( $raw ) ) ||
+		 strpos( $raw, '<!-- wp:' ) !== false ||
+		 strpos( $raw, '<p' ) !== false ) {
+		return $raw;
+	}
+
+	// Normalize line endings and convert to paragraphs
+	$normalized = str_replace( array( "\r\n", "\r" ), "\n", $raw );
+	$html       = wpautop( $normalized );
+
+	// Sanitize to allowed post HTML
+	$out = wp_kses_post( $html );
+
+	return $out;
 }
 
 /**
@@ -304,9 +386,9 @@ add_action( 'wp_ajax_saiap_get_custom_fields_html', 'saiap_ajax_get_custom_field
 function saiap_render_generate_tab( $post_types, $models, $current_post_type, $custom_fields, $license_key ) {
 	// Get current settings
 	$current_provider        = get_option( 'saiap_default_provider', 'openai' );
-	$current_openai_model    = get_option( 'saiap_openai_model', 'gpt-5' );
-	$current_anthropic_model = get_option( 'saiap_anthropic_model', 'claude-3-7-sonnet-20250219' );
-	$current_gemini_model    = get_option( 'saiap_gemini_model', 'gemini-2.5-pro' );
+	$current_openai_model    = get_option( 'saiap_openai_model', 'gpt-5.1' );
+	$current_anthropic_model = get_option( 'saiap_anthropic_model', 'claude-sonnet-4-5' );
+	$current_gemini_model    = get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
 	?>
 	<div class="container">
 		<div class="row">
@@ -321,130 +403,129 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 							<label for="saiap-prompt" class="body-text"><?php esc_html_e( 'Prompt:', 'clearpost-simple-ai-auto-post' ); ?></label>
 							<textarea name="saiap_ai_prompt" id="saiap-prompt" class="large-text" rows="5" placeholder="<?php esc_attr_e( 'Enter your prompt here...', 'clearpost-simple-ai-auto-post' ); ?>"><?php echo esc_textarea( get_option( 'saiap_ai_prompt' ) ); ?></textarea>
 							<p class="small-text"><?php esc_html_e( 'Describe what you want the AI to write about.', 'clearpost-simple-ai-auto-post' ); ?></p>
+							<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=scheduler' ) ); ?>" class="button-secondary" style="margin-top: 10px;">
+								<?php esc_html_e( 'Use the Research Agent to find post ideas based on your SEO strategy', 'clearpost-simple-ai-auto-post' ); ?>
+							</a>
 						</div>
 						
-						<div class="spacing-16-row">
-							<label for="saiap-provider" class="body-text"><?php esc_html_e( 'AI Provider:', 'clearpost-simple-ai-auto-post' ); ?></label>
-							<select name="saiap_default_provider" id="saiap-provider" class="regular-text">
-								<option value="openai" <?php selected( $current_provider, 'openai' ); ?>><?php esc_html_e( 'OpenAI', 'clearpost-simple-ai-auto-post' ); ?></option>
-								<option value="anthropic" <?php selected( $current_provider, 'anthropic' ); ?>><?php esc_html_e( 'Anthropic', 'clearpost-simple-ai-auto-post' ); ?></option>
-								<option value="gemini" <?php selected( $current_provider, 'gemini' ); ?>><?php esc_html_e( 'Gemini', 'clearpost-simple-ai-auto-post' ); ?></option>
-							</select>
-						</div>
-						
-						<div class="spacing-16-row openai-settings" <?php echo ( $current_provider !== 'openai' ) ? 'style="display:none;"' : ''; ?>>
-							<label for="saiap-model" class="body-text"><?php esc_html_e( 'OpenAI Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
-							<select name="saiap_openai_model" id="saiap-model" class="regular-text">
-								<?php
-								if ( ! array_key_exists( $current_openai_model, $models['openai'] ) ) {
-									$current_openai_model = 'gpt-5';
-								}
-
-								// Display OpenAI models
-								foreach ( $models['openai'] as $model_id => $model_name ) :
-									?>
-									<option 
-										value="<?php echo esc_attr( $model_id ); ?>" 
-										<?php selected( $current_openai_model, $model_id ); ?>
-									>
-										<?php echo esc_html( $model_name ); ?>
-									</option>
-								<?php endforeach; ?>
-							</select>
-						</div>
-						
-						<div class="spacing-16-row anthropic-settings" <?php echo ( $current_provider !== 'anthropic' ) ? 'style="display:none;"' : ''; ?>>
-							<label for="saiap-anthropic-model" class="body-text"><?php esc_html_e( 'Anthropic Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
-							<select name="saiap_anthropic_model" id="saiap-anthropic-model" class="regular-text">
-								<?php
-
-								if ( ! array_key_exists( $current_anthropic_model, $models['anthropic'] ) ) {
-									$current_anthropic_model = 'claude-sonnet-4-20250514';
-								}
-
-								// Display Anthropic models
-								foreach ( $models['anthropic'] as $model_id => $model_name ) :
-									?>
-									<option 
-										value="<?php echo esc_attr( $model_id ); ?>" 
-										<?php selected( $current_anthropic_model, $model_id ); ?>
-									>
-										<?php echo esc_html( $model_name ); ?>
-									</option>
-								<?php endforeach; ?>
-							</select>
-						</div>
-						
-						<div class="spacing-16-row gemini-settings" <?php echo ( $current_provider !== 'gemini' ) ? 'style="display:none;"' : ''; ?>>
-							<label for="saiap-gemini-model" class="body-text"><?php esc_html_e( 'Gemini Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
-							<select name="saiap_gemini_model" id="saiap-gemini-model" class="regular-text">
-								<?php
-								// Get current gemini model
-								$current_gemini_model = get_option( 'saiap_gemini_model', 'gemini-2.5-pro' );
-
-								if ( ! array_key_exists( $current_gemini_model, $models['gemini'] ) ) {
-									$current_gemini_model = 'gemini-2.5-pro';
-								}
-
-								// Display Gemini models
-								foreach ( $models['gemini'] as $model_id => $model_name ) :
-									?>
-									<option 
-										value="<?php echo esc_attr( $model_id ); ?>" 
-										<?php selected( $current_gemini_model, $model_id ); ?>
-									>
-										<?php echo esc_html( $model_name ); ?>
-									</option>
-								<?php endforeach; ?>
-							</select>
-						</div>
-
-						<div class="spacing-16-row">
-							<label for="saiap-post-type" class="body-text"><?php esc_html_e( 'Post Type:', 'clearpost-simple-ai-auto-post' ); ?></label>
-							<select name="post_type" id="saiap-post-type" class="regular-text">
-								<?php foreach ( $post_types as $post_type ) : ?>
-									<option value="<?php echo esc_attr( $post_type->name ); ?>" <?php selected( $current_post_type, $post_type->name ); ?>>
-										<?php echo esc_html( $post_type->labels->singular_name ); ?>
-									</option>
-								<?php endforeach; ?>
-							</select>
-						</div>
-						
-						<div class="spacing-16-row">
-							<label for="saiap_link_field_name" class="body-text"><?php esc_html_e( 'Link Field:', 'clearpost-simple-ai-auto-post' ); ?></label>
-							<select name="saiap_link_field_name" id="saiap_link_field_name" class="regular-text">
-								<option value=""><?php esc_html_e( 'Select a field', 'clearpost-simple-ai-auto-post' ); ?></option>
-								<?php
-								// Get current link field
-								$current_link_field = get_option( 'saiap_link_field_name', '' );
-
-								foreach ( $custom_fields as $field_name => $field ) {
-									// Only include text, textarea, and wysiwyg fields in the dropdown
-									if ( in_array( $field['type'], array( 'text', 'textarea', 'wysiwyg' ) ) ) {
-										?>
-										<option value="<?php echo esc_attr( $field_name ); ?>" <?php selected( $current_link_field, $field_name ); ?>>
-											<?php echo esc_html( $field['label'] ); ?>
-										</option>
+						<div class="row spacing-16-row">
+							<div class="col col-6">
+								<label for="saiap-provider" class="body-text"><?php esc_html_e( 'AI Provider:', 'clearpost-simple-ai-auto-post' ); ?></label>
+								<select name="saiap_default_provider" id="saiap-provider" class="regular-text">
+									<option value="openai" <?php selected( $current_provider, 'openai' ); ?>><?php esc_html_e( 'OpenAI', 'clearpost-simple-ai-auto-post' ); ?></option>
+									<option value="anthropic" <?php selected( $current_provider, 'anthropic' ); ?>><?php esc_html_e( 'Anthropic', 'clearpost-simple-ai-auto-post' ); ?></option>
+									<option value="gemini" <?php selected( $current_provider, 'gemini' ); ?>><?php esc_html_e( 'Gemini', 'clearpost-simple-ai-auto-post' ); ?></option>
+								</select>
+							</div>
+							<div class="col col-6">
+								<div class="openai-settings" <?php echo ( $current_provider !== 'openai' ) ? 'style="display:none;"' : ''; ?>>
+									<label for="saiap-model" class="body-text"><?php esc_html_e( 'OpenAI Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
+									<select name="saiap_openai_model" id="saiap-model" class="regular-text">
 										<?php
-									}
+										if ( ! array_key_exists( $current_openai_model, $models['openai'] ) ) {
+											$current_openai_model = 'gpt-5.1';
+										}
+										foreach ( $models['openai'] as $model_id => $model_name ) :
+											?>
+											<option 
+												value="<?php echo esc_attr( $model_id ); ?>" 
+												<?php selected( $current_openai_model, $model_id ); ?>
+											>
+												<?php echo esc_html( $model_name ); ?>
+											</option>
+										<?php endforeach; ?>
+									</select>
+								</div>
+								<div class="anthropic-settings" <?php echo ( $current_provider !== 'anthropic' ) ? 'style="display:none;"' : ''; ?>>
+									<label for="saiap-anthropic-model" class="body-text"><?php esc_html_e( 'Anthropic Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
+									<select name="saiap_anthropic_model" id="saiap-anthropic-model" class="regular-text">
+										<?php
+										if ( ! array_key_exists( $current_anthropic_model, $models['anthropic'] ) ) {
+											$current_anthropic_model = 'claude-sonnet-4-5';
+										}
+										foreach ( $models['anthropic'] as $model_id => $model_name ) :
+											?>
+											<option 
+												value="<?php echo esc_attr( $model_id ); ?>" 
+												<?php selected( $current_anthropic_model, $model_id ); ?>
+											>
+												<?php echo esc_html( $model_name ); ?>
+											</option>
+										<?php endforeach; ?>
+									</select>
+								</div>
+								<div class="gemini-settings" <?php echo ( $current_provider !== 'gemini' ) ? 'style="display:none;"' : ''; ?>>
+									<label for="saiap-gemini-model" class="body-text"><?php esc_html_e( 'Gemini Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
+									<select name="saiap_gemini_model" id="saiap-gemini-model" class="regular-text">
+										<?php
+										$current_gemini_model = get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
+										if ( ! array_key_exists( $current_gemini_model, $models['gemini'] ) ) {
+											$current_gemini_model = 'gemini-3-pro-preview';
+										}
+										foreach ( $models['gemini'] as $model_id => $model_name ) :
+											?>
+											<option 
+												value="<?php echo esc_attr( $model_id ); ?>" 
+												<?php selected( $current_gemini_model, $model_id ); ?>
+											>
+												<?php echo esc_html( $model_name ); ?>
+											</option>
+										<?php endforeach; ?>
+									</select>
+								</div>
+							</div>
+						</div>
 
-									// Include repeater subfields
-									if ( $field['type'] == 'repeater' && ! empty( $field['subfields'] ) ) {
-										foreach ( $field['subfields'] as $subfield_name => $subfield ) {
-											if ( in_array( $subfield['type'], array( 'text', 'textarea', 'wysiwyg', 'link' ) ) ) { // MODIFIED: Added 'link'
-												$field_key = $field_name . '|' . $subfield_name;
-												?>
-												<option value="<?php echo esc_attr( $field_key ); ?>" <?php selected( $current_link_field, $field_key ); ?>>
-													<?php echo esc_html( $field['label'] . ' - ' . $subfield['label'] ); ?>
-												</option>
-												<?php
+						<div class="spacing-16-row">
+							<label for="saiap-type-key" class="body-text"><?php esc_html_e( 'Post Type Example:', 'clearpost-simple-ai-auto-post' ); ?></label>
+							<select name="type_key" id="saiap-type-key" class="regular-text">
+								<option value=""><?php esc_html_e( 'Auto-infer', 'clearpost-simple-ai-auto-post' ); ?></option>
+							</select>
+							<p class="small-text"><?php esc_html_e( 'Choose a post type map to guide structure and style, or leave as Auto-infer.', 'clearpost-simple-ai-auto-post' ); ?></p>
+						</div>
+						
+						<div class="row spacing-16-row">
+							<div class="col col-6">
+								<label for="saiap-post-type" class="body-text"><?php esc_html_e( 'Post Type:', 'clearpost-simple-ai-auto-post' ); ?></label>
+								<select name="post_type" id="saiap-post-type" class="regular-text">
+									<?php foreach ( $post_types as $post_type ) : ?>
+										<option value="<?php echo esc_attr( $post_type->name ); ?>" <?php selected( $current_post_type, $post_type->name ); ?>>
+											<?php echo esc_html( $post_type->labels->singular_name ); ?>
+										</option>
+									<?php endforeach; ?>
+								</select>
+							</div>
+							<div class="col col-6">
+								<label for="saiap_link_field_name" class="body-text"><?php esc_html_e( 'Link Field:', 'clearpost-simple-ai-auto-post' ); ?></label>
+								<select name="saiap_link_field_name" id="saiap_link_field_name" class="regular-text">
+									<option value=""><?php esc_html_e( 'Select a field', 'clearpost-simple-ai-auto-post' ); ?></option>
+									<?php
+									$current_link_field = get_option( 'saiap_link_field_name', '' );
+									foreach ( $custom_fields as $field_name => $field ) {
+										if ( in_array( $field['type'], array( 'text', 'textarea', 'wysiwyg' ) ) ) {
+											?>
+											<option value="<?php echo esc_attr( $field_name ); ?>" <?php selected( $current_link_field, $field_name ); ?>>
+												<?php echo esc_html( $field['label'] ); ?>
+											</option>
+											<?php
+										}
+										if ( $field['type'] == 'repeater' && ! empty( $field['subfields'] ) ) {
+											foreach ( $field['subfields'] as $subfield_name => $subfield ) {
+												if ( in_array( $subfield['type'], array( 'text', 'textarea', 'wysiwyg', 'link' ) ) ) {
+													$field_key = $field_name . '|' . $subfield_name;
+													?>
+													<option value="<?php echo esc_attr( $field_key ); ?>" <?php selected( $current_link_field, $field_key ); ?>>
+														<?php echo esc_html( $field['label'] . ' - ' . $subfield['label'] ); ?>
+													</option>
+													<?php
+												}
 											}
 										}
 									}
-								}
-								?>
-							</select>
-							<p class="small-text"><?php esc_html_e( 'Select which field to put the AI-selected link into.', 'clearpost-simple-ai-auto-post' ); ?></p>
+									?>
+								</select>
+								<p class="small-text"><?php esc_html_e( 'Select which field to put the AI-selected link into.', 'clearpost-simple-ai-auto-post' ); ?></p>
+							</div>
 						</div>
 						
 						<div class="spacing-24 text-align-center display-grid">
@@ -504,10 +585,49 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
  * @return string The system prompt
  */
 function saiap_get_system_prompt() {
-	$prompt = 'Please provide your response in the following format:
+	$prompt = 'Provide your response in EXACTLY this format. Do not include any extra sections or commentary.
 Title: [Your generated title here]
 
-Content: [Your generated content here, which MUST be structured in Gutenberg blocks. Use <!-- wp:paragraph --> and <!-- /wp:paragraph --> for paragraphs. Do NOT insert any bullet points.]
+Content: [Your generated content here, which MUST be serialized as valid Gutenberg blocks. For paragraphs, you MUST wrap text with both block comments and a <p> tag, like this:
+<!-- wp:paragraph --><p>Your first paragraph text here.</p><!-- /wp:paragraph -->
+<!-- wp:paragraph --><p>Your second paragraph text here.</p><!-- /wp:paragraph -->
+
+For headings, use:
+<!-- wp:heading {"level":2} --><h2>Your H2 here</h2><!-- /wp:heading -->
+<!-- wp:heading {"level":3} --><h3>Your H3 here</h3><!-- /wp:heading -->
+
+For tables, you MUST serialize as a Gutenberg core/table block (do NOT output a bare <table>). Use exactly this shape:
+<!-- wp:table -->
+<figure class="wp-block-table">
+  <table>
+    <thead><tr><th>Header 1</th><th>Header 2</th></tr></thead>
+    <tbody><tr><td>Cell 1</td><td>Cell 2</td></tr></tbody>
+  </table>
+</figure>
+<!-- /wp:table -->
+If you set {"hasFixedLayout":true}, you MUST mirror it with <table class="has-fixed-layout"> and with the attribute in the opening block comment, e.g.:
+<!-- wp:table {"hasFixedLayout":true} -->
+<figure class="wp-block-table">
+  <table class="has-fixed-layout">
+    <thead>...</thead><tbody>...</tbody>
+  </table>
+</figure>
+<!-- /wp:table -->
+
+Claims and Sourcing Policy (STRICT):
+- Only include specific factual claims (numbers, dates, named entities, rankings, prices, availability, capacities, addresses, certifications, “best/most” style claims) if they are clearly supported by the provided Site Context or your verified knowledge from a source on the web. Do NOT invent or guess.
+- If you cannot confidently support a specific claim:
+  - Omit the unsupported subsection/row entirely, OR
+  - In tables, use N/A or “Contact for current details” instead of a fabricated value.
+- Do NOT add citations in the output unless explicitly requested. Verify silently; the rendered content must remain professional and self-contained.
+- Never fabricate content to satisfy a structural slot; structure is secondary to accuracy.
+
+Rules:
+- Do NOT use Markdown (no **bold**, *italics*, backticks, or lists).
+- For ALL inline links inside the Content section, you MUST use standard HTML anchor tags only, e.g. <a href="https://example.com">Descriptive text</a>. Never use Markdown link syntax like [label](https://example.com) anywhere in the response.
+- Do NOT output any blocks without html tags like <p>…</p> inside.
+- Do NOT output any text outside the Title/Content/Link/Link Title sections.
+]
 
 Link: [Your generated link here. MUST be a valid URL, structured as a URL with protocol (e.g. https://www.google.com) and NOT in markdown format]
 Link Title: [Your generated link title here, MUST be different from the title of the post]';
@@ -533,10 +653,8 @@ function saiap_save_settings_and_generate_post() {
 
 		// Get and sanitize form data for settings updates
 		update_option( 'saiap_ai_prompt', isset( $_POST['prompt'] ) ? sanitize_textarea_field( wp_unslash( $_POST['prompt'] ) ) : '' );
+		update_option( 'saiap_model', isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : 'gpt-5.1' );
 		update_option( 'saiap_default_provider', isset( $_POST['saiap_default_provider'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_default_provider'] ) ) : 'openai' );
-		update_option( 'saiap_anthropic_model', isset( $_POST['saiap_anthropic_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_anthropic_model'] ) ) : 'claude-sonnet-4-20250514' );
-		update_option( 'saiap_gemini_model', isset( $_POST['saiap_gemini_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_gemini_model'] ) ) : 'gemini-2.5-pro' );
-		update_option( 'saiap_openai_model', isset( $_POST['saiap_openai_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_openai_model'] ) ) : 'gpt-4.1' );
 		update_option( 'saiap_post_type', isset( $_POST['post_type'] ) ? sanitize_text_field( wp_unslash( $_POST['post_type'] ) ) : 'post' );
 		if ( isset( $_POST['saiap_link_field_name'] ) ) {
 			update_option( 'saiap_link_field_name', sanitize_text_field( wp_unslash( $_POST['saiap_link_field_name'] ) ) );
@@ -550,22 +668,16 @@ function saiap_save_settings_and_generate_post() {
         
 		$provider = isset( $_POST['provider'] ) ? sanitize_text_field( wp_unslash( $_POST['provider'] ) ) : get_option('saiap_default_provider', 'openai');
 		
-		switch ( $provider ) {
-			case 'anthropic':
-				$model = get_option('saiap_anthropic_model');
-				break;
-			case 'gemini':
-				$model = get_option('saiap_gemini_model');
-				break;
-			case 'openai':
-			default:
-				$model = get_option('saiap_openai_model');
-				break;
-		}
+		$model = isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : 'gpt-5.1';
 
 		$custom_fields = array();
 		if ( isset( $_POST['custom_fields'] ) && is_array( $_POST['custom_fields'] ) ) {
 			$custom_fields = array_map( 'sanitize_text_field', wp_unslash( $_POST['custom_fields'] ) );
+		}
+
+		$type_key = '';
+		if ( isset( $_POST['type_key'] ) ) {
+			$type_key = sanitize_text_field( wp_unslash( $_POST['type_key'] ) );
 		}
 
 		$args = array(
@@ -575,6 +687,7 @@ function saiap_save_settings_and_generate_post() {
 			'post_type'     => get_option('saiap_post_type'),
 			'title'         => isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : '',
 			'custom_fields' => $custom_fields,
+			'type_key'      => $type_key,
 		);
 
 		// Call the orchestrator
@@ -592,7 +705,6 @@ function saiap_save_settings_and_generate_post() {
 		wp_send_json_error( array( 'message' => $e->getMessage() ) );
 	}
 }
-add_action( 'wp_ajax_saiap_save_settings_and_generate_post', 'saiap_save_settings_and_generate_post' );
 add_action( 'wp_ajax_saiap_generate_post', 'saiap_save_settings_and_generate_post' );
 
 /**

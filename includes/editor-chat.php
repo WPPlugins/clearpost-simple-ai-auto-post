@@ -31,12 +31,12 @@ function saiap_get_model_for_provider( $provider = '' ) {
 
 	switch ( $provider ) {
 		case 'anthropic':
-			return get_option( 'saiap_anthropic_model', 'claude-sonnet-4-20250514' );
+			return get_option( 'saiap_anthropic_model', 'claude-sonnet-4-5' );
 		case 'gemini':
-			return get_option( 'saiap_gemini_model', 'gemini-2.5-pro' );
+			return get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
 		case 'openai':
 		default:
-			return get_option( 'saiap_openai_model', 'gpt-5' );
+			return get_option( 'saiap_openai_model', 'gpt-5.1' );
 	}
 }
 
@@ -140,7 +140,7 @@ Current content to work with:
                         'messages'    => $messages,
                     )
                 ),
-                'timeout' => 120,
+                'timeout' => 360, // 6 minutes
             )
         );
 
