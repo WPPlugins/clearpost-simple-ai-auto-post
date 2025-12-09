@@ -18,6 +18,12 @@ if ( ! defined( 'WPINC' ) ) {
  */
 function saiap_render_scheduler_tab() {
     ?>
+    <?php
+    // Show Post Map CTA for licensed users with no post maps
+    if ( function_exists( 'saiap_render_post_map_cta' ) ) {
+        saiap_render_post_map_cta( 'scheduler' );
+    }
+    ?>
     <div class="saiap-scheduler-page">
         <div class="scheduler-grid">
             <?php for ( $i = 0; $i < 7; $i++ ) : ?>

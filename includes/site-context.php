@@ -19,6 +19,43 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * Render the Post Map CTA banner for licensed users with no post maps.
+ * This banner encourages users to create post maps to improve content generation.
+ * Hidden by default; JavaScript shows it when post types list is empty.
+ *
+ * @param string $page_context Optional context identifier for the page ('generate', 'site-context', 'scheduler').
+ */
+function saiap_render_post_map_cta( $page_context = '' ) {
+	// Only show for licensed users
+	$license_key = get_option( 'saiap_license_key', '' );
+	if ( empty( $license_key ) ) {
+		return;
+	}
+
+	$site_context_url = admin_url( 'admin.php?page=saiap&tab=site-context' );
+	?>
+	<div id="saiap-post-map-cta" class="saiap-post-map-cta notice notice-info" style="display: none;">
+		<div class="saiap-post-map-cta-content">
+			<span class="dashicons dashicons-lightbulb"></span>
+			<div class="saiap-post-map-cta-text">
+				<strong><?php esc_html_e( 'Improve your AI-generated content with Post Maps', 'clearpost-simple-ai-auto-post' ); ?></strong>
+				<p><?php esc_html_e( 'Post Maps teach the AI your preferred content structure, style, and format. Create one from an example - just drop in the URL.', 'clearpost-simple-ai-auto-post' ); ?></p>
+			</div>
+			<?php if ( 'site-context' !== $page_context ) : ?>
+				<a href="<?php echo esc_url( $site_context_url ); ?>" class="button button-primary">
+					<?php esc_html_e( 'Create a Post Map', 'clearpost-simple-ai-auto-post' ); ?>
+				</a>
+			<?php else : ?>
+				<button type="button" id="saiap-post-map-cta-add" class="button button-primary">
+					<?php esc_html_e( 'Create a Post Map', 'clearpost-simple-ai-auto-post' ); ?>
+				</button>
+			<?php endif; ?>
+		</div>
+	</div>
+	<?php
+}
+
+/**
  * Render the Context tab
  */
 function saiap_render_site_context_tab() {
@@ -70,6 +107,8 @@ function saiap_render_site_context_tab() {
 					<div id="saiap-context-display" class="saiap-context-drawer" style="display: block; margin-top: 16px; border-top: 1px solid #ddd; padding-top: 16px;">
 						<!-- Content will be loaded here by site-context.js -->
 					</div>
+
+					<?php saiap_render_post_map_cta( 'site-context' ); ?>
 					
 					<!-- Modals (hardcoded shells; populated and shown by JS) -->
 					<div id="saiap-modal-overlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.4);z-index:1000;"></div>

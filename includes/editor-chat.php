@@ -19,6 +19,64 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * Get basic site context for the editor chat
+ *
+ * Returns a brief summary of the site to help the AI understand the context.
+ *
+ * @return string The site context string
+ */
+function saiap_get_editor_chat_site_context() {
+	$context_parts = array();
+
+	// Basic WordPress site info
+	$site_name        = get_bloginfo( 'name' );
+	$site_description = get_bloginfo( 'description' );
+	$site_url         = wp_parse_url( home_url(), PHP_URL_HOST );
+
+	if ( ! empty( $site_name ) ) {
+		$context_parts[] = 'Site name: ' . $site_name;
+	}
+	if ( ! empty( $site_url ) ) {
+		$context_parts[] = 'Domain: ' . $site_url;
+	}
+	if ( ! empty( $site_description ) ) {
+		$context_parts[] = 'Site tagline: ' . $site_description;
+	}
+
+	// Get cached site context if available (from Site Context feature)
+	$cached_context = get_option( 'saiap_context_cache', null );
+	if ( is_array( $cached_context ) && ! empty( $cached_context ) ) {
+		if ( ! empty( $cached_context['summary'] ) ) {
+			// Truncate summary to keep it concise (first 500 chars)
+			$summary = wp_strip_all_tags( $cached_context['summary'] );
+			if ( strlen( $summary ) > 500 ) {
+				$summary = substr( $summary, 0, 500 ) . '...';
+			}
+			$context_parts[] = 'Site summary: ' . $summary;
+		}
+		if ( ! empty( $cached_context['topics'] ) && is_array( $cached_context['topics'] ) ) {
+			// Limit to first 10 topics
+			$topics          = array_slice( $cached_context['topics'], 0, 10 );
+			$context_parts[] = 'Key topics: ' . implode( ', ', $topics );
+		}
+		if ( ! empty( $cached_context['style_guide'] ) ) {
+			// Truncate style guide to keep it concise (first 300 chars)
+			$style = wp_strip_all_tags( $cached_context['style_guide'] );
+			if ( strlen( $style ) > 300 ) {
+				$style = substr( $style, 0, 300 ) . '...';
+			}
+			$context_parts[] = 'Writing style: ' . $style;
+		}
+	}
+
+	if ( empty( $context_parts ) ) {
+		return '';
+	}
+
+	return implode( "\n", $context_parts );
+}
+
+/**
  * Get model for the specified provider
  *
  * @param string $provider The AI provider ('openai', 'anthropic', 'gemini')
@@ -47,9 +105,10 @@ function saiap_get_model_for_provider( $provider = '' ) {
  * @param string $current_content The current post content
  * @param string $model The AI model to use
  * @param string $provider The AI provider
+ * @param array  $history Optional conversation history array of {role, content} objects
  * @return array|WP_Error The AI response or error
  */
-function saiap_edit_post_content( $message, $current_content, $model = '', $provider = '' ) {
+function saiap_edit_post_content( $message, $current_content, $model = '', $provider = '', $history = array() ) {
 	// Validate input
 	if ( empty( $message ) ) {
 		return new WP_Error( 'empty_message', 'Message cannot be empty.' );
@@ -65,6 +124,9 @@ function saiap_edit_post_content( $message, $current_content, $model = '', $prov
 
     // Premium-first: If license key exists, try premium chat endpoint before local provider
     $license_key = get_option( 'saiap_license_key', '' );
+
+    // Get site context for better AI understanding
+	$site_context = saiap_get_editor_chat_site_context();
 
     // Create editing-specific system prompt
 	$editing_system_prompt = "You are a friendly and helpful AI assistant and content editor for WordPress. Your goal is to help the user write and improve their blog post. You can perform edits, answer questions about the content, or just chat about the post.
@@ -110,20 +172,32 @@ You must respond in this EXACT JSON format.
 -   When editing, preserve the tone unless asked to change it.
 -   When `has_edit` is `true`, `edited_content` must contain the ENTIRE post content with the changes, not just the changed parts.
 -   If no edit is made, `edited_content` MUST be an empty string.
-
+" . ( ! empty( $site_context ) ? "
+**About this site:**
+" . $site_context . "
+" : '' ) . "
 Current content to work with:
 " . $current_content;
 
     // Prepare the user message
 	$user_message = "My request is: " . $message;
 
+	// Build messages array with history (cap at 20 turns to avoid token limits)
+	$max_history_items = 40; // 20 turns = 40 messages (user + assistant each)
+	$trimmed_history   = array_slice( $history, -$max_history_items );
+
     // Attempt premium call if license is present
     if ( ! empty( $license_key ) ) {
         $domain   = function_exists( 'saiap_get_server_host' ) ? saiap_get_server_host() : wp_parse_url( home_url(), PHP_URL_HOST );
         $messages = array(
             array( 'role' => 'system', 'content' => $editing_system_prompt ),
-            array( 'role' => 'user', 'content' => $user_message ),
         );
+        // Add conversation history
+        foreach ( $trimmed_history as $hist_msg ) {
+            $messages[] = array( 'role' => $hist_msg['role'], 'content' => $hist_msg['content'] );
+        }
+        // Add current user message
+        $messages[] = array( 'role' => 'user', 'content' => $user_message );
 
         $premium_response = wp_remote_post(
             'https://saiap.gopurposego.com/api/chat/edit',
@@ -164,7 +238,7 @@ Current content to work with:
             $data = json_decode( $body, true );
             if ( isset( $data['chat_message'] ) && isset( $data['edited_content'] ) && isset( $data['has_edit'] ) ) {
                 return array(
-                    'chat_message'   => sanitize_text_field( $data['chat_message'] ),
+                    'chat_message'   => sanitize_textarea_field( $data['chat_message'] ),
                     'has_edit'       => (bool) $data['has_edit'],
                     'edited_content' => wp_kses_post( $data['edited_content'] ),
                 );
@@ -184,9 +258,20 @@ Current content to work with:
         return new WP_Error( 'missing_api_key', 'API key not configured for ' . $provider );
     }
 
+    // Build user message with conversation history for local provider
+    $local_user_message = $user_message;
+    if ( ! empty( $trimmed_history ) ) {
+        $history_text = "Previous conversation:\n";
+        foreach ( $trimmed_history as $hist_msg ) {
+            $role_label    = $hist_msg['role'] === 'user' ? 'User' : 'Assistant';
+            $history_text .= $role_label . ': ' . $hist_msg['content'] . "\n";
+        }
+        $local_user_message = $history_text . "\nCurrent request:\n" . $user_message;
+    }
+
     // Make AI request based on provider
     try {
-        $result = saiap_make_ai_request( $user_message, $provider, $model, $editing_system_prompt );
+        $result = saiap_make_ai_request( $local_user_message, $provider, $model, $editing_system_prompt );
 
         if ( is_wp_error( $result ) ) {
             return $result;
@@ -208,7 +293,7 @@ Current content to work with:
 
         // Sanitize the response
         $response = array(
-            'chat_message' => sanitize_text_field( $parsed_response['chat_message'] ),
+            'chat_message' => sanitize_textarea_field( $parsed_response['chat_message'] ),
             'has_edit'     => isset( $parsed_response['has_edit'] ) ? (bool) $parsed_response['has_edit'] : true,
             'edited_content' => wp_kses_post( $parsed_response['edited_content'] ),
         );
@@ -352,8 +437,24 @@ function saiap_handle_chat_message() {
 		$provider = isset( $_POST['provider'] ) ? sanitize_text_field( wp_unslash( $_POST['provider'] ) ) : get_option( 'saiap_default_provider', 'openai' );
 		$model = isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : saiap_get_model_for_provider( $provider );
 
+		// Parse conversation history from frontend
+		$history = array();
+		if ( isset( $_POST['history'] ) ) {
+			$raw_history = json_decode( sanitize_text_field( wp_unslash( $_POST['history'] ) ), true );
+			if ( is_array( $raw_history ) ) {
+				foreach ( $raw_history as $item ) {
+					if ( isset( $item['role'] ) && isset( $item['content'] ) ) {
+						$history[] = array(
+							'role'    => in_array( $item['role'], array( 'user', 'assistant' ), true ) ? $item['role'] : 'user',
+							'content' => sanitize_textarea_field( $item['content'] ),
+						);
+					}
+				}
+			}
+		}
+
 		// Call the AI chat function
-		$ai_response = saiap_edit_post_content( $message, $content, $model, $provider );
+		$ai_response = saiap_edit_post_content( $message, $content, $model, $provider, $history );
 
 		// Check for errors
 		if ( is_wp_error( $ai_response ) ) {

@@ -806,11 +806,17 @@ jQuery(document).ready(function($) {
             success: function(resp) {
                 if (!resp || !resp.success) {
                     $row.html('<p>Failed to load post types.</p>');
+                    updatePostMapCtaVisibility([]);
                     return;
                 }
-                renderPostTypeCards(resp.data && Array.isArray(resp.data.items) ? resp.data.items : []);
+                const items = resp.data && Array.isArray(resp.data.items) ? resp.data.items : [];
+                renderPostTypeCards(items);
+                updatePostMapCtaVisibility(items);
             },
-            error: function() { $row.html('<p>Failed to load post types.</p>'); }
+            error: function() { 
+                $row.html('<p>Failed to load post types.</p>'); 
+                updatePostMapCtaVisibility([]);
+            }
         });
     }
 
@@ -1087,6 +1093,29 @@ jQuery(document).ready(function($) {
 
     function showModal(sel) { $('#saiap-modal-overlay').show(); $(sel).show(); }
     function hideModal(sel) { $('#saiap-modal-overlay').hide(); $(sel).hide(); }
+
+    /**
+     * Show/hide the post map CTA banner based on whether post types exist.
+     * Also binds the CTA button to open the add modal.
+     * @param {Array} types - The list of post types from the API
+     */
+    function updatePostMapCtaVisibility(types) {
+        const $cta = $('#saiap-post-map-cta');
+        if (!$cta.length) return;
+        
+        // Show CTA if no post types exist, hide if they do
+        if (!types || !Array.isArray(types) || types.length === 0) {
+            $cta.show();
+        } else {
+            $cta.hide();
+        }
+    }
+
+    // Bind post map CTA button to open add modal
+    $(document).on('click', '#saiap-post-map-cta-add', function(e) {
+        e.preventDefault();
+        openAddModal();
+    });
 
     // Expose public functions
     window.SAIAP = window.SAIAP || {};

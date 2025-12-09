@@ -534,6 +534,13 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 							</button>
 						</div>
 					</form>
+
+					<?php
+					// Show Post Map CTA for licensed users with no post maps
+					if ( function_exists( 'saiap_render_post_map_cta' ) ) {
+						saiap_render_post_map_cta( 'generate' );
+					}
+					?>
 					
 					<!-- Loader -->
 					<div id="saiap-loader" class="spacing-24">

@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import ReactMarkdown from 'react-markdown';
+import remarkBreaks from 'remark-breaks';
 import {
 	MainContainer,
 	ChatContainer,
@@ -121,7 +122,15 @@ const EditorChatComponent = () => {
 		setIsTyping(true);
 
 		try {
-			// Send request to backend
+			// Build conversation history (exclude system messages, map to role/content)
+			const history = messages
+				.filter(m => m.sender !== 'System')
+				.map(m => ({
+					role: m.direction === 'outgoing' ? 'user' : 'assistant',
+					content: m.message
+				}));
+
+			// Send the request to backend
 			const formData = new FormData();
 			formData.append('action', 'saiap_chat_message');
 			formData.append('nonce', window.saiapEditorChat.nonce);
@@ -130,6 +139,7 @@ const EditorChatComponent = () => {
 			formData.append('post_id', postId);
 			formData.append('provider', selectedProvider);
 			formData.append('model', selectedModel);
+			formData.append('history', JSON.stringify(history));
 
 			const response = await fetch(window.saiapEditorChat.ajaxurl, {
 				method: 'POST',
@@ -226,6 +236,7 @@ const EditorChatComponent = () => {
 								>
 									<Message.CustomContent>
 										<ReactMarkdown
+											remarkPlugins={[remarkBreaks]}
 											linkTarget="_blank"
 											components={{
 												a: ({ node, ...props }) => (

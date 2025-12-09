@@ -3,7 +3,7 @@
 Plugin Name: ClearPost Simple AI Auto Post | Create Content with AI
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 1.2.22
+Version: 1.2.23
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,7 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '1.2.22' );
+define( 'SAIAP_VERSION', '1.2.23' );
 
 // Optionally enable Demo Mode (for internal testing only)
 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Variable is scoped to this file only

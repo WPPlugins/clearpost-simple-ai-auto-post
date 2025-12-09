@@ -64,7 +64,11 @@ jQuery(document).ready(function($) {
                 nonce: saiapAdmin.contextNonce
             }
         }).done(function(resp) {
-            if (!resp || !resp.success || !resp.data) return;
+            if (!resp || !resp.success || !resp.data) {
+                // Show post map CTA if licensed user but request failed (likely no post maps)
+                showPostMapCtaIfEmpty([]);
+                return;
+            }
             const items = resp.data.items || resp.data.types || [];
             if (Array.isArray(items)) {
                 items.forEach(function(t) {
@@ -77,9 +81,30 @@ jQuery(document).ready(function($) {
                     }
                 });
             }
+            // Show post map CTA if no post types exist
+            showPostMapCtaIfEmpty(items);
         }).fail(function() {
             // Silent fail; selector still usable with Auto‑infer
+            // Show post map CTA since we couldn't load post types
+            showPostMapCtaIfEmpty([]);
         });
+    }
+
+    /**
+     * Show the post map CTA banner if the user has no post maps.
+     * @param {Array} items - The list of post types from the API
+     */
+    function showPostMapCtaIfEmpty(items) {
+        const $cta = $('#saiap-post-map-cta');
+        if (!$cta.length) return;
+        
+        // Only show if licensed (CTA is only rendered for licensed users in PHP)
+        // and if there are no post maps
+        if (!items || items.length === 0) {
+            $cta.show();
+        } else {
+            $cta.hide();
+        }
     }
 
     // Populate model selectors via AJAX (mirrors post types list pattern)

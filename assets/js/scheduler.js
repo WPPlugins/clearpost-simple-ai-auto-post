@@ -124,6 +124,7 @@ jQuery(document).ready(function ($) {
     // Initial load - only if scheduler tab is active scheduler-grid is visible
     if ($('.scheduler-grid').length && $('.scheduler-grid').is(':visible')) {
         fetchSchedule();
+        checkPostTypesForCta();
     }
 
     // Check when tab changes
@@ -132,9 +133,41 @@ jQuery(document).ready(function ($) {
         setTimeout(function() {
             if ($('.scheduler-grid').length && $('.scheduler-grid').is(':visible')) {
                 fetchSchedule();
+                checkPostTypesForCta();
             }
         }, 100);
     });
+
+    /**
+     * Check if user has post types and show/hide the post map CTA accordingly.
+     */
+    function checkPostTypesForCta() {
+        const $cta = $('#saiap-post-map-cta');
+        if (!$cta.length || !saiapAdmin.contextNonce) return;
+
+        $.ajax({
+            url: saiapAdmin.ajaxurl,
+            type: 'POST',
+            data: {
+                action: 'saiap_post_types_list',
+                nonce: saiapAdmin.contextNonce
+            }
+        }).done(function(resp) {
+            if (!resp || !resp.success || !resp.data) {
+                $cta.show();
+                return;
+            }
+            const items = resp.data.items || resp.data.types || [];
+            if (!items || items.length === 0) {
+                $cta.show();
+            } else {
+                $cta.hide();
+            }
+        }).fail(function() {
+            // On failure, show the CTA as a fallback
+            $cta.show();
+        });
+    }
 
     
 

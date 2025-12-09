@@ -1,9 +1,9 @@
-=== ClearPost Simple AI Auto Post | Create Content with AI ===
+=== ClearPost - AI Content Generator & SEO Agent ===
 Contributors: purposego
 Tags: ai content generator, ai writer, gpt, claude, gemini
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 1.2.22
+Stable tag: 1.2.23
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -11,41 +11,56 @@ Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site
 
 == Description ==
 
-**Imagine posting great content every day.** Watch as the AI learns your site, then automatically researches and schedules posts to fit your SEO plan. Generate draft posts in one click with native formatting. See your full prompt history to reuse your best prompts. Use any of the top AI models from OpenAI, Anthropic, and Google Gemini. Automatically embed links (perfect for directories).
+**Your AI content growth engine, right inside WordPress.** ClearPost is your automated organic growth engine — AI that researches and writes posts for you while you sleep, so you get found on Google and recommended by ChatGPT.
 
-**No more copy-pasting from ChatGPT.** Generate content directly as WordPress Gutenberg blocks with proper formatting. Focus on creating more great content that people actually want to read - not on tedious copy-pasting and fiddling with formatting.
+= The Problem =
 
-**All your past prompts, automatically saved.** Experiment with different prompt styles to get different results, and then easily come back to what works. Your best prompt of all time is a click away.
+Too much time and money spent on SEO, with too little traffic to show for it:
 
-**Free forever.** All core features of this plugin are free with your own AI provider API keys: Generate posts with no limits, with full prompt history saved, and chat with AI to have it automatically edit your posts faster than ever. An optional premium add-on allows you to leverage our AI content analysis agent that indexes your site to ensure new posts fit your established style effortlessly.
+* Research, design, and SEO tools eat up $500+ of budget
+* You keep bouncing between AI tools, SEO tools, and WordPress, wasting precious time context-switching and copy-pasting
+* Drafts pile up in your editor and never get finished or published
+* You spend too much time learning SEO instead of growing your business
+* Or you spend thousands on agencies or freelancers only to get minimal results
 
-= Create better content, faster, for free =
+= The Solution =
 
-We initially built this plugin to generate high-quality content for our own directory site. As a result, we saw meaningful growth in SEO traffic as we could target more and more long-tail keywords in our niche. Seeing these results firsthand, we realized other WordPress sites could benefit from this technology too.
+ClearPost replaces expensive agencies and tools with a single, end-to-end workflow:
+
+* Gathers context automatically to deeply understand your site, content, and audience
+* Builds a totally custom SEO plan designed to drive real traffic
+* Creates posts you would actually be happy to publish, lined up in WordPress
+* Sit back while your posts rank and you cruise past your competition
+
+**Free forever.** All core features are free with your own AI provider API keys. Generate posts with no limits, with full prompt history saved, and chat with AI to edit your posts faster than ever. An optional premium add-on gives you access to our SEO Agent that indexes your site to ensure new posts fit your established style effortlessly.
 
 = Free Version Features (Free Forever) =
 
 * **Generate draft posts in one click** - use OpenAI, Anthropic, or Google Gemini with your own API key
-* **Chat to edit with AI** - just ask the AI to edit your post from inside the post editor, and watch the changes get applied automatically
+* **AI-Powered Editing** - start "vibe-editing": ask the built-in AI editor to change any post just by chatting with it
+* **150+ Languages** - generate high-quality content in any language your audience speaks
 * **Generate directly as Gutenberg blocks** - no copy-paste needed, posts look great immediately
 * **Support for all top AI models** - choose from OpenAI's GPTs, Anthropic's Claude, or Google's Gemini models
+* **Zero learning curve** - lives inside WordPress with no new dashboards or extra logins
 * **Prompt history** - recycle and refine winning prompts fast
 * **Choose your post type** - generate posts of any kind, even custom post types
-* **Preview before publishing** - new posts generate in draft mode for easy review
-* **Embed a link in each post** - the AI can put links in ACF fields too
+* **Always in control** - new posts generate in draft mode, you approve every post before it goes live
+* **Embed a link in each post** - the AI can put links in ACF fields too, perfect for directories
 
 = Premium Version Features (Totally Optional) =
 
-**AI that knows your style** - Go further, faster with our Site Context AI Agent.
+**Put AI to work while you sleep.** Go further, faster with our SEO Agent.
 
-* **Site Context AI agent** - scans and indexes your existing posts to understand your unique voice, formatting patterns, style, and topics, for 10x more relevant results - instantly.
-* **Your style, reproduced effortlessly** - the agent creates custom AI instructions based on your site's existing content, so new posts automatically match your established style. Replaces hours of frustrating prompt engineering.
-* **Autonomous prompt scheduling** - schedule posts to generate automatically while you sleep.
-* **Maintain control** - you can edit the AI-created system prompts for fine-grained control over how new posts come out.
-* **Predictable price for AI usage** - for a simple, predictable monthly subscription, with no nasty surprises from usage-based AI provider invoices.
-* **Premium support**
+* **An SEO expert lives inside your site** - gathers context automatically to deeply understand your site, content, and audience, then builds a custom SEO content plan designed to outrank your competition
+* **A full AI content team writes for you** - research, writing, formatting, images, links, categories, tags — all handled automatically
+* **Your content calendar stays full, automatically** - the SEO Agent keeps your 7-day posting schedule full and pings you when each draft is ready
+* **Your style, reproduced effortlessly** - the agent creates custom AI instructions based on your site's existing content, so new posts automatically match your established style
+* **Unlimited SEO Agent** - use the SEO Agent as much as you need to build your perfect growth strategy
+* **Maintain control** - you can edit the AI-created system prompts for fine-grained control over how new posts come out
+* **Predictable pricing** - simple monthly subscription with no nasty surprises from usage-based AI provider invoices
+* **24/7 Expert Support** - get help directly from the founder. Real humans, real answers, anytime
 
-ClearPost will always be free to use. Our premium cloud service gives users access to advanced features that require intensive processing on our servers.
+ClearPost will always be free to use. Our premium cloud service gives users access to advanced features that require intensive processing on our servers. 7-day free trial, cancel anytime.
 
 = How It Works =
 
@@ -59,27 +74,23 @@ ClearPost will always be free to use. Our premium cloud service gives users acce
 
 5. **Click to Reuse a Prompt**: Did that prompt work well? Browse your prompt history and click to use it again.
 
-= Focused on solving a single problem well =
+= Here's what ClearPost does for you, while you sleep =
 
-ClearPost is built for a specific, powerful purpose: To massively augment your content creation workflow so you can achieve your goals faster. 
+**An SEO expert lives inside your site.** Gathers context automatically to deeply understand your site, content, and audience. Then builds a custom content plan designed to outrank your competition.
 
-Our goal is to take away the tedious drudgery of content creation and help you stay more focused on what you do best: Craft content your audience will love.
+**A full AI content team writes for you.** Research, writing, formatting, images, links, categories, tags — all handled automatically. Just hit publish and watch the traffic roll in.
 
-= Accelerate your content creation lead times =
+**Your content calendar stays full, automatically.** The SEO Agent keeps your 7-day posting schedule full and pings you when each draft is ready. Relax while your business grows itself.
 
-What’s blocking you now:
-* Drafts stay unfinished because you’re running the whole site.
-* A couple of posts a month can’t outrank sites that publish daily.
-* Freelancers cost more than the revenue you’re trying to earn.
-
-Imagine a simple way to use AI to accelerate your workflow. Drop a prompt, click Generate, and watch as Gutenberg blocks fill up with great content that fits your style and voice. Set up a week’s worth of drafts in a coffee break.
+= Ready to grow on autopilot? =
 
 Picture your analytics one month from now:
-* A fresh article goes live every single day.
-* Search impressions climb, clicks follow, conversions roll in.
-* Competitors wonder how you suddenly outpace their content teams.
 
-With ClearPost, that future starts now.
+* A fresh article goes live every single day
+* Search impressions climb, clicks follow, conversions roll in
+* Competitors wonder how you suddenly outpace their content teams
+
+With ClearPost, that future starts now. 7-day free trial, cancel anytime.
 
 == Installation ==
 
@@ -91,7 +102,7 @@ With ClearPost, that future starts now.
 
 = Is this plugin free? =
 
-Yes, the core functionality is forever free to use with your own AI provider API keys. The optional premium add-on offers advanced AI content analysis, site context architecture, and scheduling features that require intensive processing on our servers.
+Yes, the core functionality is forever free to use with your own AI provider API keys. The optional premium add-on offers the SEO Agent, content analysis, site context architecture, and scheduling features that require intensive processing on our servers. 7-day free trial, cancel anytime.
 
 = Do I need an API key to use this plugin? =
 
@@ -115,33 +126,32 @@ Yes, ClearPost works exceptionally well for directory sites. It can quickly crea
 
 = How does this plugin help with SEO? =
 
-By making it more feasible to create great content targeting specific, niche, long-tail keywords, ClearPost allows you to help searchers looking for just the specific thing you're posting about.
+ClearPost builds a totally custom SEO content plan designed to drive real traffic. By making it easy to create great content targeting specific, niche, long-tail keywords, ClearPost helps you reach searchers looking for exactly what you offer.
 
 = What's the difference between this and other AI content generators? =
 
-ClearPost is focused completely on accelerating your content creation workflow, with no fluff or unnecessary extras. Have AI generate your first draft in Gutenberg blocks, then revise and publish. Quickly reuse and refine winning prompts.
-
-Don't waste time or add site overhead with unnecessary AI features - get just what you need to accelerate your content creation.
+ClearPost is your complete AI content growth engine. Instead of bouncing between AI tools, SEO tools, and WordPress, you get a single end-to-end workflow that gathers context, builds your SEO strategy, and creates posts you'd actually be happy to publish — all inside WordPress with zero learning curve.
 
 = What additional features do I get with the Premium version? =
 
-The Premium version includes AI that knows your style:
-* **Site Context AI agent** - scans and indexes your existing posts to understand your unique voice, formatting patterns, style, and topics.
-* **Autonomous prompt scheduling** - schedule posts to generate automatically while you sleep.
-* **Your style, reproduced effortlessly** - the agent creates custom AI instructions based on your site's existing content, so new posts automatically match your established style. Replaces hours of frustrating prompt engineering.
-* **Maintain control** - you can edit the AI-created system prompts for fine-grained control over how new posts come out.
-* **Predictable price for AI usage** - for a simple, predictable monthly subscription, with no nasty surprises from usage-based AI provider invoices.
-* **Premium support**
+The Premium version puts AI to work while you sleep:
+
+* **An SEO expert lives inside your site** - gathers context automatically and builds a custom SEO content plan designed to outrank your competition
+* **A full AI content team writes for you** - research, writing, formatting, images, links, categories, tags — all handled automatically
+* **Your content calendar stays full, automatically** - the SEO Agent keeps your 7-day posting schedule full and pings you when each draft is ready
+* **Your style, reproduced effortlessly** - the agent creates custom AI instructions so new posts automatically match your established style
+* **Unlimited SEO Agent** - use it as much as you need to build your perfect growth strategy
+* **24/7 Expert Support** - get help directly from the founder, real humans, real answers, anytime
 
 = How does the Premium version's content analysis work? =
 
-The content analysis AI agent scans and indexes your existing posts to understand your unique voice, formatting patterns, style, and topics. It then creates custom AI instructions so new posts automatically match your established style, saving you from prompt engineering for every post.
+The SEO Agent scans and indexes your existing posts to deeply understand your unique voice, formatting patterns, style, and topics. It then creates custom AI instructions so new posts automatically match your established style, saving you from prompt engineering for every post.
 
 == Screenshots ==
 
 1. A post generated with ClearPost to target specific long-tail keyword, showcasing automated categories and automated linking for a directory site.
 2. ClearPost main interface, showing your customizable settings and capabilities: Use the latest models, reuse prompts, and generate any post type.
-2. Just tell the AI Editor Agent what you want changed, and it will apply the edits. Post editing at hyperspeed, loaded up with context of your whole marketing strategy.
+3. Just tell the AI Editor Agent what you want changed, and it will apply the edits. Post editing at hyperspeed, loaded up with context of your whole marketing strategy.
 
 == Third Party Services ==
 
@@ -194,6 +204,9 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 1.2.23 =
+* Small bugfixes and performance improvements.
 
 = 1.2.22 =
 * Big update! Post maps, inline images, new models, formatting improvements, and more.
