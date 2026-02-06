@@ -129,11 +129,11 @@ function saiap_widget_active_trial() {
 		<div class="saiap-widget__stats">
 			<div class="saiap-widget__stat">
 				<span class="saiap-widget__stat-value"><?php echo esc_html( number_format_i18n( $total_generated ) ); ?></span>
-				<span class="saiap-widget__stat-label"><?php esc_html_e( 'Posts Generated', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-widget__stat-label"><?php echo esc_html( _n( 'Post Generated', 'Posts Generated', $total_generated, 'clearpost-simple-ai-auto-post' ) ); ?></span>
 			</div>
 			<div class="saiap-widget__stat">
 				<span class="saiap-widget__stat-value"><?php echo esc_html( number_format_i18n( $scheduled ) ); ?></span>
-				<span class="saiap-widget__stat-label"><?php esc_html_e( 'Posts Scheduled', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-widget__stat-label"><?php echo esc_html( _n( 'Post Scheduled', 'Posts Scheduled', $scheduled, 'clearpost-simple-ai-auto-post' ) ); ?></span>
 			</div>
 		</div>
 
@@ -191,11 +191,11 @@ function saiap_widget_paid() {
 		<div class="saiap-widget__stats">
 			<div class="saiap-widget__stat">
 				<span class="saiap-widget__stat-value"><?php echo esc_html( number_format_i18n( $total_generated ) ); ?></span>
-				<span class="saiap-widget__stat-label"><?php esc_html_e( 'Posts Generated', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-widget__stat-label"><?php echo esc_html( _n( 'Post Generated', 'Posts Generated', $total_generated, 'clearpost-simple-ai-auto-post' ) ); ?></span>
 			</div>
 			<div class="saiap-widget__stat">
 				<span class="saiap-widget__stat-value"><?php echo esc_html( number_format_i18n( $scheduled ) ); ?></span>
-				<span class="saiap-widget__stat-label"><?php esc_html_e( 'Posts Scheduled', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-widget__stat-label"><?php echo esc_html( _n( 'Post Scheduled', 'Posts Scheduled', $scheduled, 'clearpost-simple-ai-auto-post' ) ); ?></span>
 			</div>
 		</div>
 

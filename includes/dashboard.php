@@ -384,12 +384,12 @@ function saiap_render_dashboard_top_row( $variant ) {
 		<!-- Metrics -->
 		<div class="saiap-metric-card">
 			<div class="saiap-metric-card__value"><?php echo esc_html( number_format_i18n( $total_generated ) ); ?></div>
-			<div class="saiap-metric-card__label"><?php esc_html_e( 'Posts Generated', 'clearpost-simple-ai-auto-post' ); ?></div>
+			<div class="saiap-metric-card__label"><?php echo esc_html( _n( 'Post Generated', 'Posts Generated', $total_generated, 'clearpost-simple-ai-auto-post' ) ); ?></div>
 		</div>
 
 		<div class="saiap-metric-card">
 			<div class="saiap-metric-card__value"><?php echo esc_html( number_format_i18n( $scheduled_count ) ); ?></div>
-			<div class="saiap-metric-card__label"><?php esc_html_e( 'Posts Scheduled', 'clearpost-simple-ai-auto-post' ); ?></div>
+			<div class="saiap-metric-card__label"><?php echo esc_html( _n( 'Post Scheduled', 'Posts Scheduled', $scheduled_count, 'clearpost-simple-ai-auto-post' ) ); ?></div>
 		</div>
 
 		<!-- Autopilot Settings (inline) -->
@@ -1302,8 +1302,9 @@ function saiap_ajax_generate_from_calendar() {
 
 	wp_send_json_success(
 		array(
-			'post_id'  => $post_id,
-			'edit_url' => get_edit_post_link( $post_id, 'raw' ),
+			'post_id'     => $post_id,
+			'edit_url'    => get_edit_post_link( $post_id, 'raw' ),
+			'post_status' => $post_status,
 		)
 	);
 }

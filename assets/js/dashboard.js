@@ -1049,21 +1049,28 @@
 
         if (response.success) {
           var postId = response.data?.post_id;
+          var postStatus = response.data?.post_status || 'draft';
+          var isPublished = postStatus === 'publish';
           var editUrl = postId ? saiapAdmin.adminUrl + 'post.php?post=' + postId + '&action=edit' : null;
 
-          // Show success banner in modal (similar to draft banner style)
+          // Show success banner in modal with appropriate messaging
+          var bannerText = isPublished
+            ? 'Your post has been published!'
+            : 'Your post has been created as a draft. Review it and publish when ready.';
+          var buttonText = isPublished ? 'View Post' : 'Review &amp; Edit Draft';
+
           var successHtml = '<div class="saiap-generate-success-banner">' +
             '<div class="saiap-generate-success-banner__icon">&#10003;</div>' +
             '<div class="saiap-generate-success-banner__content">' +
             '<strong>Post Generated Successfully!</strong>' +
-            '<p>Your post has been created as a draft. Review it and publish when ready.</p>' +
+            '<p>' + bannerText + '</p>' +
             '</div>' +
-            (editUrl ? '<a href="' + editUrl + '" class="button button-primary saiap-generate-success-banner__cta" target="_blank">Review &amp; Edit Draft</a>' : '') +
+            (editUrl ? '<a href="' + editUrl + '" class="button button-primary saiap-generate-success-banner__cta" target="_blank">' + buttonText + '</a>' : '') +
             '</div>';
           $detail.prepend(successHtml);
 
           // Update the item in cache and hide the Generate Now button
-          item.status = 'draft';
+          item.status = isPublished ? 'published' : 'draft';
           item.wp_post_id = postId;
 
           // Hide the actions section (since we just generated)

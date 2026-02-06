@@ -267,13 +267,23 @@ function saiap_handle_premium_response( $response ) {
  */
 function saiap_collect_site_content_for_prefill() {
 	$content = array(
-		'site_name'    => get_bloginfo( 'name' ),
-		'tagline'      => get_bloginfo( 'description' ),
-		'description'  => get_bloginfo( 'description' ),
-		'recent_posts' => array(),
-		'categories'   => array(),
-		'pages'        => array(),
+		'site_name'        => get_bloginfo( 'name' ),
+		'tagline'          => get_bloginfo( 'description' ),
+		'description'      => get_bloginfo( 'description' ),
+		'homepage_content' => '',
+		'recent_posts'     => array(),
+		'categories'       => array(),
+		'pages'            => array(),
 	);
+
+	// Get homepage content if a static front page is set.
+	$front_page_id = get_option( 'page_on_front' );
+	if ( $front_page_id ) {
+		$front_page = get_post( $front_page_id );
+		if ( $front_page && 'publish' === $front_page->post_status ) {
+			$content['homepage_content'] = wp_strip_all_tags( $front_page->post_content );
+		}
+	}
 
 	// Get recent posts (up to 10).
 	$recent_posts = get_posts(
@@ -293,7 +303,7 @@ function saiap_collect_site_content_for_prefill() {
 		}
 		$content['recent_posts'][] = array(
 			'title'   => $post->post_title,
-			'excerpt' => wp_trim_words( wp_strip_all_tags( $post->post_content ), 30, '...' ),
+			'content' => wp_strip_all_tags( $post->post_content ),
 		);
 	}
 
@@ -309,14 +319,16 @@ function saiap_collect_site_content_for_prefill() {
 		$content['categories'][] = $category->name;
 	}
 
-	// Get pages (up to 5).
-	$pages = get_posts(
+	// Get pages (up to 5, excluding homepage if already fetched).
+	$exclude_ids = $front_page_id ? array( $front_page_id ) : array();
+	$pages       = get_posts(
 		array(
 			'post_type'      => 'page',
 			'post_status'    => 'publish',
 			'numberposts'    => 5,
 			'orderby'        => 'menu_order',
 			'order'          => 'ASC',
+			'exclude'        => $exclude_ids,
 		)
 	);
 
@@ -327,7 +339,7 @@ function saiap_collect_site_content_for_prefill() {
 		}
 		$content['pages'][] = array(
 			'title'   => $page->post_title,
-			'excerpt' => wp_trim_words( wp_strip_all_tags( $page->post_content ), 30, '...' ),
+			'content' => wp_strip_all_tags( $page->post_content ),
 		);
 	}
 
@@ -902,7 +914,7 @@ function saiap_ajax_create_first_post_draft() {
 	// Sync wp_post_id back to the backend calendar item.
 	if ( $calendar_item_id ) {
 		wp_remote_request(
-			SAIAP_PREMIUM_API_URL . '/api/prompts/' . $calendar_item_id,
+			SAIAP_PREMIUM_API_URL . '/api/prompts/update/' . $calendar_item_id . '/status',
 			array(
 				'method'  => 'PUT',
 				'timeout' => 10,
