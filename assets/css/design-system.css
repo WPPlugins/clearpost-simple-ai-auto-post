@@ -336,6 +336,15 @@ p, .body-text {
     color: var(--text-primary);
 }
 
+/* Extend background to fill WordPress admin content area */
+#wpcontent {
+    background-color: var(--neutral-bg);
+}
+
+#wpbody-content {
+    padding-bottom: 40px;
+}
+
 /* Ensure our styles don't break WordPress admin UI */
 #wpcontent .saiap-admin-page button:not(.primary-button):not(.secondary-button) {
     transition: none;

@@ -367,6 +367,21 @@ function saiap_enqueue_editor_chat_assets() {
 		$css_version
 	);
 
+	// Get mock chat history for screenshots/demos if available
+	$chat_history     = get_option( 'saiap_editor_chat_history', array() );
+	$initial_messages = array();
+	if ( isset( $chat_history[ $post_id ] ) && is_array( $chat_history[ $post_id ] ) ) {
+		// Convert stored format to UI format
+		foreach ( $chat_history[ $post_id ] as $msg ) {
+			$initial_messages[] = array(
+				'message'   => $msg['content'],
+				'sentTime'  => 'just now',
+				'sender'    => 'user' === $msg['role'] ? 'You' : 'AI Assistant',
+				'direction' => 'user' === $msg['role'] ? 'outgoing' : 'incoming',
+			);
+		}
+	}
+
 	// Localize script with AJAX data
 	wp_localize_script(
 		'saiap-editor-chat',
@@ -380,6 +395,7 @@ function saiap_enqueue_editor_chat_assets() {
 			'currentModel'      => saiap_get_model_for_provider(),
 			'availableModels'   => saiap_get_ai_models(),
 			'postId'            => $post_id,
+			'initialMessages'   => $initial_messages,
 			'i18n'              => array(
 				'chatTitle'          => __( 'AI Editor Assistant', 'clearpost-simple-ai-auto-post' ),
 				'placeholder'        => __( 'Ask me to edit your content...', 'clearpost-simple-ai-auto-post' ),
@@ -505,6 +521,11 @@ add_action( 'wp_ajax_saiap_chat_message', 'saiap_handle_chat_message' );
  * Render the Edit with AI tab
  */
 function saiap_render_edit_with_ai_tab() {
+	// Render trial CTA for non-trial/non-paid users.
+	$scenario = saiap_get_user_scenario();
+	if ( in_array( $scenario, array( 'no_trial_no_keys', 'no_trial_has_keys', 'expired_trial' ), true ) ) {
+		saiap_render_trial_cta_card( 'editor', true );
+	}
 	?>
 	<div class="container">
 		<div class="row">

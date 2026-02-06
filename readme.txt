@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai content generator, ai writer, gpt, claude, gemini
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 1.2.23
+Stable tag: 2.0.0
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -11,7 +11,7 @@ Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site
 
 == Description ==
 
-**Your AI content growth engine, right inside WordPress.** ClearPost is your automated organic growth engine — AI that researches and writes posts for you while you sleep, so you get found on Google and recommended by ChatGPT.
+**Your AI content growth engine, right inside WordPress.** ClearPost is your automated organic growth engine: AI that researches and writes posts for you while you sleep, so you get found on Google and recommended by ChatGPT.
 
 = The Problem =
 
@@ -32,7 +32,7 @@ ClearPost replaces expensive agencies and tools with a single, end-to-end workfl
 * Creates posts you would actually be happy to publish, lined up in WordPress
 * Sit back while your posts rank and you cruise past your competition
 
-**Free forever.** All core features are free with your own AI provider API keys. Generate posts with no limits, with full prompt history saved, and chat with AI to edit your posts faster than ever. An optional premium add-on gives you access to our SEO Agent that indexes your site to ensure new posts fit your established style effortlessly.
+**Free forever.** All core features are free with your own AI provider API keys. Generate posts with no limits, with full prompt history saved, and chat with AI to edit your posts faster than ever. An optional premium add-on gives you access to our SEO Agent that indexes your site to ensure new posts fit your established style effortlessly, and autonomously orchestrates SEO research and content creation.
 
 = Free Version Features (Free Forever) =
 
@@ -47,22 +47,27 @@ ClearPost replaces expensive agencies and tools with a single, end-to-end workfl
 * **Always in control** - new posts generate in draft mode, you approve every post before it goes live
 * **Embed a link in each post** - the AI can put links in ACF fields too, perfect for directories
 
-= Premium Version Features (Totally Optional) =
+= Premium Version Features (7-Day Free Trial) =
 
-**Put AI to work while you sleep.** Go further, faster with our SEO Agent.
+**Put AI to work while you sleep.** Go further, faster with our SEO Agent. **[Try it free for 7 days](https://clearpostplugin.com?utm_source=wordpress_org&utm_medium=plugin_readme&utm_campaign=premium_cta)** — no credit card required.
 
+* **New! Dashboard Command Center** - see your content engine status, posts generated, and autopilot controls at a glance
+* **New! 30-Day SEO Content Calendar** - view, edit, and manage your automated content schedule with a visual calendar
+* **New! Automated SEO Research** - AI analyzes your site and competitors to create a keyword-driven content strategy
 * **An SEO expert lives inside your site** - gathers context automatically to deeply understand your site, content, and audience, then builds a custom SEO content plan designed to outrank your competition
 * **A full AI content team writes for you** - research, writing, formatting, images, links, categories, tags — all handled automatically
-* **Your content calendar stays full, automatically** - the SEO Agent keeps your 7-day posting schedule full and pings you when each draft is ready
+* **Autopilot publishing** - set your posts per week, choose to review before publish, and let ClearPost handle the rest
 * **Your style, reproduced effortlessly** - the agent creates custom AI instructions based on your site's existing content, so new posts automatically match your established style
 * **Unlimited SEO Agent** - use the SEO Agent as much as you need to build your perfect growth strategy
 * **Maintain control** - you can edit the AI-created system prompts for fine-grained control over how new posts come out
 * **Predictable pricing** - simple monthly subscription with no nasty surprises from usage-based AI provider invoices
 * **24/7 Expert Support** - get help directly from the founder. Real humans, real answers, anytime
 
-ClearPost will always be free to use. Our premium cloud service gives users access to advanced features that require intensive processing on our servers. 7-day free trial, cancel anytime.
+ClearPost will always be free to use. Our premium cloud service gives users access to advanced features that require intensive processing on our servers. **[Start your 7-day free trial today](https://clearpostplugin.com?utm_source=wordpress_org&utm_medium=plugin_readme&utm_campaign=premium_cta) — no credit card required.**
 
 = How It Works =
+
+**Free Version:**
 
 1. **Setup**: Enter your OpenAI, Anthropic, or Gemini API key, choose your AI model, choose your post type, and write a prompt for the post you want to create.
 
@@ -74,13 +79,27 @@ ClearPost will always be free to use. Our premium cloud service gives users acce
 
 5. **Click to Reuse a Prompt**: Did that prompt work well? Browse your prompt history and click to use it again.
 
+**Premium Version (7-Day Free Trial):**
+
+1. **Start Your Trial**: Click "Start Free Trial" — no credit card required. ClearPost immediately analyzes your site.
+
+2. **Watch the Magic**: Your Dashboard shows ClearPost researching SEO keywords and building your 30-day content calendar.
+
+3. **Review Your Calendar**: See your month of content laid out visually. Edit topics, adjust dates, or let it run on autopilot.
+
+4. **Set Autopilot Preferences**: Choose how many posts per week and whether to review before publish.
+
+5. **Relax**: ClearPost generates and schedules posts automatically. You just review and publish when ready.
+
 = Here's what ClearPost does for you, while you sleep =
+
+**Your Dashboard shows everything at a glance.** See your content engine status, posts generated, scheduled content, and autopilot controls — all in one place.
 
 **An SEO expert lives inside your site.** Gathers context automatically to deeply understand your site, content, and audience. Then builds a custom content plan designed to outrank your competition.
 
 **A full AI content team writes for you.** Research, writing, formatting, images, links, categories, tags — all handled automatically. Just hit publish and watch the traffic roll in.
 
-**Your content calendar stays full, automatically.** The SEO Agent keeps your 7-day posting schedule full and pings you when each draft is ready. Relax while your business grows itself.
+**Your 30-day content calendar stays full, automatically.** The SEO Agent plans your entire month of content, keeps your posting schedule full, and pings you when each draft is ready. Relax while your business grows itself.
 
 = Ready to grow on autopilot? =
 
@@ -90,7 +109,7 @@ Picture your analytics one month from now:
 * Search impressions climb, clicks follow, conversions roll in
 * Competitors wonder how you suddenly outpace their content teams
 
-With ClearPost, that future starts now. 7-day free trial, cancel anytime.
+With ClearPost, that future starts now. **[Start your 7-day free trial](https://clearpostplugin.com?utm_source=wordpress_org&utm_medium=plugin_readme&utm_campaign=premium_cta)**, cancel anytime.
 
 == Installation ==
 
@@ -102,7 +121,7 @@ With ClearPost, that future starts now. 7-day free trial, cancel anytime.
 
 = Is this plugin free? =
 
-Yes, the core functionality is forever free to use with your own AI provider API keys. The optional premium add-on offers the SEO Agent, content analysis, site context architecture, and scheduling features that require intensive processing on our servers. 7-day free trial, cancel anytime.
+Yes, the core functionality is forever free to use with your own AI provider API keys. The optional premium add-on offers the SEO Agent, content analysis, site context architecture, and scheduling features that require intensive processing on our servers. **[Try premium free for 7 days](https://clearpostplugin.com?utm_source=wordpress_org&utm_medium=plugin_readme&utm_campaign=premium_cta)**, cancel anytime.
 
 = Do I need an API key to use this plugin? =
 
@@ -134,14 +153,19 @@ ClearPost is your complete AI content growth engine. Instead of bouncing between
 
 = What additional features do I get with the Premium version? =
 
-The Premium version puts AI to work while you sleep:
+The Premium version puts AI to work while you sleep. **[Start with a 7-day free trial](https://clearpostplugin.com?utm_source=wordpress_org&utm_medium=plugin_readme&utm_campaign=premium_cta)** — no credit card required:
 
+* **Dashboard Command Center** - see your content engine status, metrics, and autopilot controls at a glance
+* **30-Day SEO Content Calendar** - view, edit, and manage your automated content schedule visually
+* **Automated SEO Research** - AI analyzes your site and creates a keyword-driven content strategy
 * **An SEO expert lives inside your site** - gathers context automatically and builds a custom SEO content plan designed to outrank your competition
 * **A full AI content team writes for you** - research, writing, formatting, images, links, categories, tags — all handled automatically
-* **Your content calendar stays full, automatically** - the SEO Agent keeps your 7-day posting schedule full and pings you when each draft is ready
+* **Autopilot publishing** - set posts per week and review-before-publish preferences
 * **Your style, reproduced effortlessly** - the agent creates custom AI instructions so new posts automatically match your established style
 * **Unlimited SEO Agent** - use it as much as you need to build your perfect growth strategy
 * **24/7 Expert Support** - get help directly from the founder, real humans, real answers, anytime
+
+**[Learn more and start your free trial →](https://clearpostplugin.com?utm_source=wordpress_org&utm_medium=plugin_readme&utm_campaign=premium_cta)**
 
 = How does the Premium version's content analysis work? =
 
@@ -149,9 +173,9 @@ The SEO Agent scans and indexes your existing posts to deeply understand your un
 
 == Screenshots ==
 
-1. A post generated with ClearPost to target specific long-tail keyword, showcasing automated categories and automated linking for a directory site.
-2. ClearPost main interface, showing your customizable settings and capabilities: Use the latest models, reuse prompts, and generate any post type.
-3. Just tell the AI Editor Agent what you want changed, and it will apply the edits. Post editing at hyperspeed, loaded up with context of your whole marketing strategy.
+1. The ClearPost Dashboard showing your content engine status, posts generated, and the 30-day SEO content calendar with scheduled posts.
+2. Content Calendar view with daily post topics, SEO keywords, and one-click generation for each scheduled item.
+3. AI Editor Agent in action: just tell it what you want changed and watch it edit your post in real time.
 
 == Third Party Services ==
 
@@ -204,6 +228,18 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.0 =
+* Major release! Complete UI overhaul with new Dashboard experience.
+* 30-day SEO Content Calendar: View, edit, and manage your automated content schedule.
+* Automated SEO Research: AI analyzes your site and creates a keyword-driven content strategy.
+* New Dashboard: See your content engine status, metrics, and autopilot controls at a glance.
+* Onboarding Wizard: Guided setup for new sites to get started quickly.
+* 7-day Free Trial: Try all premium features with no credit card required.
+* WordPress Dashboard Widget: Quick status overview on your main admin screen.
+* Global Admin Banners: Stay informed about your ClearPost status across WordPress.
+* Improved autopilot settings: Control posts per week and review-before-publish options.
+* Better site context analysis for more relevant content generation.
 
 = 1.2.23 =
 * Small bugfixes and performance improvements.

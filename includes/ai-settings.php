@@ -47,6 +47,11 @@ function saiap_save_api_keys_callback() {
 	$gemini_api_key    = isset( $_POST['saiap_gemini_api_key'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_gemini_api_key'] ) ) : '';
 	$default_provider  = isset( $_POST['saiap_default_provider'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_default_provider'] ) ) : 'openai';
 
+	// Check if this is the first time saving any API key (for tracking consent prompt).
+	$had_keys_before = ! empty( get_option( 'saiap_openai_api_key', '' ) ) ||
+	                   ! empty( get_option( 'saiap_anthropic_api_key', '' ) ) ||
+	                   ! empty( get_option( 'saiap_gemini_api_key', '' ) );
+
 	// Save the API keys
 	$result_openai = update_option( 'saiap_openai_api_key', $openai_api_key );
 
@@ -56,6 +61,11 @@ function saiap_save_api_keys_callback() {
 
 	$result_provider = update_option( 'saiap_default_provider', $default_provider );
 
+	// Check if this is the first time saving keys and user hasn't made a tracking consent choice.
+	$has_keys_now           = ! empty( $openai_api_key ) || ! empty( $anthropic_api_key ) || ! empty( $gemini_api_key );
+	$first_key_saved        = ! $had_keys_before && $has_keys_now;
+	$needs_tracking_consent = $first_key_saved && get_option( 'saiap_tracking_consent', null ) === null;
+
 	// Save model based on provider
 	if ( $default_provider === 'anthropic' ) {
 		$model = isset( $_POST['saiap_anthropic_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_anthropic_model'] ) ) : 'claude-sonnet-4-5';
@@ -64,7 +74,7 @@ function saiap_save_api_keys_callback() {
 		$model = isset( $_POST['saiap_gemini_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_gemini_model'] ) ) : 'gemini-3-pro-preview';
 		update_option( 'saiap_gemini_model', $model );
 	} else {
-		$model = isset( $_POST['saiap_openai_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_openai_model'] ) ) : 'gpt-5.1';
+		$model = isset( $_POST['saiap_openai_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_openai_model'] ) ) : 'gpt-5.2';
 		update_option( 'saiap_openai_model', $model );
 	}
 
@@ -76,13 +86,14 @@ function saiap_save_api_keys_callback() {
 
 	// Return success
 	$response_data = array(
-		'message'    => __( 'API settings saved successfully!', 'clearpost-simple-ai-auto-post' ),
-		'provider'   => $default_provider,
-		'saved_keys' => array(
+		'message'               => __( 'API settings saved successfully!', 'clearpost-simple-ai-auto-post' ),
+		'provider'              => $default_provider,
+		'saved_keys'            => array(
 			'openai'    => ! empty( $openai_api_key ),
 			'anthropic' => ! empty( $anthropic_api_key ),
 			'gemini'    => ! empty( $gemini_api_key ),
 		),
+		'show_tracking_consent' => $needs_tracking_consent,
 	);
 	wp_send_json_success( $response_data );
 }
@@ -118,6 +129,28 @@ add_action( 'wp_ajax_saiap_save_notifications', 'saiap_save_notifications_callba
  */
 function saiap_render_ai_settings_tab( $models = array() ) {
 	$license_key = get_option( 'saiap_license_key', '' );
+	$scenario    = saiap_get_user_scenario();
+
+	// Note: Tracking consent prompt is now shown immediately via JavaScript after
+	// first API key save, rather than on the next page load.
+
+	// Render trial CTA banner for non-trial users.
+	if ( in_array( $scenario, array( 'no_trial_no_keys', 'no_trial_has_keys' ), true ) ) {
+		?>
+		<div class="saiap-settings-trial-banner">
+			<div class="saiap-settings-trial-banner__content">
+				<span class="dashicons dashicons-superhero-alt saiap-settings-trial-banner__icon"></span>
+				<div class="saiap-settings-trial-banner__text">
+					<strong><?php esc_html_e( 'Skip the API key setup', 'clearpost-simple-ai-auto-post' ); ?></strong>
+					<span><?php esc_html_e( 'Start your free trial to get SEO-driven content with zero configuration.', 'clearpost-simple-ai-auto-post' ); ?></span>
+				</div>
+				<button type="button" class="button button-primary saiap-start-trial-btn">
+					<?php esc_html_e( 'Start Free Trial', 'clearpost-simple-ai-auto-post' ); ?>
+				</button>
+			</div>
+		</div>
+		<?php
+	}
 	?>
 	<div class="tab-content ai-settings-tab-content">
 		<div class="container">
@@ -183,8 +216,8 @@ function saiap_render_ai_settings_tab( $models = array() ) {
 						<div class="spacing-16-row">
 							<label for="saiap_notify_on_schedule" class="body-text"><?php esc_html_e( 'Enable email notifications', 'clearpost-simple-ai-auto-post' ); ?></label>
 							<select id="saiap_notify_on_schedule" name="saiap_notify_on_schedule" class="regular-text">
-								<option value="no" <?php selected( get_option( 'saiap_notify_on_schedule', 'no' ), 'no' ); ?>><?php esc_html_e( 'No', 'clearpost-simple-ai-auto-post' ); ?></option>
-								<option value="yes" <?php selected( get_option( 'saiap_notify_on_schedule', 'no' ), 'yes' ); ?>><?php esc_html_e( 'Yes', 'clearpost-simple-ai-auto-post' ); ?></option>
+								<option value="no" <?php selected( get_option( 'saiap_notify_on_schedule', 'yes' ), 'no' ); ?>><?php esc_html_e( 'No', 'clearpost-simple-ai-auto-post' ); ?></option>
+								<option value="yes" <?php selected( get_option( 'saiap_notify_on_schedule', 'yes' ), 'yes' ); ?>><?php esc_html_e( 'Yes', 'clearpost-simple-ai-auto-post' ); ?></option>
 							</select>
 						</div>
 

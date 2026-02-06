@@ -10,37 +10,37 @@
 /* Import existing design system for consistency */
 @import url('./design-system.css');
 
-/* Model selector styling */
+/* Model selector styling - subtle/compact */
 .saiap-model-selector {
-    margin-bottom: 16px;
-    padding: 12px;
-    background-color: #f6f7f7;
-    border: 1px solid #ddd;
-    border-radius: 4px;
+    margin-bottom: 8px !important;
+    padding: 0 !important;
+    background-color: transparent !important;
+    border: none !important;
 }
 
 .saiap-model-selector label {
     display: block;
-    margin-bottom: 6px;
-    font-size: 13px;
-    font-weight: 600;
-    color: #1e1e1e;
+    margin-bottom: 4px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #6b7280;
 }
 
 .saiap-model-selector select {
     width: 100%;
-    padding: 6px 8px;
-    font-size: 13px;
-    border: 1px solid #8c8f94;
-    border-radius: 3px;
+    padding: 4px 6px !important;
+    font-size: 11px !important;
+    border: 1px solid #d1d5db !important;
+    border-radius: 4px !important;
     background-color: #fff;
     cursor: pointer;
     font-family: inherit;
+    color: #6b7280;
 }
 
 .saiap-model-selector select:focus {
-    border-color: #007cba;
-    box-shadow: 0 0 0 1px #007cba;
+    border-color: #9ca3af;
+    box-shadow: none;
     outline: none;
 }
 
@@ -87,6 +87,14 @@
     line-height: 1.4;
 }
 
+.saiap-editor-chat-wrapper .cs-message:not(:only-child) {
+    margin: 0;
+}
+
+.saiap-editor-chat-wrapper .cs-message-list__scroll-wrapper > .cs-message {
+    margin-bottom: 0 !important;
+}
+
 .saiap-editor-chat-wrapper .cs-message--incoming {
     margin-right: auto;
 }
@@ -102,6 +110,7 @@
     border-radius: 12px 12px 4px 12px;
     max-width: 85%;
     margin-left: auto;
+    margin-bottom: 12px !important; /* Gap before AI response */
 }
 
 .saiap-editor-chat-wrapper .cs-message--outgoing .cs-message__content {
@@ -117,6 +126,34 @@
     font-size: 14px;
     line-height: 1.4;
     word-wrap: break-word;
+    white-space: normal; /* Override chatscope pre-wrap which preserves newlines */
+}
+
+/* Tighten spacing in markdown-rendered content */
+.saiap-editor-chat-wrapper .cs-message__content p {
+    margin: 0 0 0.5em 0;
+    font-size: 14px;
+    line-height: 1.4; /* Override design-system.css 24px */
+}
+
+.saiap-editor-chat-wrapper .cs-message__content p:last-child {
+    margin-bottom: 0;
+}
+
+.saiap-editor-chat-wrapper .cs-message__content ol,
+.saiap-editor-chat-wrapper .cs-message__content ul {
+    margin: 0 0 0.75em 0;
+    padding-left: 1.25em;
+    font-size: 14px;
+}
+
+.saiap-editor-chat-wrapper .cs-message__content li {
+    margin-bottom: 0.25em;
+    font-size: 14px;
+}
+
+.saiap-editor-chat-wrapper .cs-message__content li:last-child {
+    margin-bottom: 0;
 }
 
 /* Message Input Styling */
@@ -284,7 +321,12 @@
     color: var(--text-placeholder, #9CA3AF);
 }
 
-/* Image picker styles */
+/* Image widget and picker styles */
+.saiap-image-widget {
+    padding: 8px 12px !important;
+    margin: 0 !important;
+}
+
 .saiap-image-picker-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);

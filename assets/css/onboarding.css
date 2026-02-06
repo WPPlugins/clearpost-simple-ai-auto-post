@@ -370,4 +370,157 @@
     .saiap-step-indicator {
         border: 2px solid currentColor;
     }
-} 
+}
+
+/* =============================================================================
+   Trial-Aware Onboarding Styles
+   ============================================================================= */
+
+/* Trial upgrade onboarding (compact banner for users with API keys) */
+.saiap-trial-upgrade-onboarding .saiap-onboarding-header--compact {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    text-align: left;
+}
+
+.saiap-trial-upgrade-onboarding .saiap-onboarding-header__content {
+    flex: 1;
+}
+
+.saiap-trial-upgrade-onboarding .saiap-onboarding-header__content h3 {
+    margin-bottom: 4px;
+    font-size: 18px;
+}
+
+.saiap-trial-upgrade-onboarding .saiap-onboarding-header__action {
+    flex-shrink: 0;
+}
+
+.saiap-trial-upgrade-onboarding .saiap-onboarding-header__action .button {
+    white-space: nowrap;
+}
+
+@media (max-width: 768px) {
+    .saiap-trial-upgrade-onboarding .saiap-onboarding-header--compact {
+        flex-direction: column;
+        text-align: center;
+    }
+    
+    .saiap-trial-upgrade-onboarding .saiap-onboarding-header__content {
+        text-align: center;
+    }
+}
+
+/* Trial progress onboarding (horizontal steps for active trial) */
+.saiap-trial-progress-onboarding .saiap-onboarding-trial-badge {
+    display: inline-block;
+    background: linear-gradient(135deg, var(--primary-color), var(--primary-hover));
+    color: #fff;
+    padding: 4px 12px;
+    border-radius: 16px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.saiap-trial-progress-onboarding .saiap-onboarding-header h3 {
+    margin-bottom: 12px;
+}
+
+.saiap-trial-progress-onboarding .saiap-onboarding-progress {
+    margin-bottom: 20px;
+}
+
+/* Horizontal steps layout for trial progress */
+.saiap-onboarding-steps--horizontal {
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    gap: 12px;
+}
+
+.saiap-onboarding-steps--horizontal .saiap-step {
+    flex: 1;
+    max-width: 220px;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 16px 12px;
+}
+
+.saiap-onboarding-steps--horizontal .saiap-step-indicator {
+    margin-bottom: 8px;
+}
+
+.saiap-onboarding-steps--horizontal .saiap-step-content h4 {
+    font-size: 14px;
+    margin-bottom: 4px;
+}
+
+.saiap-onboarding-steps--horizontal .saiap-step-content p {
+    font-size: 12px;
+    margin-bottom: 6px;
+}
+
+.saiap-onboarding-steps--horizontal .saiap-step-link {
+    font-size: 13px;
+}
+
+.saiap-onboarding-steps--horizontal .saiap-step-status {
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-style: italic;
+    margin: 0;
+}
+
+/* Spinner inside step indicator */
+.saiap-step-spinner.spinner {
+    float: none;
+    margin: 0;
+    background-size: 20px 20px;
+}
+
+@media (max-width: 768px) {
+    .saiap-onboarding-steps--horizontal {
+        flex-direction: column;
+    }
+    
+    .saiap-onboarding-steps--horizontal .saiap-step {
+        max-width: 100%;
+        flex-direction: row;
+        text-align: left;
+    }
+    
+    .saiap-onboarding-steps--horizontal .saiap-step-indicator {
+        margin-bottom: 0;
+    }
+}
+
+/* Trial-first onboarding: Make "Start Free Trial" button more prominent */
+.saiap-trial-onboarding .saiap-step.incomplete:first-child {
+    border-color: var(--primary-color);
+    background: linear-gradient(135deg, #f0f4ff 0%, #e6ebff 100%);
+}
+
+.saiap-trial-onboarding .saiap-step.incomplete:first-child .saiap-step-indicator {
+    background-color: var(--primary-color);
+    color: #ffffff;
+}
+
+.saiap-trial-onboarding .saiap-step-primary-action.saiap-start-trial-btn {
+    background: linear-gradient(135deg, var(--primary-color), var(--primary-hover));
+    border: none;
+    padding: 10px 20px;
+    font-size: 15px;
+    font-weight: 600;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.saiap-trial-onboarding .saiap-step-primary-action.saiap-start-trial-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(99, 102, 241, 0.3);
+}

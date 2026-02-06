@@ -1,0 +1,1377 @@
+/**
+ * Dashboard Tab JavaScript
+ *
+ * Handles trial activation, SEO calendar rendering, and dashboard interactivity.
+ */
+
+(function ($) {
+  'use strict';
+
+  // Calendar state
+  let calendarData = [];
+  let currentMonth = new Date();
+  let calendarVariant = 'locked';
+  let trialDayLimit = 7;
+
+  // Setup loader state
+  let setupPollingInterval = null;
+  let statusCycleInterval = null;
+  let setupStartTime = null;
+  const SETUP_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
+  const POLL_INTERVAL_MS = 15 * 1000; // 15 seconds
+  const STATUS_CYCLE_MS = 4000; // 4 seconds
+
+  // Status phrases for the setup loader
+  const statusPhrases = [
+    'Analyzing your content...',
+    'Learning your writing style...',
+    'Researching keywords...',
+    'Studying your competitors...',
+    'Finding content gaps...',
+    'Identifying opportunities...',
+    'Building your strategy...',
+    'Planning your calendar...',
+    'Organizing topics...',
+    'Prioritizing keywords...',
+    'Creating content briefs...',
+    'Generating your first post...',
+    'Almost there...'
+  ];
+
+  /**
+   * Initialize dashboard functionality.
+   */
+  function initDashboard() {
+    // Note: Trial start handler is in admin.js to avoid duplicate handlers
+    // when both scripts are loaded on the same page.
+
+    // Initialize calendar if present
+    const $calendar = $('.saiap-seo-calendar');
+    if ($calendar.length) {
+      calendarVariant = $calendar.data('variant') || 'locked';
+      trialDayLimit = parseInt($calendar.data('trial-day-limit'), 10) || 7;
+      
+      // Check if setup is running
+      const isSetupRunning = $calendar.data('setup-running') === true || $calendar.data('setup-running') === 'true';
+      
+      if (isSetupRunning) {
+        initSetupLoader();
+      } else {
+        initCalendar();
+      }
+    }
+
+    // Autopilot settings handlers
+    $(document).on('click', '.saiap-save-autopilot-settings', handleSaveAutopilotSettings);
+
+    // Calendar navigation
+    $(document).on('click', '.saiap-calendar-prev', navigatePrevMonth);
+    $(document).on('click', '.saiap-calendar-next', navigateNextMonth);
+    $(document).on('click', '.saiap-calendar-refresh', refreshCalendar);
+
+    // Calendar item interactions - clicking a card opens modal, locked items redirect to checkout
+    $(document).on('click', '.saiap-calendar-item-card', handleCardClick);
+    $(document).on('click', '.saiap-calendar-day--has-item.saiap-calendar-day--locked', handleLockedDayClick);
+    $(document).on('click', '.saiap-calendar-item-card__view-link', handleViewPostClick);
+
+    // Modal close
+    $(document).on('click', '.saiap-modal__close, .saiap-modal__backdrop', closeModal);
+
+    // Setup retry handler
+    $(document).on('click', '.saiap-setup-retry-btn', handleSetupRetry);
+
+    // Generate Now button handler
+    $(document).on('click', '.saiap-generate-now-btn', handleGenerateNow);
+  }
+
+  // ===========================================================================
+  // Setup Loader Functions
+  // ===========================================================================
+
+  /**
+   * Initialize the setup loader with polling and status cycling.
+   */
+  function initSetupLoader() {
+    const $loader = $('.saiap-setup-loader');
+    if (!$loader.length) {
+      // No loader present, just load calendar
+      initCalendar();
+      return;
+    }
+
+    // Get setup start time from data attribute
+    const setupTriggered = parseInt($loader.data('setup-triggered'), 10) || 0;
+    setupStartTime = setupTriggered ? setupTriggered * 1000 : Date.now();
+
+    // Start status cycling
+    let statusIndex = 0;
+    statusCycleInterval = setInterval(function () {
+      statusIndex = (statusIndex + 1) % statusPhrases.length;
+      cycleStatus(statusPhrases[statusIndex]);
+    }, STATUS_CYCLE_MS);
+
+    // Start polling for calendar items
+    setupPollingInterval = setInterval(pollForCalendarItems, POLL_INTERVAL_MS);
+
+    // Also poll immediately
+    pollForCalendarItems();
+
+    // Check for timeout periodically
+    setInterval(checkSetupTimeout, 30000);
+  }
+
+  /**
+   * Cycle the status text with a fade animation.
+   */
+  function cycleStatus(newText) {
+    const $status = $('.saiap-setup-loader__status');
+    if (!$status.length) return;
+
+    $status.addClass('saiap-status-fade');
+    
+    setTimeout(function () {
+      $status.text(newText);
+      $status.removeClass('saiap-status-fade');
+    }, 300);
+  }
+
+  /**
+   * Poll for calendar items. When items exist, hide loader and show calendar.
+   */
+  function pollForCalendarItems() {
+    const startDate = formatDate(new Date());
+    const endDate = formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_get_calendar_items',
+        nonce: saiapAdmin.trialNonce,
+        start_date: startDate,
+        end_date: endDate
+      },
+      success: function (response) {
+        if (response.success && response.data.items && response.data.items.length > 0) {
+          // Calendar items exist! Hide loader and show calendar
+          onSetupComplete(response.data.items);
+        }
+        // If no items yet, keep polling
+      },
+      error: function () {
+        // On error, keep polling - might be transient
+      }
+    });
+  }
+
+  /**
+   * Handle setup completion - hide loader, show calendar, update status.
+   */
+  function onSetupComplete(items) {
+    // Stop polling and status cycling
+    if (setupPollingInterval) {
+      clearInterval(setupPollingInterval);
+      setupPollingInterval = null;
+    }
+    if (statusCycleInterval) {
+      clearInterval(statusCycleInterval);
+      statusCycleInterval = null;
+    }
+
+    // Hide the setup loader
+    const $loader = $('.saiap-setup-loader');
+    $loader.fadeOut(300, function () {
+      $(this).remove();
+    });
+
+    // Hide the calendar loading spinner
+    $('.saiap-seo-calendar__loading').hide();
+
+    // Update status steps to complete
+    updateStatusStepsComplete();
+
+    // Update scheduled count
+    updateScheduledCount(items.length);
+
+    // Clear setup flag so page refresh shows correct state
+    clearSetupFlag();
+
+    // Mark calendar as having items
+    $('.saiap-seo-calendar').addClass('saiap-seo-calendar--has-items');
+
+    // Store the items and render calendar
+    calendarData = items;
+    currentMonth = new Date();
+    renderCalendar();
+
+    // Track setup completion
+    trackSetupEvent('setup_complete', {
+      calendar_items: items.length
+    });
+
+    // Fetch and create first post draft
+    createFirstPostDraft();
+  }
+
+  // First post polling state
+  let firstPostPollingInterval = null;
+  let firstPostPollCount = 0;
+  const FIRST_POST_POLL_INTERVAL_MS = 10 * 1000; // 10 seconds
+  const FIRST_POST_MAX_POLLS = 36; // 6 minutes max (36 * 10s)
+
+  /**
+   * Start polling for the first post to become available.
+   * The first post is generated in Step 8, which runs after calendar generation.
+   */
+  function createFirstPostDraft() {
+    firstPostPollCount = 0;
+    showFirstPostGeneratingIndicator();
+    pollForFirstPost();
+  }
+
+  /**
+   * Show indicator that first post is being generated.
+   */
+  function showFirstPostGeneratingIndicator() {
+    // Remove any existing indicator
+    $('.saiap-first-post-generating').remove();
+
+    var $indicator = $('<div class="saiap-first-post-generating">' +
+      '<div class="saiap-first-post-generating__content">' +
+        '<span class="saiap-first-post-generating__spinner"></span>' +
+        '<span class="saiap-first-post-generating__text">Generating your first post...</span>' +
+      '</div>' +
+    '</div>');
+
+    // Insert after the calendar header
+    $('.saiap-seo-calendar__header').after($indicator);
+    $indicator.hide().fadeIn(300);
+  }
+
+  /**
+   * Update the indicator to show that the first post is ready.
+   */
+  function updateFirstPostIndicatorToReady(data) {
+    var $indicator = $('.saiap-first-post-generating');
+    if ($indicator.length === 0) {
+      return;
+    }
+
+    // Update classes for success state
+    $indicator.removeClass('saiap-first-post-generating--loading')
+              .addClass('saiap-first-post-generating--ready');
+
+    // Update content
+    var title = data && data.title ? data.title : 'Your first post';
+    var editUrl = data && data.post_id ? saiapAdmin.adminUrl + 'post.php?post=' + data.post_id + '&action=edit' : null;
+
+    var newContent = '<div class="saiap-first-post-generating__content">' +
+      '<span class="saiap-first-post-generating__checkmark">&#10003;</span>' +
+      '<span class="saiap-first-post-generating__text">Your first post is ready: <strong>' + escapeHtml(title) + '</strong></span>' +
+      (editUrl ? '<a href="' + editUrl + '" class="button button-small saiap-first-post-generating__button" target="_blank">Edit Draft</a>' : '') +
+    '</div>';
+
+    $indicator.html(newContent);
+  }
+
+  /**
+   * Hide the generating indicator (for error/timeout cases).
+   */
+  function hideFirstPostGeneratingIndicator() {
+    $('.saiap-first-post-generating').fadeOut(200, function () {
+      $(this).remove();
+    });
+  }
+
+  /**
+   * Poll the backend for first post availability.
+   */
+  function pollForFirstPost() {
+    firstPostPollCount++;
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_create_first_post_draft',
+        nonce: saiapAdmin.formNonce
+      },
+      success: function (response) {
+        if (response.success && response.data.post_id) {
+          // First post created successfully
+          stopFirstPostPolling();
+          // Update banner to show ready state (keep it visible)
+          updateFirstPostIndicatorToReady(response.data);
+          // Refresh calendar and open modal for the first post
+          openFirstPostModal(response.data);
+          trackSetupEvent('first_post_created', {
+            success: true,
+            post_id: response.data.post_id
+          });
+        } else if (firstPostPollCount < FIRST_POST_MAX_POLLS) {
+          // Not available yet, schedule retry
+          firstPostPollingInterval = setTimeout(pollForFirstPost, FIRST_POST_POLL_INTERVAL_MS);
+        } else {
+          // Max polls reached, give up
+          stopFirstPostPolling();
+          hideFirstPostGeneratingIndicator();
+          trackSetupEvent('first_post_created', {
+            success: false,
+            reason: 'timeout'
+          });
+        }
+      },
+      error: function () {
+        if (firstPostPollCount < FIRST_POST_MAX_POLLS) {
+          // Network error, retry
+          firstPostPollingInterval = setTimeout(pollForFirstPost, FIRST_POST_POLL_INTERVAL_MS);
+        } else {
+          // Max polls reached, give up
+          stopFirstPostPolling();
+          hideFirstPostGeneratingIndicator();
+          console.log('First post creation skipped after max retries');
+          trackSetupEvent('first_post_created', {
+            success: false,
+            reason: 'network_error'
+          });
+        }
+      }
+    });
+  }
+
+  /**
+   * Stop polling for first post.
+   */
+  function stopFirstPostPolling() {
+    if (firstPostPollingInterval) {
+      clearTimeout(firstPostPollingInterval);
+      firstPostPollingInterval = null;
+    }
+  }
+
+  /**
+   * Refresh calendar and open modal for the first post.
+   * This provides a better UX than a notification banner.
+   */
+  function openFirstPostModal(data) {
+    var calendarItemId = data.calendar_item_id;
+    var wpPostId = data.post_id;
+
+    // Refresh calendar data to get the updated status (draft)
+    var startDate = formatDate(new Date());
+    var endDate = formatDate(new Date(Date.now() + 30 * 24 * 60 * 60 * 1000));
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_get_calendar_items',
+        nonce: saiapAdmin.trialNonce,
+        start_date: startDate,
+        end_date: endDate
+      },
+      success: function (response) {
+        if (response.success && response.data.items) {
+          // Update calendar data and re-render to show draft status (yellow)
+          calendarData = response.data.items;
+          renderCalendar();
+
+          // Find the calendar item
+          var item = null;
+          if (calendarItemId) {
+            item = calendarData.find(function (i) {
+              return i.id === calendarItemId;
+            });
+          }
+
+          // If we found the item, open its modal
+          if (item) {
+            // Ensure the item has the WP post ID for the modal
+            item.wp_post_id = wpPostId;
+            showItemModal(item);
+          } else {
+            // Fallback: just open the first item if we can't find the specific one
+            if (calendarData.length > 0) {
+              var firstItem = calendarData[0];
+              firstItem.wp_post_id = wpPostId;
+              showItemModal(firstItem);
+            }
+          }
+        }
+      },
+      error: function () {
+        // On error, still try to render calendar and open modal
+        renderCalendar();
+      }
+    });
+  }
+
+  /**
+   * Escape HTML for safe insertion.
+   */
+  function escapeHtml(text) {
+    var div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+  }
+
+  /**
+   * Update all status steps to complete state.
+   */
+  function updateStatusStepsComplete() {
+    var checkmarkSvg = '<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">' +
+      '<path d="M13.3 4.3L6 11.6L2.7 8.3L3.4 7.6L6 10.2L12.6 3.6L13.3 4.3Z" fill="currentColor"/>' +
+      '</svg>';
+
+    var completedLabels = {
+      'analyzing': 'Site analyzed',
+      'strategy': 'SEO strategy created',
+      'calendar': 'Managing content calendar'
+    };
+
+    $('.saiap-dashboard-status-step').each(function () {
+      var $step = $(this);
+
+      // Update class to complete
+      $step.removeClass('saiap-dashboard-status-step--in-progress saiap-dashboard-status-step--pending')
+           .addClass('saiap-dashboard-status-step--complete');
+
+      // Replace icon with checkmark
+      $step.find('.saiap-dashboard-status-step__icon').html(checkmarkSvg);
+
+      // Update label to past tense based on step type
+      var $label = $step.find('.saiap-dashboard-status-step__label');
+      var labelText = $label.text().toLowerCase();
+
+      if (labelText.indexOf('analyzing') !== -1) {
+        $label.text(completedLabels['analyzing']);
+      } else if (labelText.indexOf('strategy') !== -1 || labelText.indexOf('seo') !== -1) {
+        $label.text(completedLabels['strategy']);
+      }
+    });
+  }
+
+  /**
+   * Update the "Posts Scheduled" metric count.
+   */
+  function updateScheduledCount(count) {
+    // Find the second metric card (Posts Scheduled)
+    var $metricCards = $('.saiap-metric-card');
+    if ($metricCards.length >= 2) {
+      $metricCards.eq(1).find('.saiap-metric-card__value').text(count);
+    }
+  }
+
+  /**
+   * Clear the setup flag via AJAX.
+   */
+  function clearSetupFlag() {
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_clear_setup_flag',
+        nonce: saiapAdmin.trialNonce
+      }
+    });
+  }
+
+  /**
+   * Check if setup has timed out.
+   */
+  function checkSetupTimeout() {
+    if (!setupStartTime) return;
+
+    const elapsed = Date.now() - setupStartTime;
+    if (elapsed >= SETUP_TIMEOUT_MS) {
+      showSetupTimeout();
+    }
+  }
+
+  /**
+   * Show the timeout message.
+   */
+  function showSetupTimeout() {
+    // Stop status cycling
+    if (statusCycleInterval) {
+      clearInterval(statusCycleInterval);
+      statusCycleInterval = null;
+    }
+
+    // Hide content, show timeout message
+    const $loader = $('.saiap-setup-loader');
+    $loader.find('.saiap-setup-loader__content').hide();
+    $loader.find('.saiap-setup-loader__timeout').show();
+
+    // Track setup timeout event
+    trackSetupEvent('setup_timeout');
+
+    // Keep polling - it might still complete
+  }
+
+  /**
+   * Handle setup retry button click.
+   */
+  function handleSetupRetry(e) {
+    e.preventDefault();
+
+    const $btn = $(e.currentTarget);
+    const originalText = $btn.text();
+
+    // Disable button and show loading state
+    $btn.prop('disabled', true).text('Retrying...');
+
+    // Track retry attempt
+    trackSetupEvent('setup_retry_attempted');
+
+    // Clear setup flag and re-trigger setup
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_retry_setup',
+        nonce: saiapAdmin.trialNonce
+      },
+      success: function (response) {
+        if (response.success) {
+          // Setup re-triggered, reload the page to show fresh progress
+          window.location.reload();
+        } else {
+          // Show error
+          $btn.prop('disabled', false).text(originalText);
+          showNotice(response.data?.message || 'Failed to retry setup. Please try again.', 'error');
+        }
+      },
+      error: function () {
+        $btn.prop('disabled', false).text(originalText);
+        showNotice('Network error. Please check your connection and try again.', 'error');
+      }
+    });
+  }
+
+  /**
+   * Track setup-related analytics events.
+   */
+  function trackSetupEvent(eventName, params) {
+    params = params || {};
+    params.source = saiapAdmin.trialSource || 'unknown';
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_track_setup_event',
+        nonce: saiapAdmin.trialNonce,
+        event_name: eventName,
+        event_params: JSON.stringify(params)
+      }
+    });
+  }
+
+  // ===========================================================================
+  // Calendar Functions
+  // ===========================================================================
+  // Note: handleStartTrial is defined in admin.js to avoid duplicate handlers
+  // when both scripts are loaded on the same page.
+
+  /**
+   * Initialize the SEO calendar.
+   */
+  function initCalendar() {
+    currentMonth = new Date();
+    loadCalendarData();
+  }
+
+  /**
+   * Load calendar data from the API.
+   */
+  function loadCalendarData() {
+    const $grid = $('.saiap-seo-calendar__grid');
+    const $loading = $grid.find('.saiap-seo-calendar__loading');
+
+    // Show loading
+    $loading.show();
+
+    // Calculate date range (current month view)
+    const startDate = getCalendarStartDate(currentMonth);
+    const endDate = getCalendarEndDate(currentMonth, startDate);
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_get_calendar_items',
+        nonce: saiapAdmin.trialNonce,
+        start_date: formatDate(startDate),
+        end_date: formatDate(endDate)
+      },
+      success: function (response) {
+        $loading.hide();
+
+        if (response.success) {
+          calendarData = response.data.items || [];
+          renderCalendar();
+          updateScheduledCount(calendarData.length);
+        } else {
+          // Handle error - might be trial expired or no access
+          calendarData = [];
+          renderCalendar();
+          updateScheduledCount(0);
+
+          if (response.data && response.data.error_code === 'trial_expired') {
+            // Show upgrade prompt
+            showCalendarUpgradePrompt();
+          }
+        }
+      },
+      error: function () {
+        $loading.hide();
+        calendarData = [];
+        renderCalendar();
+      }
+    });
+  }
+
+  /**
+   * Update the expired trial CTA with published/pending counts.
+   */
+  function updateExpiredTrialCTA() {
+    if (calendarVariant !== 'trial_expired') {
+      return;
+    }
+
+    const $message = $('#saiap-expired-message');
+    if (!$message.length) {
+      return;
+    }
+
+    // Count published vs pending items
+    let publishedCount = 0;
+    let pendingCount = 0;
+
+    calendarData.forEach(function (item) {
+      if (item.status === 'published') {
+        publishedCount++;
+      } else {
+        pendingCount++;
+      }
+    });
+
+    // Build contextual message
+    let message = '';
+    if (publishedCount > 0 && pendingCount > 0) {
+      message = 'You published ' + publishedCount + ' post' + (publishedCount !== 1 ? 's' : '') + '. ' +
+                pendingCount + ' more ' + (pendingCount !== 1 ? 'are' : 'is') + ' ready to go.';
+    } else if (publishedCount > 0 && pendingCount === 0) {
+      message = 'You published ' + publishedCount + ' post' + (publishedCount !== 1 ? 's' : '') + ' during your trial. Subscribe to continue.';
+    } else if (publishedCount === 0 && pendingCount > 0) {
+      message = 'Your content calendar is ready. ' + pendingCount + ' post' + (pendingCount !== 1 ? 's are' : ' is') + ' waiting to be published.';
+    } else {
+      message = 'Subscribe to continue publishing with ClearPost.';
+    }
+
+    $message.text(message);
+  }
+
+  /**
+   * Render the calendar grid.
+   */
+  function renderCalendar() {
+    const $grid = $('.saiap-seo-calendar__grid');
+    const $monthLabel = $('.saiap-calendar-month-label');
+
+    // Update month label
+    $monthLabel.text(formatMonthYear(currentMonth));
+
+    // Update expired trial CTA with counts
+    updateExpiredTrialCTA();
+
+    // Get calendar range
+    const startDate = getCalendarStartDate(currentMonth);
+    const endDate = getCalendarEndDate(currentMonth, startDate);
+
+    // Calculate trial start for locked days determination
+    const trialStartStr = getTrialStartDate();
+    const trialStart = trialStartStr ? new Date(trialStartStr) : null;
+
+    // Clear grid (except loading)
+    $grid.find('.saiap-calendar-day').remove();
+
+    // Generate day cells
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    let currentDate = new Date(startDate);
+    while (currentDate <= endDate) {
+      const dateStr = formatDate(currentDate);
+      const dayNumber = currentDate.getDate();
+      const isToday = currentDate.getTime() === today.getTime();
+      const isCurrentMonth = currentDate.getMonth() === currentMonth.getMonth();
+
+      // Find all calendar items for this day (support multiple posts per day)
+      const items = calendarData.filter(
+        (i) => i.scheduled_for && i.scheduled_for.substring(0, 10) === dateStr
+      );
+
+      // Determine if any item is locked or published
+      const hasLockedItem = items.some((item) => isDayLocked(currentDate, trialStart, item));
+      const hasPublishedItem = items.some((item) => isItemPublished(item));
+
+      // Build class list
+      const classes = ['saiap-calendar-day'];
+      if (!isCurrentMonth) classes.push('saiap-calendar-day--other-month');
+      if (isToday) classes.push('saiap-calendar-day--today');
+      if (items.length > 0) classes.push('saiap-calendar-day--has-item');
+      if (hasLockedItem) classes.push('saiap-calendar-day--locked');
+      if (hasPublishedItem) classes.push('saiap-calendar-day--published');
+
+      // Build HTML
+      let html = '<div class="' + classes.join(' ') + '" data-date="' + dateStr + '">';
+
+      html += '<span class="saiap-calendar-day__number">' + dayNumber + '</span>';
+
+      // Render each item as a card (up to 2 per day)
+      if (items.length > 0) {
+        html += '<div class="saiap-calendar-day__items">';
+        items.slice(0, 2).forEach(function(item) {
+          const keyword = item.keyword || {};
+          const keywordText = keyword.keyword || item.title || 'Untitled';
+          const volume = keyword.search_volume || 0;
+          const difficulty = keyword.keyword_difficulty || 0;
+
+          // Determine status class for card color
+          let statusClass = 'scheduled'; // neutral/gray
+          if (item.status === 'draft' || item.status === 'drafted') {
+            statusClass = 'drafted';
+          } else if (item.status === 'pending_review') {
+            statusClass = 'pending-review';
+          } else if (item.status === 'published' || item.status === 'completed') {
+            statusClass = 'published';
+          }
+
+          html += '<div class="saiap-calendar-item-card saiap-calendar-item-card--' + statusClass + '" data-item-id="' + item.id + '">';
+          // Add status badge for completed/published/pending_review items
+          if (item.status === 'published' || item.status === 'completed') {
+            html += '<span class="saiap-calendar-item-card__status-badge saiap-calendar-item-card__status-badge--published">Published</span>';
+          } else if (item.status === 'pending_review') {
+            html += '<span class="saiap-calendar-item-card__status-badge saiap-calendar-item-card__status-badge--pending-review">Pending Review</span>';
+          }
+          html += '<span class="saiap-calendar-item-card__keyword">' + escapeHtml(keywordText) + '</span>';
+          html += '<span class="saiap-calendar-item-card__volume">Volume: <strong>' + formatNumber(volume) + '</strong></span>';
+          html += '<span class="saiap-calendar-item-card__difficulty">Difficulty: <strong>' + difficulty + '</strong></span>';
+          // Add View Post link for published and pending_review items
+          if (item.status === 'published' || item.status === 'completed') {
+            html += '<span class="saiap-calendar-item-card__view-link" data-wp-post-id="' + (item.wp_post_id || '') + '">View Post →</span>';
+          } else if (item.status === 'pending_review' && item.wp_post_id) {
+            html += '<span class="saiap-calendar-item-card__view-link saiap-calendar-item-card__view-link--edit" data-wp-post-id="' + item.wp_post_id + '">Edit Post →</span>';
+          }
+          html += '</div>';
+        });
+        html += '</div>';
+      }
+
+      if (hasLockedItem) {
+        html += '<div class="saiap-calendar-day__lock"><span class="dashicons dashicons-lock"></span></div>';
+      }
+
+      html += '</div>';
+
+      $grid.append(html);
+
+      // Move to next day
+      currentDate.setDate(currentDate.getDate() + 1);
+    }
+  }
+
+  /**
+   * Navigate to previous month.
+   */
+  function navigatePrevMonth(e) {
+    e.preventDefault();
+    currentMonth.setMonth(currentMonth.getMonth() - 1);
+    loadCalendarData();
+  }
+
+  /**
+   * Navigate to next month.
+   */
+  function navigateNextMonth(e) {
+    e.preventDefault();
+    currentMonth.setMonth(currentMonth.getMonth() + 1);
+    loadCalendarData();
+  }
+
+  /**
+   * Refresh calendar data.
+   */
+  function refreshCalendar(e) {
+    e.preventDefault();
+    loadCalendarData();
+  }
+
+  /**
+   * Handle click on a calendar item card.
+   */
+  function handleCardClick(e) {
+    e.stopPropagation(); // Prevent event bubbling to day cell
+    const $card = $(e.currentTarget);
+    const itemId = $card.data('item-id');
+
+    if (!itemId) return;
+
+    const item = calendarData.find((i) => i.id === itemId);
+    if (!item) return;
+
+    showItemModal(item);
+  }
+
+  /**
+   * Handle click on a locked calendar day - redirect to checkout.
+   */
+  function handleLockedDayClick(e) {
+    e.preventDefault();
+
+    // Get checkout URL from localized script data
+    const checkoutUrl = saiapAdmin.checkoutUrl || 'https://buy.stripe.com/7sY6oIfwqgPu1Za7vC3AY06';
+
+    // Open checkout in new tab
+    window.open(checkoutUrl, '_blank');
+  }
+
+  /**
+   * Handle click on View/Edit Post link.
+   */
+  function handleViewPostClick(e) {
+    e.stopPropagation(); // Prevent card click from triggering
+
+    const $link = $(e.currentTarget);
+    const wpPostId = $link.data('wp-post-id');
+
+    if (!wpPostId) return;
+
+    // Check if this is an edit link (pending_review) or view link (published)
+    const isEdit = $link.hasClass('saiap-calendar-item-card__view-link--edit');
+
+    // Build URL - edit goes to edit screen, view goes to post permalink
+    let url;
+    if (isEdit) {
+      // Edit screen URL
+      url = saiapAdmin.adminUrl + 'post.php?post=' + wpPostId + '&action=edit';
+    } else {
+      // View URL - use permalink if available, otherwise edit screen
+      url = saiapAdmin.adminUrl + 'post.php?post=' + wpPostId + '&action=edit';
+    }
+
+    window.open(url, '_blank');
+  }
+
+  /**
+   * Show calendar item modal.
+   */
+  function showItemModal(item) {
+    const $modal = $('#saiap-calendar-modal');
+    const $body = $modal.find('.saiap-modal__body');
+
+    const keyword = item.keyword || {};
+    const difficultyClass = getDifficultyClass(keyword.keyword_difficulty || 50);
+    const isDraft = item.status === 'draft' || item.status === 'drafted';
+    const hasDraftInWP = isDraft && item.wp_post_id;
+
+    let html = '<div class="saiap-calendar-item-detail">';
+
+    // Prominent draft review banner (yellow) for all drafts
+    if (isDraft) {
+      html += '<div class="saiap-draft-review-banner">';
+      html += '<div class="saiap-draft-review-banner__icon">&#9998;</div>';
+      html += '<div class="saiap-draft-review-banner__content">';
+      html += '<strong>Ready for Review!</strong>';
+      html += '<p>We generated this post for you. Review it and publish when ready.</p>';
+      html += '</div>';
+      if (item.wp_post_id) {
+        var editUrl = saiapAdmin.adminUrl + 'post.php?post=' + item.wp_post_id + '&action=edit';
+        html += '<a href="' + editUrl + '" class="button button-primary saiap-draft-review-banner__cta" target="_blank">Review &amp; Edit Draft</a>';
+      } else {
+        html += '<a href="' + saiapAdmin.adminUrl + 'edit.php" class="button button-primary saiap-draft-review-banner__cta" target="_blank">View Posts</a>';
+      }
+      html += '</div>';
+    }
+
+    // Title
+    html += '<h3 class="saiap-calendar-item-detail__title">' + escapeHtml(item.title) + '</h3>';
+
+    // Meta row (simplified - no need for status badge since we have the banner)
+    html += '<div class="saiap-calendar-item-detail__meta">';
+    html += '<span class="saiap-calendar-item-detail__date">' + escapeHtml(item.scheduled_for) + '</span>';
+    if (item.keyword && item.keyword.content_type) {
+      html +=
+        '<span class="saiap-calendar-item-detail__type saiap-calendar-item-detail__type--' +
+        item.keyword.content_type +
+        '">' +
+        escapeHtml(item.keyword.content_type) +
+        '</span>';
+    }
+    if (!isDraft && item.status) {
+      // Only show status badge if not showing the draft banner
+      html +=
+        '<span class="saiap-calendar-item-detail__status saiap-calendar-item-detail__status--' +
+        item.status +
+        '">' +
+        getStatusLabel(item.status) +
+        '</span>';
+    }
+    html += '</div>';
+
+    // Keyword info
+    if (keyword.keyword) {
+      html += '<div class="saiap-calendar-item-detail__keyword">';
+      html += '<strong>Target Keyword:</strong> ' + escapeHtml(keyword.keyword);
+      if (keyword.search_volume || keyword.keyword_difficulty !== undefined) {
+        html += '<div class="saiap-kw-metrics">';
+        if (keyword.search_volume) {
+          html += '<span class="saiap-kw-volume">Volume: ' + keyword.search_volume.toLocaleString() + '</span>';
+        }
+        if (keyword.keyword_difficulty !== undefined) {
+          html +=
+            '<span class="saiap-kw-difficulty saiap-kw-difficulty--' +
+            difficultyClass +
+            '">Difficulty: ' +
+            keyword.keyword_difficulty +
+            '</span>';
+        }
+        html += '</div>';
+      }
+      html += '</div>';
+    }
+
+    // Post Type Map
+    html += '<div class="saiap-calendar-item-detail__post-type">';
+    html += '<strong>Post Type:</strong> <span class="saiap-post-type-badge">Auto-infer</span>';
+    html += '</div>';
+
+    // Prompt
+    if (item.prompt) {
+      html += '<div class="saiap-calendar-item-detail__section">';
+      html += '<h4>Prompt</h4>';
+      html += '<p>' + escapeHtml(item.prompt) + '</p>';
+      html += '</div>';
+    }
+
+    // Content brief
+    if (item.content_brief) {
+      html += '<div class="saiap-calendar-item-detail__section">';
+      html += '<h4>Content Brief</h4>';
+      html += '<pre>' + escapeHtml(item.content_brief) + '</pre>';
+      html += '</div>';
+    }
+
+    // Actions - different buttons based on status
+    html += '<div class="saiap-calendar-item-detail__actions">';
+    const isPublished = item.status === 'published' || item.status === 'completed';
+
+    if (isDraft) {
+      // Draft exists - skip/secondary action only (primary CTA is in banner above)
+      html += '<button type="button" class="button saiap-skip-item-btn" data-item-id="' + item.id + '">Skip This Post</button>';
+    } else if (isPublished && item.wp_post_id) {
+      // Published - show View Post
+      var viewUrl = saiapAdmin.adminUrl + 'post.php?post=' + item.wp_post_id + '&action=edit';
+      html += '<a href="' + viewUrl + '" class="button button-primary" target="_blank">View Post</a>';
+    } else {
+      // Not yet generated - show Generate Now
+      html += '<button type="button" class="button button-primary saiap-generate-now-btn" data-item-id="' + item.id + '">Generate Now</button>';
+      html += '<button type="button" class="button saiap-edit-item-btn" data-item-id="' + item.id + '">Edit</button>';
+      html += '<button type="button" class="button saiap-skip-item-btn" data-item-id="' + item.id + '">Skip</button>';
+    }
+    html += '</div>';
+
+    html += '</div>';
+
+    $body.html(html);
+    $modal.css('display', 'flex');
+  }
+
+  /**
+   * Handle Generate Now button click.
+   */
+  function handleGenerateNow(e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    var $btn = $(this);
+    var itemId = $btn.data('item-id');
+
+    if (!itemId) {
+      showNotice('Missing calendar item ID', 'error');
+      return;
+    }
+
+    // Find the calendar item in our cached data
+    var item = calendarData.find(function (i) {
+      return i.id === itemId;
+    });
+
+    if (!item) {
+      showNotice('Calendar item not found', 'error');
+      return;
+    }
+
+    // Disable button and show loading state
+    var originalText = $btn.text();
+    $btn.prop('disabled', true).text('Generating...');
+
+    // Show generating progress message in modal
+    var $detail = $('.saiap-calendar-item-detail');
+    var $existingBanner = $detail.find('.saiap-generate-progress-banner, .saiap-generate-success-banner');
+    $existingBanner.remove();
+
+    var progressHtml = '<div class="saiap-generate-progress-banner">' +
+      '<div class="saiap-generate-progress-banner__icon"><span class="spinner is-active"></span></div>' +
+      '<div class="saiap-generate-progress-banner__content">' +
+      '<strong>Generating your post...</strong>' +
+      '<p>This may take a moment. Please wait.</p>' +
+      '</div>' +
+      '</div>';
+    $detail.prepend(progressHtml);
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_generate_from_calendar',
+        nonce: saiapAdmin.trialNonce,
+        item_id: itemId,
+        prompt: item.prompt || '',
+        content_brief: item.content_brief || '',
+        title: item.title || ''
+      },
+      success: function (response) {
+        // Remove progress banner
+        $detail.find('.saiap-generate-progress-banner').remove();
+
+        if (response.success) {
+          var postId = response.data?.post_id;
+          var editUrl = postId ? saiapAdmin.adminUrl + 'post.php?post=' + postId + '&action=edit' : null;
+
+          // Show success banner in modal (similar to draft banner style)
+          var successHtml = '<div class="saiap-generate-success-banner">' +
+            '<div class="saiap-generate-success-banner__icon">&#10003;</div>' +
+            '<div class="saiap-generate-success-banner__content">' +
+            '<strong>Post Generated Successfully!</strong>' +
+            '<p>Your post has been created as a draft. Review it and publish when ready.</p>' +
+            '</div>' +
+            (editUrl ? '<a href="' + editUrl + '" class="button button-primary saiap-generate-success-banner__cta" target="_blank">Review &amp; Edit Draft</a>' : '') +
+            '</div>';
+          $detail.prepend(successHtml);
+
+          // Update the item in cache and hide the Generate Now button
+          item.status = 'draft';
+          item.wp_post_id = postId;
+
+          // Hide the actions section (since we just generated)
+          $detail.find('.saiap-calendar-item-detail__actions').hide();
+
+          // Refresh calendar data in background so calendar shows updated state
+          loadCalendarData();
+        } else {
+          $btn.prop('disabled', false).text(originalText);
+          showModalError(response.data?.message || 'Failed to generate post');
+        }
+      },
+      error: function () {
+        // Remove progress banner
+        $detail.find('.saiap-generate-progress-banner').remove();
+        $btn.prop('disabled', false).text(originalText);
+        showModalError('Network error. Please try again.');
+      }
+    });
+  }
+
+  /**
+   * Show an error message inside the modal.
+   */
+  function showModalError(message) {
+    var $detail = $('.saiap-calendar-item-detail');
+    var $existingError = $detail.find('.saiap-modal-error-banner');
+    $existingError.remove();
+
+    var errorHtml = '<div class="saiap-modal-error-banner">' +
+      '<div class="saiap-modal-error-banner__icon">&#10007;</div>' +
+      '<div class="saiap-modal-error-banner__content">' +
+      '<strong>Error</strong>' +
+      '<p>' + escapeHtml(message) + '</p>' +
+      '</div>' +
+      '</div>';
+    $detail.prepend(errorHtml);
+  }
+
+  /**
+   * Close modal.
+   */
+  function closeModal() {
+    $('#saiap-calendar-modal').css('display', 'none');
+  }
+
+  /**
+   * Show upgrade prompt for locked calendar.
+   */
+  function showCalendarUpgradePrompt() {
+    // The overlay is already rendered by PHP for trial_expired variant
+    // This function could show an additional modal if needed
+  }
+
+  // ===========================================================================
+  // Autopilot Settings
+  // ===========================================================================
+
+  /**
+   * Handle save autopilot settings.
+   */
+  function handleSaveAutopilotSettings(e) {
+    e.preventDefault();
+
+    const $btn = $(this);
+    const originalText = $btn.text();
+
+    $btn.prop('disabled', true).text('Saving...');
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_save_autopilot_settings',
+        nonce: saiapAdmin.trialNonce,
+        autopilot_enabled: $('#saiap-autopilot-enabled').is(':checked') ? 'true' : 'false',
+        posts_per_week: $('#saiap-posts-per-week').val(),
+        review_before_publish: $('#saiap-review-before-publish').is(':checked') ? 'true' : 'false'
+      },
+      success: function (response) {
+        $btn.prop('disabled', false).text(originalText);
+
+        if (response.success) {
+          showNotice('Settings saved successfully!', 'success');
+        } else {
+          showNotice(response.data?.message || 'Failed to save settings', 'error');
+        }
+      },
+      error: function () {
+        $btn.prop('disabled', false).text(originalText);
+        showNotice('Network error. Please try again.', 'error');
+      }
+    });
+  }
+
+  // ===========================================================================
+  // Helper Functions
+  // ===========================================================================
+
+  /**
+   * Get the start date for the calendar grid.
+   * If viewing the current month, start from Sunday of the current week.
+   * Otherwise, start from Sunday of the first week of the month.
+   */
+  function getCalendarStartDate(month) {
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const isCurrentMonth = month.getMonth() === today.getMonth() &&
+                          month.getFullYear() === today.getFullYear();
+
+    if (isCurrentMonth) {
+      // Start from Sunday of the current week
+      const currentDayOfWeek = today.getDay();
+      // Sunday is 0, so subtract the day of week to get to Sunday
+      const daysToSubtract = currentDayOfWeek;
+      const startDate = new Date(today);
+      startDate.setDate(today.getDate() - daysToSubtract);
+      return startDate;
+    } else {
+      // For other months, start from Sunday of the first week
+      const firstDay = new Date(month.getFullYear(), month.getMonth(), 1);
+      const dayOfWeek = firstDay.getDay();
+      // Sunday is 0, so subtract the day of week to get to Sunday
+      const daysToSubtract = dayOfWeek;
+      firstDay.setDate(firstDay.getDate() - daysToSubtract);
+      return firstDay;
+    }
+  }
+
+  /**
+   * Get the end date for the calendar grid.
+   * Always shows 5-6 weeks total, extending into next month if needed.
+   */
+  function getCalendarEndDate(month, startDate) {
+    // Calculate how many days from start to end (5-6 weeks = 35-42 days)
+    // We want to show at least 5 full weeks (35 days) to fill the calendar grid
+    const weeksToShow = 5;
+    const daysToShow = weeksToShow * 7 - 1; // -1 because we include start date
+    
+    const endDate = new Date(startDate);
+    endDate.setDate(startDate.getDate() + daysToShow);
+    return endDate;
+  }
+
+  /**
+   * Format date as YYYY-MM-DD.
+   */
+  function formatDate(date) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return year + '-' + month + '-' + day;
+  }
+
+  /**
+   * Format month and year label.
+   */
+  function formatMonthYear(date) {
+    const months = [
+      'January',
+      'February',
+      'March',
+      'April',
+      'May',
+      'June',
+      'July',
+      'August',
+      'September',
+      'October',
+      'November',
+      'December'
+    ];
+    return months[date.getMonth()] + ' ' + date.getFullYear();
+  }
+
+  /**
+   * Get trial start date from local storage or option.
+   */
+  function getTrialStartDate() {
+    // This would be passed from PHP via wp_localize_script
+    // For now, we check if there's a data attribute
+    return null;
+  }
+
+  /**
+   * Check if a calendar item should be locked based on its status.
+   * For expired trials, only published items are accessible.
+   *
+   * @param {Object} item Calendar item with status field.
+   * @returns {boolean} True if item should be locked.
+   */
+  function isItemLocked(item) {
+    if (calendarVariant !== 'trial_expired') {
+      return false;
+    }
+
+    // Published items are never locked (user accomplished these during trial)
+    if (item && item.status === 'published') {
+      return false;
+    }
+
+    // All other statuses are locked for expired trials
+    return true;
+  }
+
+  /**
+   * Check if a calendar item is published or completed.
+   *
+   * @param {Object} item Calendar item.
+   * @returns {boolean} True if item is published or completed.
+   */
+  function isItemPublished(item) {
+    return item && (item.status === 'published' || item.status === 'completed');
+  }
+
+  /**
+   * Determine if a day is locked (for expired trial).
+   * Now uses status-based locking instead of date-based.
+   */
+  function isDayLocked(date, trialStart, item) {
+    if (calendarVariant !== 'trial_expired') {
+      return false;
+    }
+
+    // Use status-based locking for items
+    if (item) {
+      return isItemLocked(item);
+    }
+
+    // Empty days in expired trial are not locked (nothing to lock)
+    return false;
+  }
+
+  /**
+   * Get difficulty class based on score.
+   */
+  function getDifficultyClass(difficulty) {
+    if (difficulty < 30) return 'easy';
+    if (difficulty < 60) return 'medium';
+    return 'hard';
+  }
+
+  /**
+   * Get human-readable status label.
+   */
+  function getStatusLabel(status) {
+    const labels = {
+      planned: 'Planned',
+      pending_review: 'Pending Review',
+      queued: 'Queued',
+      generating: 'Generating',
+      completed: 'Published',
+      published: 'Published',
+      skipped: 'Skipped'
+    };
+    return labels[status] || status;
+  }
+
+  /**
+   * Truncate string to max length.
+   */
+  function truncate(str, maxLength) {
+    if (!str) return '';
+    if (str.length <= maxLength) return str;
+    return str.substring(0, maxLength - 3) + '...';
+  }
+
+  /**
+   * Escape HTML special characters.
+   */
+  function escapeHtml(str) {
+    if (!str) return '';
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#039;');
+  }
+
+  /**
+   * Format a number with K/M suffixes for large values.
+   */
+  function formatNumber(num) {
+    if (!num || num === 0) return '0';
+    if (num >= 1000000) return (num / 1000000).toFixed(1) + 'M';
+    if (num >= 1000) return (num / 1000).toFixed(1) + 'K';
+    return String(num);
+  }
+
+  /**
+   * Show a temporary notice.
+   */
+  function showNotice(message, type) {
+    const $notice = $(
+      '<div class="notice notice-' + type + ' is-dismissible"><p>' + escapeHtml(message) + '</p></div>'
+    );
+    $('.saiap-dashboard').prepend($notice);
+
+    // Auto-dismiss after 5 seconds
+    setTimeout(function () {
+      $notice.fadeOut(function () {
+        $(this).remove();
+      });
+    }, 5000);
+  }
+
+  // Initialize when DOM is ready
+  $(document).ready(initDashboard);
+})(jQuery);

@@ -1,9 +1,9 @@
 <?php
 /*
-Plugin Name: ClearPost Simple AI Auto Post | Create Content with AI
+Plugin Name: ClearPost - AI Content Generator & SEO Agent
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 1.2.23
+Version: 2.0.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,27 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '1.2.23' );
+define( 'SAIAP_VERSION', '2.0.0' );
+
+// Define premium API URL
+if ( ! defined( 'SAIAP_PREMIUM_API_URL' ) ) {
+	define( 'SAIAP_PREMIUM_API_URL', 'https://saiap.gopurposego.com' );
+}
+
+// Define Stripe checkout URL (Payment Link)
+if ( ! defined( 'SAIAP_CHECKOUT_URL' ) ) {
+	define( 'SAIAP_CHECKOUT_URL', 'https://buy.stripe.com/7sY6oIfwqgPu1Za7vC3AY06' );
+}
+
+/**
+ * Get the checkout URL with domain as client_reference_id.
+ *
+ * @return string The checkout URL with domain parameter.
+ */
+function saiap_get_checkout_url() {
+	$domain = wp_parse_url( home_url(), PHP_URL_HOST );
+	return SAIAP_CHECKOUT_URL . '?client_reference_id=' . rawurlencode( $domain );
+}
 
 // Optionally enable Demo Mode (for internal testing only)
 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Variable is scoped to this file only
@@ -68,8 +88,55 @@ function saiap_activate() {
 		$offset = wp_rand( 0, HOUR_IN_SECONDS );
 		wp_schedule_event( time() + $offset, 'daily', 'saiap_refresh_models_registry_event' );
 	}
+
+	// Set activation redirect transient - will redirect on first admin page load.
+	set_transient( 'saiap_activation_redirect', true, HOUR_IN_SECONDS );
 }
 register_activation_hook( __FILE__, 'saiap_activate' );
+
+/**
+ * Handle activation redirect based on user scenario.
+ *
+ * Redirects user to the appropriate page after plugin activation.
+ */
+function saiap_maybe_activation_redirect() {
+	// Check for activation redirect transient.
+	if ( ! get_transient( 'saiap_activation_redirect' ) ) {
+		return;
+	}
+
+	// Delete transient immediately to ensure redirect only happens once.
+	delete_transient( 'saiap_activation_redirect' );
+
+	// Don't redirect during AJAX, bulk activation, or if user is activating multiple plugins.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( wp_doing_ajax() || isset( $_GET['activate-multi'] ) ) {
+		return;
+	}
+
+	// Always redirect to Dashboard - it shows appropriate content for each scenario:
+	// - Fresh users (no_trial_no_keys): Trial welcome section
+	// - Users with keys (no_trial_has_keys): Upgrade prompt
+	// - Trial/paid users: Metrics and calendar
+	wp_safe_redirect( admin_url( 'admin.php?page=saiap&tab=dashboard' ) );
+	exit;
+}
+add_action( 'admin_init', 'saiap_maybe_activation_redirect', 1 );
+
+/**
+ * Redirect legacy scheduler tab URLs to dashboard.
+ *
+ * The Scheduler tab has been consolidated into the Dashboard tab.
+ * This ensures old bookmarks and links still work.
+ */
+function saiap_redirect_scheduler_to_dashboard() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET['page'] ) && 'saiap' === $_GET['page'] && isset( $_GET['tab'] ) && 'scheduler' === $_GET['tab'] ) {
+		wp_safe_redirect( admin_url( 'admin.php?page=saiap&tab=dashboard' ) );
+		exit;
+	}
+}
+add_action( 'admin_init', 'saiap_redirect_scheduler_to_dashboard', 5 );
 
 /**
  * Plugin deactivation
@@ -115,6 +182,12 @@ function saiap_get_server_host() {
 // Include onboarding functionality
 require_once plugin_dir_path( __FILE__ ) . 'includes/onboarding.php';
 
+// Include trial management functionality
+require_once plugin_dir_path( __FILE__ ) . 'includes/trial.php';
+
+// Include onboarding wizard for empty sites
+require_once plugin_dir_path( __FILE__ ) . 'includes/onboarding-wizard.php';
+
 // Include post generation functionality
 require_once plugin_dir_path( __FILE__ ) . 'includes/generate.php';
 
@@ -148,6 +221,81 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/taxonomy.php';
 // Include images functionality (image search/select)
 require_once plugin_dir_path( __FILE__ ) . 'includes/images.php';
 
+// Include dashboard functionality
+require_once plugin_dir_path( __FILE__ ) . 'includes/dashboard.php';
+
+// Include global admin banner (shows on ALL admin pages)
+require_once plugin_dir_path( __FILE__ ) . 'includes/global-banner.php';
+
+// Include WordPress dashboard widget (admin homepage)
+require_once plugin_dir_path( __FILE__ ) . 'includes/dashboard-widget.php';
+
+/**
+ * Add custom action links to the plugins page row.
+ *
+ * @param array $links Existing plugin action links.
+ * @return array Modified action links.
+ */
+function saiap_plugin_action_links( $links ) {
+	$scenario = saiap_get_user_scenario();
+
+	// Always add Settings link first.
+	$settings_link = sprintf(
+		'<a href="%s">%s</a>',
+		admin_url( 'admin.php?page=saiap' ),
+		__( 'Settings', 'clearpost-simple-ai-auto-post' )
+	);
+
+	// Add trial/status link based on scenario.
+	$status_link = '';
+
+	switch ( $scenario ) {
+		case 'no_trial_no_keys':
+		case 'no_trial_has_keys':
+			$status_link = sprintf(
+				'<a href="%s" style="color: #6366f1; font-weight: 500;">%s</a>',
+				admin_url( 'admin.php?page=saiap&tab=dashboard' ),
+				__( 'Start Free Trial', 'clearpost-simple-ai-auto-post' )
+			);
+			break;
+
+		case 'active_trial':
+			$days = saiap_get_trial_days_remaining();
+			$status_link = sprintf(
+				'<span style="color: #22c55e;">%s</span>',
+				sprintf(
+					/* translators: %d: number of days remaining */
+					__( 'Trial: %d days left', 'clearpost-simple-ai-auto-post' ),
+					$days
+				)
+			);
+			break;
+
+		case 'expired_trial':
+			$status_link = sprintf(
+				'<span style="color: #f59e0b; font-weight: 500;">%s</span>',
+				__( 'Trial Expired', 'clearpost-simple-ai-auto-post' )
+			);
+			break;
+
+		case 'paid':
+			$status_link = sprintf(
+				'<span style="color: #22c55e;">%s</span>',
+				__( 'Active', 'clearpost-simple-ai-auto-post' )
+			);
+			break;
+	}
+
+	// Build new links array.
+	$new_links = array( 'settings' => $settings_link );
+	if ( ! empty( $status_link ) ) {
+		$new_links['status'] = $status_link;
+	}
+
+	return array_merge( $new_links, $links );
+}
+add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), 'saiap_plugin_action_links' );
+
 /**
  * Register settings
  */
@@ -161,7 +309,7 @@ function saiap_register_settings() {
 
 	// OpenAI settings
 	add_option( 'saiap_openai_api_key', '' );
-	add_option( 'saiap_openai_model', 'gpt-5.1' );
+	add_option( 'saiap_openai_model', 'gpt-5.2' );
 
 	// Anthropic settings
 	add_option( 'saiap_anthropic_api_key', '' );
@@ -192,9 +340,9 @@ function saiap_register_settings() {
 	add_option( 'saiap_context_post_limit', '50' );
 	add_option( 'saiap_context_post_age', '365' ); // days
 
-	// Notifications defaults
+	// Notifications defaults - enabled by default for new installs
 	$admin_email_default = get_option( 'admin_email', '' );
-	add_option( 'saiap_notify_on_schedule', 'no' );
+	add_option( 'saiap_notify_on_schedule', 'yes' );
 	add_option( 'saiap_notify_recipients', $admin_email_default );
 
 	register_setting(
@@ -309,7 +457,7 @@ function saiap_register_settings() {
 		array(
 			'type'              => 'string',
 			'sanitize_callback' => 'sanitize_text_field',
-			'default'           => 'gpt-5.1',
+			'default'           => 'gpt-5.2',
 		)
 	);
 
@@ -363,6 +511,10 @@ function saiap_register_settings() {
 }
 add_action( 'admin_init', 'saiap_register_settings' );
 
+// Trial state management - run once per request to keep state current.
+add_action( 'admin_init', 'saiap_maybe_expire_trial' );
+add_action( 'admin_init', 'saiap_check_version_update_notice' );
+
 /**
  * Render nonce field used in multiple forms
  */
@@ -393,6 +545,18 @@ function saiap_enqueue_admin_scripts( $hook ) {
 	// Enqueue admin CSS
 	$admin_css_version = filemtime( plugin_dir_path( __FILE__ ) . 'assets/css/admin.css' );
 	wp_enqueue_style( 'saiap-admin', plugin_dir_url( __FILE__ ) . 'assets/css/admin.css', array( 'saiap-design-system' ), $admin_css_version );
+
+	// Enqueue dashboard CSS
+	$dashboard_css_version = filemtime( plugin_dir_path( __FILE__ ) . 'assets/css/dashboard.css' );
+	wp_enqueue_style( 'saiap-dashboard', plugin_dir_url( __FILE__ ) . 'assets/css/dashboard.css', array( 'saiap-admin' ), $dashboard_css_version );
+
+	// Enqueue trial CSS (for welcome hero, CTAs, badges, paywalls)
+	$trial_css_version = filemtime( plugin_dir_path( __FILE__ ) . 'assets/css/trial.css' );
+	wp_enqueue_style( 'saiap-trial', plugin_dir_url( __FILE__ ) . 'assets/css/trial.css', array( 'saiap-admin' ), $trial_css_version );
+
+	// Enqueue dashboard JS
+	$dashboard_js_version = filemtime( plugin_dir_path( __FILE__ ) . 'assets/js/dashboard.js' );
+	wp_enqueue_script( 'saiap-dashboard-js', plugin_dir_url( __FILE__ ) . 'assets/js/dashboard.js', array( 'jquery' ), $dashboard_js_version, true );
 
 	// Enqueue admin JS
 	$admin_js_version = filemtime( plugin_dir_path( __FILE__ ) . 'assets/js/admin.js' );
@@ -429,7 +593,7 @@ function saiap_enqueue_admin_scripts( $hook ) {
 		'saiapAdmin',
 		array(
 			'ajaxurl'            => admin_url( 'admin-ajax.php' ),
-	
+			'adminUrl'           => admin_url(),
 			'restNonce'          => wp_create_nonce( 'wp_rest' ),
 			'licenseKey'         => get_option( 'saiap_license_key', '' ),
 			'promptHistoryNonce' => wp_create_nonce( 'saiap_get_all_prompts' ),
@@ -440,6 +604,9 @@ function saiap_enqueue_admin_scripts( $hook ) {
 			'inlineImagesNonce'  => wp_create_nonce( 'saiap_inline_images_status' ),
 			'schedulerNonce'     => wp_create_nonce( 'saiap_scheduler_nonce' ),
 			'trackingNonce'      => wp_create_nonce( 'saiap_tracking_pref' ),
+			'trialNonce'         => wp_create_nonce( 'saiap_trial_nonce' ),
+			'checkoutUrl'        => saiap_get_checkout_url(),
+			'needsWizard'        => saiap_needs_onboarding_wizard(),
 			'i18n'               => array(
 				'licenseActivated'   => __( '✓ License activated successfully!', 'clearpost-simple-ai-auto-post' ),
 				'licenseTimeout'     => __( 'License activation timed out. Please refresh the page or contact support.', 'clearpost-simple-ai-auto-post' ),
@@ -532,8 +699,12 @@ function saiap_options_page() {
 		return;
 	}
 
-	// Get the active tab
-	$default_tab = 'settings';
+	// Get the active tab - Dashboard is the default for ALL users.
+	// The Dashboard serves as the command center and shows appropriate content
+	// based on user scenario (trial welcome for new users, metrics for active users).
+	$scenario    = saiap_get_user_scenario();
+	$default_tab = 'dashboard';
+
     // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Tab navigation in admin doesn't require nonce
 	$tab = isset( $_GET['tab'] ) ? sanitize_text_field( wp_unslash( $_GET['tab'] ) ) : $default_tab;
 
@@ -557,6 +728,13 @@ function saiap_options_page() {
 		<h1><?php echo esc_html( get_admin_page_title() ); ?></h1>
 		
 		<nav class="nav-tab-wrapper">
+			<a href="?page=saiap&tab=dashboard" class="nav-tab 
+			<?php
+			if ( $tab === 'dashboard' ) :
+				?>
+				nav-tab-active<?php endif; ?>">
+				<?php esc_html_e( 'Dashboard', 'clearpost-simple-ai-auto-post' ); ?>
+			</a>
 			<a href="?page=saiap&tab=settings" class="nav-tab 
 			<?php
 			if ( $tab === 'settings' ) :
@@ -578,13 +756,10 @@ function saiap_options_page() {
 				nav-tab-active<?php endif; ?>">
 				<?php esc_html_e( 'Edit with AI', 'clearpost-simple-ai-auto-post' ); ?>
 			</a>
-			<a href="?page=saiap&tab=scheduler" class="nav-tab 
 			<?php
-			if ( $tab === 'scheduler' ) :
+			// Note: Scheduler tab removed - functionality consolidated into Dashboard tab.
+			// Legacy scheduler.php AJAX handlers and cron job remain for backward compatibility.
 				?>
-				nav-tab-active<?php endif; ?>">
-				<?php esc_html_e( 'Scheduler', 'clearpost-simple-ai-auto-post' ); ?>
-			</a>
 			<a href="?page=saiap&tab=site-context" class="nav-tab 
 			<?php
 			if ( $tab === 'site-context' ) :
@@ -603,14 +778,24 @@ function saiap_options_page() {
 		
 		<div class="tab-content">
 			<?php
-			if ( $tab === 'settings' ) {
+			// Trial CTAs are now handled by the Dashboard tab for a unified experience.
+			// Only show trial status badge for active trial users on non-Dashboard tabs.
+			if ( 'active_trial' === $scenario && 'dashboard' !== $tab ) {
+				saiap_render_trial_status_badge();
+			}
+
+			if ( $tab === 'dashboard' ) {
+				saiap_render_dashboard_tab();
+			} elseif ( $tab === 'settings' ) {
 				saiap_render_generate_tab( $post_types, $models, $current_post_type, $custom_fields, $license_key );
 			} elseif ( $tab === 'site-context' ) {
 				saiap_render_site_context_tab();
 			} elseif ( $tab === 'ai-settings' ) {
 				saiap_render_ai_settings_tab( $models );
 			} elseif ( $tab === 'scheduler' ) {
-				saiap_render_scheduler_tab();
+				// Legacy: Redirect scheduler tab to dashboard.
+				// The scheduler functionality is now part of the Dashboard SEO calendar.
+				saiap_render_dashboard_tab();
 			} elseif ( $tab === 'edit-with-ai' ) {
 				saiap_render_edit_with_ai_tab();
 			} elseif ( $tab === 'premium' ) {

@@ -75,15 +75,25 @@ function saiap_track_event( $event_name, $event_params = array() ) {
 }
 
 /**
- * Display admin notices
+ * Display admin notices for tracking consent.
+ *
+ * Note: On the plugin page (?page=saiap), tracking consent is handled by
+ * the unified onboarding flow (shown after trial start or first API key save).
+ * This notice only shows on OTHER admin pages as a fallback.
  */
 function saiap_admin_notices() {
-	// Only show if user hasn't made a choice yet
+	// Only show if user hasn't made a choice yet.
 	if ( get_option( 'saiap_tracking_consent', null ) !== null ) {
 		return;
 	}
 
-	// Only show on our plugin pages
+	// Don't show this notice on the plugin page - unified onboarding handles it there.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET['page'] ) && 'saiap' === $_GET['page'] ) {
+		return;
+	}
+
+	// Only show if the transient is set (first week after install).
 	if ( ! get_transient( 'saiap_show_tracking_notice' ) ) {
 		return;
 	}
@@ -120,6 +130,83 @@ function saiap_admin_notices() {
 	saiap_enqueue_admin_notice_script();
 }
 add_action( 'admin_notices', 'saiap_admin_notices' );
+
+/**
+ * Check if we should show the tracking consent prompt.
+ *
+ * This is shown after the user's first commitment action:
+ * - Trial path: After starting trial (on Site Context page)
+ * - API keys path: After saving first API key (on AI Settings page)
+ *
+ * @return bool Whether to show the prompt.
+ */
+function saiap_should_show_tracking_consent_prompt() {
+	// Already made a choice? Don't show.
+	if ( get_option( 'saiap_tracking_consent', null ) !== null ) {
+		return false;
+	}
+
+	// Already shown the prompt? Don't show again.
+	if ( get_option( 'saiap_tracking_prompt_shown', false ) ) {
+		return false;
+	}
+
+	return true;
+}
+
+/**
+ * Render the tracking consent prompt (unified onboarding version).
+ *
+ * This is a cleaner, more compact prompt shown after the user's first commitment.
+ */
+function saiap_render_tracking_consent_prompt() {
+	if ( ! saiap_should_show_tracking_consent_prompt() ) {
+		return;
+	}
+
+	// Note: We do NOT mark as shown here. The flag is set in the AJAX handler
+	// when the user actually clicks a button, so the prompt reappears on refresh
+	// until they make a choice.
+	?>
+	<div class="notice notice-info saiap-tracking-consent-prompt is-dismissible" id="saiap-tracking-consent-prompt">
+		<div class="saiap-tracking-consent-prompt__content">
+			<span class="dashicons dashicons-chart-bar saiap-tracking-consent-prompt__icon"></span>
+			<div class="saiap-tracking-consent-prompt__text">
+				<strong><?php esc_html_e( 'Help improve ClearPost?', 'clearpost-simple-ai-auto-post' ); ?></strong>
+				<span><?php esc_html_e( 'Share anonymous usage data to help us make the plugin better. No personal information collected.', 'clearpost-simple-ai-auto-post' ); ?></span>
+			</div>
+			<div class="saiap-tracking-consent-prompt__actions">
+				<button type="button" class="button button-primary" id="saiap-tracking-prompt-allow">
+					<?php esc_html_e( 'Yes, I\'ll help', 'clearpost-simple-ai-auto-post' ); ?>
+				</button>
+				<button type="button" class="button button-secondary" id="saiap-tracking-prompt-deny">
+					<?php esc_html_e( 'No thanks', 'clearpost-simple-ai-auto-post' ); ?>
+				</button>
+			</div>
+		</div>
+	</div>
+	<?php
+}
+
+/**
+ * AJAX handler for tracking consent prompt responses.
+ */
+function saiap_ajax_tracking_consent_prompt() {
+	check_ajax_referer( 'saiap_admin_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$consent = isset( $_POST['consent'] ) && 'allow' === $_POST['consent'] ? 'allowed' : 'denied';
+	update_option( 'saiap_tracking_consent', $consent );
+
+	// Mark as shown so the prompt doesn't reappear after user makes a choice.
+	update_option( 'saiap_tracking_prompt_shown', true );
+
+	wp_send_json_success( array( 'consent' => $consent ) );
+}
+add_action( 'wp_ajax_saiap_tracking_consent_prompt', 'saiap_ajax_tracking_consent_prompt' );
 
 /**
  * Track post generation

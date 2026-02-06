@@ -200,6 +200,11 @@ jQuery(document).ready(function($) {
                     : (response.data || 'Error saving API keys.');
                 
                 showApiMessage(messageType, message);
+                
+                // Show tracking consent prompt if this is first API key save
+                if (response.success && response.data?.show_tracking_consent) {
+                    showTrackingConsentPrompt();
+                }
             },
             error: function() {
                 if (btn) {
@@ -220,6 +225,40 @@ jQuery(document).ready(function($) {
             setTimeout(function() {
                 msgElem.style.display = 'none';
             }, 5000);
+        }
+    }
+    
+    /**
+     * Show tracking consent prompt after first API key save.
+     * Injects the prompt HTML and adds a "Now try the Generate tab" guidance after consent.
+     */
+    function showTrackingConsentPrompt() {
+        // Don't show if prompt already exists
+        if ($('#saiap-tracking-consent-prompt').length) {
+            return;
+        }
+        
+        var promptHtml = '<div class="notice notice-info saiap-tracking-consent-prompt is-dismissible" id="saiap-tracking-consent-prompt">' +
+            '<div class="saiap-tracking-consent-prompt__content">' +
+            '<span class="dashicons dashicons-chart-bar saiap-tracking-consent-prompt__icon"></span>' +
+            '<div class="saiap-tracking-consent-prompt__text">' +
+            '<strong>Help improve ClearPost?</strong> ' +
+            '<span>Share anonymous usage data to help us make the plugin better. No personal information collected.</span>' +
+            '</div>' +
+            '<div class="saiap-tracking-consent-prompt__actions">' +
+            '<button type="button" class="button button-primary" id="saiap-tracking-prompt-allow">Yes, I\'ll help</button> ' +
+            '<button type="button" class="button button-secondary" id="saiap-tracking-prompt-deny">No thanks</button>' +
+            '</div>' +
+            '</div>' +
+            '</div>';
+        
+        // Insert at the top of the settings container
+        var $container = $('.saiap-ai-settings, .wrap').first();
+        if ($container.length) {
+            $container.prepend(promptHtml);
+            
+            // Scroll to top so user sees the prompt
+            $('html, body').animate({ scrollTop: 0 }, 300);
         }
     }
 
@@ -362,6 +401,48 @@ jQuery(document).ready(function($) {
         });
     });
 
+    // Unified onboarding tracking consent prompt handlers (using event delegation for dynamically injected prompts)
+    $(document).on('click', '#saiap-tracking-prompt-allow', function() {
+        var $prompt = $('#saiap-tracking-consent-prompt');
+        $.post(ajaxurl, {
+            action: 'saiap_tracking_consent_prompt',
+            consent: 'allow',
+            nonce: saiapAdmin.nonce || ''
+        }, function() {
+            handleTrackingConsentComplete($prompt);
+        });
+    });
+
+    $(document).on('click', '#saiap-tracking-prompt-deny', function() {
+        var $prompt = $('#saiap-tracking-consent-prompt');
+        $.post(ajaxurl, {
+            action: 'saiap_tracking_consent_prompt',
+            consent: 'deny',
+            nonce: saiapAdmin.nonce || ''
+        }, function() {
+            handleTrackingConsentComplete($prompt);
+        });
+    });
+    
+    /**
+     * Handle post-consent actions: fade out prompt and show guidance on AI Settings page.
+     */
+    function handleTrackingConsentComplete($prompt) {
+        // Check if we're on the AI Settings tab (API keys path)
+        var isApiKeysPath = window.location.search.indexOf('tab=ai-settings') !== -1;
+        
+        if (isApiKeysPath) {
+            // Replace prompt with guidance to Generate tab
+            var guidanceHtml = '<div class="notice notice-success saiap-next-step-guidance" id="saiap-next-step-guidance">' +
+                '<p><strong>You\'re all set!</strong> ' +
+                '<a href="' + window.location.pathname + '?page=saiap&tab=generate">Now try the Generate tab →</a></p>' +
+                '</div>';
+            $prompt.replaceWith(guidanceHtml);
+        } else {
+            $prompt.fadeOut(300);
+        }
+    }
+
     // Generate tab CTA show/dismiss logic using sessionStorage
     (function initGenerateCta() {
         try {
@@ -381,4 +462,174 @@ jQuery(document).ready(function($) {
             // no-op if sessionStorage is unavailable
         }
     })();
+
+    // Trial start button handler (works on plugin page and anywhere the button appears)
+    $(document).on('click', '.saiap-start-trial-btn', function(e) {
+        e.preventDefault();
+        e.stopPropagation(); // Prevent event bubbling
+        
+        console.log('Trial button clicked'); // Debug log
+
+        var $btn = $(this);
+        var originalText = $btn.text();
+
+        // Check if saiapAdmin is available
+        if (typeof saiapAdmin === 'undefined') {
+            console.error('saiapAdmin is not defined. Make sure admin.js is properly loaded and localized.');
+            var configError = 'Error: Configuration not loaded. Please refresh the page and try again.';
+            try {
+                alert(configError);
+            } catch (e) {
+                console.error(configError);
+            }
+            return;
+        }
+        
+        // Check if nonce is available
+        if (!saiapAdmin.trialNonce) {
+            console.error('Trial nonce is missing. The page may need to be refreshed.');
+            var nonceError = 'Security token missing. Please refresh the page and try again.';
+            try {
+                alert(nonceError);
+            } catch (e) {
+                console.error(nonceError);
+            }
+            return;
+        }
+
+        // Disable button and show loading state
+        $btn.prop('disabled', true).text('Starting trial...');
+
+        $.ajax({
+            url: saiapAdmin.ajaxurl || ajaxurl,
+            type: 'POST',
+            dataType: 'json',
+            data: {
+                action: 'saiap_start_trial',
+                nonce: saiapAdmin.trialNonce || '',
+                email: '' // Email is optional
+            },
+            success: function(response) {
+                console.log('Trial start response:', response); // Debug log
+
+                // Handle case where response might be a string (nonce failure returns -1)
+                if (typeof response === 'string' && response === '-1') {
+                    console.error('Nonce verification failed');
+                    alert('Security check failed. Please refresh the page and try again.');
+                    $btn.prop('disabled', false).text(originalText);
+                    return;
+                }
+
+                if (response && response.success) {
+                    // Check if wizard should be shown (always true for plugin-first trials now)
+                    if (response.data && response.data.show_wizard) {
+                        // Show the onboarding wizard with prefill data
+                        $btn.prop('disabled', false).text(originalText);
+                        if (typeof window.saiapShowOnboardingWizard === 'function') {
+                            // Pass prefill data to wizard
+                            var prefillData = response.data.prefill_data || null;
+                            window.saiapShowOnboardingWizard(prefillData);
+                        } else {
+                            console.error('Onboarding wizard not available');
+                            alert('Please refresh the page and try again.');
+                        }
+                        return;
+                    }
+
+                    // Success! Redirect to Dashboard with trial_started flag for tracking consent
+                    window.location.href = 'admin.php?page=saiap&tab=dashboard&trial_started=1';
+                } else {
+                    // Show error message
+                    var message = 'Failed to start trial. Please try again.';
+                    
+                    if (response && response.data) {
+                        if (response.data.message) {
+                            message = response.data.message;
+                        } else if (typeof response.data === 'string') {
+                            message = response.data;
+                        }
+                    } else if (typeof response === 'string') {
+                        message = response;
+                    }
+                    
+                    console.error('Trial start failed:', response);
+                    
+                    // Show error message - try alert first, then fallback to on-page notice
+                    try {
+                        alert(message);
+                    } catch (e) {
+                        console.error('Alert blocked, showing on-page error');
+                        // Create a notice element near the button
+                        var $errorNotice = $('<div class="notice notice-error is-dismissible" style="margin: 10px 0;"><p>' + message + '</p></div>');
+                        $btn.closest('.saiap-trial-welcome-hero__actions, .saiap-dashboard').prepend($errorNotice);
+                        
+                        // Auto-dismiss after 10 seconds
+                        setTimeout(function() {
+                            $errorNotice.fadeOut(function() {
+                                $(this).remove();
+                            });
+                        }, 10000);
+                    }
+                    
+                    $btn.prop('disabled', false).text(originalText);
+                }
+            },
+            error: function(xhr, status, error) {
+                console.error('Trial start AJAX error:', {
+                    status: status,
+                    error: error,
+                    xhr: xhr,
+                    responseText: xhr.responseText,
+                    statusCode: xhr.status
+                });
+                
+                var errorMessage = 'Network error. Please check your connection and try again.';
+                
+                // Try to parse error response if available
+                if (xhr.responseText) {
+                    // Check if it's a nonce failure (-1)
+                    if (xhr.responseText.trim() === '-1') {
+                        errorMessage = 'Security check failed. Please refresh the page and try again.';
+                    } else {
+                        try {
+                            var errorResponse = JSON.parse(xhr.responseText);
+                            if (errorResponse && errorResponse.data) {
+                                if (errorResponse.data.message) {
+                                    errorMessage = errorResponse.data.message;
+                                } else if (typeof errorResponse.data === 'string') {
+                                    errorMessage = errorResponse.data;
+                                }
+                            } else if (errorResponse && errorResponse.message) {
+                                errorMessage = errorResponse.message;
+                            }
+                        } catch (e) {
+                            // If parsing fails, check if responseText contains useful info
+                            if (xhr.responseText.length < 200) {
+                                errorMessage = 'Error: ' + xhr.responseText.substring(0, 100);
+                            }
+                        }
+                    }
+                }
+                
+                // Show error message - try alert first, then fallback to on-page notice
+                try {
+                    alert(errorMessage);
+                } catch (e) {
+                    console.error('Alert blocked, showing on-page error');
+                    // Create a notice element near the button
+                    var $errorNotice = $('<div class="notice notice-error is-dismissible" style="margin: 10px 0;"><p>' + errorMessage + '</p></div>');
+                    $btn.closest('.saiap-trial-welcome-hero__actions, .saiap-dashboard').prepend($errorNotice);
+                    
+                    // Auto-dismiss after 10 seconds
+                    setTimeout(function() {
+                        $errorNotice.fadeOut(function() {
+                            $(this).remove();
+                        });
+                    }, 10000);
+                }
+                
+                $btn.prop('disabled', false).text(originalText);
+            }
+        });
+    });
 });

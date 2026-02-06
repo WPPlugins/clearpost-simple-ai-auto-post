@@ -69,7 +69,26 @@ function saiap_render_site_context_tab() {
 	// Format the last updated date
 	$last_updated_formatted = $last_updated ? date_i18n( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $last_updated ) : __( 'Never', 'clearpost-simple-ai-auto-post' );
 
+	// Show tracking consent prompt if user just started trial.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET['trial_started'] ) && '1' === $_GET['trial_started'] ) {
+		if ( function_exists( 'saiap_render_tracking_consent_prompt' ) ) {
+			saiap_render_tracking_consent_prompt();
+		}
+	}
+
+	// Check if context was auto-loaded from checkout flow
+	$context_auto_loaded = get_option( 'saiap_context_auto_loaded', false );
+
 	?>
+	<?php if ( $context_auto_loaded ) : ?>
+	<div class="notice notice-success" style="margin: 0 0 20px 0; padding: 12px 16px; border-left: 4px solid #46b450;">
+		<p style="margin: 0;">
+			<strong><?php esc_html_e( 'Your site has been analyzed!', 'clearpost-simple-ai-auto-post' ); ?></strong>
+			<?php esc_html_e( 'We pre-generated your context during checkout. You can refine it below or start generating content right away.', 'clearpost-simple-ai-auto-post' ); ?>
+		</p>
+	</div>
+	<?php endif; ?>
 	<div class="container">
 		<div class="row">
 			<div class="col col-12">
@@ -1084,10 +1103,9 @@ function saiap_ajax_update_context() {
 		return;
 	}
 
-	// If no license key exists, abort early so free users don't trigger remote calls that always fail.
-	$license_key = get_option( 'saiap_license_key' );
-	if ( empty( $license_key ) ) {
-		wp_send_json_error( 'License key not found' );
+	// Check if user has premium access (license key or active trial).
+	if ( ! saiap_has_premium_access() ) {
+		wp_send_json_error( 'Premium access required (license key or active trial)' );
 		return;
 	}
 
@@ -1135,7 +1153,7 @@ function saiap_ajax_update_context() {
 			unset( $result['sync_result'] );
 		}
 
-		if ( ! empty( $license_key ) && function_exists( 'saiap_premium_onboarding_mark_step_complete' ) ) {
+		if ( function_exists( 'saiap_premium_onboarding_mark_step_complete' ) ) {
 			saiap_premium_onboarding_mark_step_complete( 1 );
 		}
 

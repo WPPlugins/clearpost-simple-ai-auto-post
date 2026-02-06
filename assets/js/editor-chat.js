@@ -21,14 +21,22 @@ const { registerPlugin } = plugins;
  * AI Editor Chat Component
  */
 const EditorChatComponent = () => {
-	const [messages, setMessages] = useState([
+	// Default welcome message
+	const defaultMessages = [
 		{
 			message: "Hi! I'm your AI editor assistant. I can help you improve your content. Try asking me to make something more engaging, add a conclusion, or fix the tone.",
 			sentTime: "just now",
 			sender: "AI Assistant",
 			direction: "incoming"
 		}
-	]);
+	];
+
+	// Use pre-populated messages if provided (for screenshots/demos), otherwise use default
+	const initialMessages = window.saiapEditorChat?.initialMessages?.length > 0
+		? window.saiapEditorChat.initialMessages
+		: defaultMessages;
+
+	const [messages, setMessages] = useState(initialMessages);
 	const [isTyping, setIsTyping] = useState(false);
 	const [inputValue, setInputValue] = useState('');
 	const [selectedModel, setSelectedModel] = useState('');

@@ -353,9 +353,10 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
  * @param string $model The AI model to use
  * @param string $provider The AI provider (openai or anthropic)
  * @param string $type_key Optional post type map key to guide generation
+ * @param string $content_brief Optional content brief with structure and image hints
  * @return array Generated content with title, content, link and link title; may include additional meta such as inline image tasks
  */
-function saiap_generate_post_content( $prompt, $model = 'gpt-5.1', $provider = 'openai', $type_key = '' ) {
+function saiap_generate_post_content( $prompt, $model = 'gpt-5.1', $provider = 'openai', $type_key = '', $content_brief = '' ) {
 	// Prepare the request data
 	$request_data = array(
 		'model'      => $model,
@@ -373,10 +374,15 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.1', $provider = '
 	if ( ! empty( $type_key ) ) {
 		$request_data['type_key'] = $type_key;
 	}
+	if ( ! empty( $content_brief ) ) {
+		$request_data['content_brief'] = $content_brief;
+	}
 
-	// For users with premium license keys, try premium API first. If it fails due to auth, fall back to local API
+	// For users with premium license keys or active trials, try premium API first.
+	// If it fails due to auth, fall back to local API.
 	$license_key = get_option( 'saiap_license_key', '' );
-	if ( ! empty( $license_key ) ) {
+	$has_premium_access = ! empty( $license_key ) || ( function_exists( 'saiap_has_active_trial' ) && saiap_has_active_trial() );
+	if ( $has_premium_access ) {
 		try {
 			return saiap_generate_premium_content( $request_data, $provider );
 		} catch ( Exception $e ) {
@@ -395,17 +401,46 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.1', $provider = '
 	$api_key = '';
 
 	if ( $provider === 'anthropic' ) {
-		// Request to Anthropic API
+		// Request to Anthropic API using structured outputs (tool_use)
 		$api_key = get_option( 'saiap_anthropic_api_key' );
 
 		if ( empty( $api_key ) ) {
 			throw new Exception( 'Anthropic API key is required. Please enter your API key in the settings.' );
 		}
 
+		// Define the post generation tool schema
+		$post_tool_schema = array(
+			'type'          => 'custom',
+			'name'          => 'generate_post',
+			'description'   => 'Generate a WordPress blog post with title, Gutenberg content, and optional reference link.',
+			'input_schema'  => array(
+				'type'       => 'object',
+				'properties' => array(
+					'title'     => array(
+						'type'        => 'string',
+						'description' => 'The post title. Should be engaging and SEO-friendly.',
+					),
+					'content'   => array(
+						'type'        => 'string',
+						'description' => 'The full post content as valid Gutenberg blocks. Use wp:paragraph, wp:heading, wp:table, etc. Do NOT use markdown.',
+					),
+					'link'      => array(
+						'type'        => 'string',
+						'description' => 'A relevant external resource URL for further reading. Leave empty string if not applicable.',
+					),
+					'linkTitle' => array(
+						'type'        => 'string',
+						'description' => 'The anchor text for the external link. Leave empty string if link is empty.',
+					),
+				),
+				'required'   => array( 'title', 'content', 'link', 'linkTitle' ),
+			),
+		);
+
 		// Extract system message for Anthropic API format
 		$system_content = '';
 		$anthropic_messages = array();
-		
+
 		foreach ( $request_data['messages'] as $message ) {
 			if ( $message['role'] === 'system' ) {
 				$system_content = $message['content'];
@@ -414,10 +449,16 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.1', $provider = '
 			}
 		}
 
-		// Prepare request body for Anthropic
+		// Prepare request body for Anthropic with tool_use
 		$anthropic_request_data = array(
-			'model'      => $request_data['model'],
-			'messages'   => $anthropic_messages,
+			'model'       => $request_data['model'],
+			'messages'    => $anthropic_messages,
+			'tools'       => array(
+				array( 'type' => 'web_search_20250305', 'name' => 'web_search' ),
+				$post_tool_schema,
+			),
+			'tool_choice' => array( 'type' => 'tool', 'name' => 'generate_post' ),
+			'max_tokens'  => 8192,
 		);
 
 		// Add system parameter if we have system content
@@ -460,19 +501,71 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.1', $provider = '
 		$body = wp_remote_retrieve_body( $response );
 		$data = json_decode( $body, true );
 
-		if ( ! $data || ! isset( $data['content'][0]['text'] ) ) {
+		// Extract structured output from tool_use block
+		$structured_output = null;
+		if ( isset( $data['content'] ) && is_array( $data['content'] ) ) {
+			foreach ( $data['content'] as $content_block ) {
+				if (
+					isset( $content_block['type'] ) &&
+					'tool_use' === $content_block['type'] &&
+					isset( $content_block['name'] ) &&
+					'generate_post' === $content_block['name'] &&
+					isset( $content_block['input'] )
+				) {
+					$structured_output = $content_block['input'];
+					break;
+				}
+			}
+		}
+
+		if ( $structured_output && isset( $structured_output['title'] ) && isset( $structured_output['content'] ) ) {
+			// Successfully got structured output
+			return array(
+				'title'     => sanitize_text_field( $structured_output['title'] ),
+				'content'   => $structured_output['content'],
+				'link'      => isset( $structured_output['link'] ) ? esc_url_raw( $structured_output['link'] ) : '',
+				'linkTitle' => isset( $structured_output['linkTitle'] ) ? sanitize_text_field( $structured_output['linkTitle'] ) : '',
+			);
+		}
+
+		// Fallback: try to get text content for regex parsing
+		if ( isset( $data['content'][0]['text'] ) ) {
+			$content = $data['content'][0]['text'];
+		} else {
 			throw new Exception( 'Invalid response from Anthropic API. Please check your API key and try again.' );
 		}
 
-		$content = $data['content'][0]['text'];
-
 	} elseif ( $provider === 'gemini' ) {
-		// Request to Gemini API
+		// Request to Gemini API using structured outputs (responseSchema)
 		$api_key = get_option( 'saiap_gemini_api_key' );
 
 		if ( empty( $api_key ) ) {
 			throw new Exception( 'Gemini API key is required. Please enter your API key in the settings.' );
 		}
+
+		// Define the post generation schema (Gemini uses UPPERCASE types)
+		$post_schema = array(
+			'type'       => 'OBJECT',
+			'properties' => array(
+				'title'     => array(
+					'type'        => 'STRING',
+					'description' => 'The post title. Should be engaging and SEO-friendly.',
+				),
+				'content'   => array(
+					'type'        => 'STRING',
+					'description' => 'The full post content as valid Gutenberg blocks. Use wp:paragraph, wp:heading, wp:table, etc. Do NOT use markdown.',
+				),
+				'link'      => array(
+					'type'        => 'STRING',
+					'description' => 'A relevant external resource URL for further reading. Leave empty string if not applicable.',
+				),
+				'linkTitle' => array(
+					'type'        => 'STRING',
+					'description' => 'The anchor text for the external link. Leave empty string if link is empty.',
+				),
+			),
+			'required'   => array( 'title', 'content', 'link', 'linkTitle' ),
+		);
 
 		// Convert messages to Gemini format
 		$gemini_messages = array();
@@ -509,13 +602,15 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.1', $provider = '
 			}
 		}
 
-		// Prepare Gemini request body
+		// Prepare Gemini request body with structured output
 		$gemini_request = array(
 			'contents'         => $gemini_messages,
 			'generationConfig' => array(
-				'temperature'     => 0.7,
-				'topP'            => 0.95,
-				'topK'            => 40,
+				'responseMimeType' => 'application/json',
+				'responseSchema'   => $post_schema,
+				'temperature'      => 0.7,
+				'topP'             => 0.95,
+				'topK'             => 40,
 			),
 		);
 
@@ -568,73 +663,140 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.1', $provider = '
 			throw new Exception( 'Invalid response from Gemini API. Please check your API key and try again.' );
 		}
 
-		$content = $data['candidates'][0]['content']['parts'][0]['text'];
+		$json_text = $data['candidates'][0]['content']['parts'][0]['text'];
 
-    } elseif ( $provider === 'openai' ) {
-        // Request to OpenAI Responses API
-        $api_key = get_option( 'saiap_openai_api_key' );
+		// Parse the JSON response
+		$structured_output = json_decode( $json_text, true );
+		if ( $structured_output && isset( $structured_output['title'] ) && isset( $structured_output['content'] ) ) {
+			// Successfully got structured output
+			return array(
+				'title'     => sanitize_text_field( $structured_output['title'] ),
+				'content'   => $structured_output['content'],
+				'link'      => isset( $structured_output['link'] ) ? esc_url_raw( $structured_output['link'] ) : '',
+				'linkTitle' => isset( $structured_output['linkTitle'] ) ? sanitize_text_field( $structured_output['linkTitle'] ) : '',
+			);
+		}
 
-        if ( empty( $api_key ) ) {
-            throw new Exception( 'OpenAI API key is required. Please enter your API key in the settings.' );
-        }
+		// Fallback to regex parsing if JSON parsing fails
+		$content = $json_text;
 
-        // Convert messages to Responses API input format
-        $input = array();
-        foreach ( $request_data['messages'] as $m ) {
-            $input[] = array(
-                'role'    => $m['role'],
-                'content' => array(
-                    array( 'type' => 'input_text', 'text' => $m['content'] ),
-                ),
-            );
-        }
+	} elseif ( $provider === 'openai' ) {
+		// Request to OpenAI Responses API using structured outputs (json_schema)
+		$api_key = get_option( 'saiap_openai_api_key' );
 
-        $response = wp_remote_post(
-            'https://api.openai.com/v1/responses',
-            array(
-                'headers' => array(
-                    'Authorization' => 'Bearer ' . $api_key,
-                    'Content-Type'  => 'application/json',
-                ),
-                'body'    => wp_json_encode( array(
-                    'model' => $request_data['model'],
-                    'tools' => array( array( 'type' => 'web_search' ) ),
-                    'input' => $input,
-                ) ),
-                'timeout' => 180,
-            )
-        );
+		if ( empty( $api_key ) ) {
+			throw new Exception( 'OpenAI API key is required. Please enter your API key in the settings.' );
+		}
 
-        if ( is_wp_error( $response ) ) {
-            throw new Exception( esc_html( $response->get_error_message() ) );
-        }
+		// Define the post generation schema
+		$post_schema = array(
+			'type'       => 'object',
+			'properties' => array(
+				'title'     => array(
+					'type'        => 'string',
+					'description' => 'The post title. Should be engaging and SEO-friendly.',
+				),
+				'content'   => array(
+					'type'        => 'string',
+					'description' => 'The full post content as valid Gutenberg blocks. Use wp:paragraph, wp:heading, wp:table, etc. Do NOT use markdown.',
+				),
+				'link'      => array(
+					'type'        => 'string',
+					'description' => 'A relevant external resource URL for further reading. Leave empty string if not applicable.',
+				),
+				'linkTitle' => array(
+					'type'        => 'string',
+					'description' => 'The anchor text for the external link. Leave empty string if link is empty.',
+				),
+			),
+			'required'             => array( 'title', 'content', 'link', 'linkTitle' ),
+			'additionalProperties' => false,
+		);
 
-        $status_code = wp_remote_retrieve_response_code( $response );
-        if ( $status_code !== 200 ) {
-            $error_message = 'OpenAI API error: ';
-            $body          = wp_remote_retrieve_body( $response );
-            $data          = json_decode( $body, true );
+		// Convert messages to Responses API input format
+		$input = array();
+		foreach ( $request_data['messages'] as $m ) {
+			$input[] = array(
+				'role'    => $m['role'],
+				'content' => array(
+					array( 'type' => 'input_text', 'text' => $m['content'] ),
+				),
+			);
+		}
 
-            if ( isset( $data['error']['message'] ) ) {
-                $error_message .= sanitize_text_field( $data['error']['message'] );
-            } else {
-                $error_message .= 'HTTP status ' . $status_code;
-            }
+		$response = wp_remote_post(
+			'https://api.openai.com/v1/responses',
+			array(
+				'headers' => array(
+					'Authorization' => 'Bearer ' . $api_key,
+					'Content-Type'  => 'application/json',
+				),
+				'body'    => wp_json_encode(
+					array(
+						'model' => $request_data['model'],
+						'tools' => array( array( 'type' => 'web_search' ) ),
+						'input' => $input,
+						'text'  => array(
+							'format' => array(
+								'type'   => 'json_schema',
+								'name'   => 'generate_post',
+								'schema' => $post_schema,
+								'strict' => true,
+							),
+						),
+					)
+				),
+				'timeout' => 180,
+			)
+		);
 
-            throw new Exception( esc_html( $error_message ) );
-        }
+		if ( is_wp_error( $response ) ) {
+			throw new Exception( esc_html( $response->get_error_message() ) );
+		}
 
-        $body = wp_remote_retrieve_body( $response );
-        $data = json_decode( $body, true );
+		$status_code = wp_remote_retrieve_response_code( $response );
+		if ( $status_code !== 200 ) {
+			$error_message = 'OpenAI API error: ';
+			$body          = wp_remote_retrieve_body( $response );
+			$data          = json_decode( $body, true );
 
-        // Responses API returns output_text or output tree
-        if ( isset( $data['output_text'] ) && is_string( $data['output_text'] ) && $data['output_text'] !== '' ) {
-            $content = $data['output_text'];
-        } elseif ( isset( $data['output'][0]['content'][0]['text'] ) && is_string( $data['output'][0]['content'][0]['text'] ) ) {
-            $content = $data['output'][0]['content'][0]['text'];
-        } else {
-            throw new Exception( 'Invalid response from OpenAI Responses API. Please check your API key and try again.' );
-        }
+			if ( isset( $data['error']['message'] ) ) {
+				$error_message .= sanitize_text_field( $data['error']['message'] );
+			} else {
+				$error_message .= 'HTTP status ' . $status_code;
+			}
+
+			throw new Exception( esc_html( $error_message ) );
+		}
+
+		$body = wp_remote_retrieve_body( $response );
+		$data = json_decode( $body, true );
+
+		// Responses API returns output_text or output tree
+		$json_text = '';
+		if ( isset( $data['output_text'] ) && is_string( $data['output_text'] ) && $data['output_text'] !== '' ) {
+			$json_text = $data['output_text'];
+		} elseif ( isset( $data['output'][0]['content'][0]['text'] ) && is_string( $data['output'][0]['content'][0]['text'] ) ) {
+			$json_text = $data['output'][0]['content'][0]['text'];
+		}
+
+		if ( ! empty( $json_text ) ) {
+			// Parse the JSON response
+			$structured_output = json_decode( $json_text, true );
+			if ( $structured_output && isset( $structured_output['title'] ) && isset( $structured_output['content'] ) ) {
+				// Successfully got structured output
+				return array(
+					'title'     => sanitize_text_field( $structured_output['title'] ),
+					'content'   => $structured_output['content'],
+					'link'      => isset( $structured_output['link'] ) ? esc_url_raw( $structured_output['link'] ) : '',
+					'linkTitle' => isset( $structured_output['linkTitle'] ) ? sanitize_text_field( $structured_output['linkTitle'] ) : '',
+				);
+			}
+			// Fallback to regex parsing
+			$content = $json_text;
+		} else {
+			throw new Exception( 'Invalid response from OpenAI Responses API. Please check your API key and try again.' );
+		}
 	} else {
 		// Unknown provider
 		throw new Exception( 'Unknown AI provider: ' . esc_html( $provider ) . '. Please select OpenAI, Anthropic, or Gemini.' );
@@ -671,6 +833,7 @@ function saiap_get_ai_models() {
 	// Fallback bundled list used when API is unavailable
 	$fallback = array(
 		'openai'    => array(
+			'gpt-5.2'    => 'GPT-5.2',
 			'gpt-5.1'    => 'GPT-5.1',
 			'gpt-5'      => 'GPT-5',
 			'gpt-4o'     => 'GPT-4o',

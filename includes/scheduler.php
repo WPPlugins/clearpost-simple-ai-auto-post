@@ -103,7 +103,7 @@ function saiap_ajax_get_schedule() {
             'license_key' => $license_key,
             'domain'      => $domain,
         ),
-        'https://saiap.gopurposego.com/api/prompts/list'
+        SAIAP_PREMIUM_API_URL . '/api/prompts/list'
     );
 
     $response = wp_remote_get( $url, array( 'timeout' => 15 ) );
@@ -143,7 +143,7 @@ function saiap_ajax_update_prompt() {
     $license_key = get_option( 'saiap_license_key' );
     $domain = saiap_get_server_host();
 
-    $url = 'https://saiap.gopurposego.com/api/prompts/update/' . $prompt_id;
+    $url = SAIAP_PREMIUM_API_URL . '/api/prompts/update/' . $prompt_id;
     $response = wp_remote_request( $url, array(
         'method'  => 'PUT',
         'headers' => array( 'Content-Type' => 'application/json' ),
@@ -193,7 +193,7 @@ function saiap_ajax_regenerate_prompt() {
     $license_key = get_option( 'saiap_license_key' );
     $domain = saiap_get_server_host();
 
-    $url = 'https://saiap.gopurposego.com/api/prompts/regenerate/' . $prompt_id;
+    $url = SAIAP_PREMIUM_API_URL . '/api/prompts/regenerate/' . $prompt_id;
     $response = wp_remote_post( $url, array(
         'headers' => array( 'Content-Type' => 'application/json' ),
         'body'    => wp_json_encode( array(
@@ -248,7 +248,7 @@ function saiap_ajax_create_prompt() {
         $scheduled_at_datetime = ( clone $now_site )->modify( '+5 minutes' );
     }
     
-    $url = 'https://saiap.gopurposego.com/api/prompts/generate';
+    $url = SAIAP_PREMIUM_API_URL . '/api/prompts/generate';
     $response = wp_remote_post( $url, array(
         'headers' => array( 'Content-Type' => 'application/json' ),
         'body'    => wp_json_encode( array(
@@ -311,7 +311,7 @@ function saiap_ajax_generate_research() {
         $site_context_string = implode( "\n", $context_parts );
     }
 
-    $token_url = 'https://saiap.gopurposego.com/api/research/token';
+    $token_url = SAIAP_PREMIUM_API_URL . '/api/research/token';
     $token_resp = wp_remote_post( $token_url, array(
         'headers' => array( 'Content-Type' => 'application/json' ),
         'body'    => wp_json_encode( array(
@@ -330,7 +330,7 @@ function saiap_ajax_generate_research() {
     }
 
     // Fallback path: use non-streaming one-shot call when streaming is unavailable or fails
-    $url = 'https://saiap.gopurposego.com/api/research/generate';
+    $url = SAIAP_PREMIUM_API_URL . '/api/research/generate';
     $response = wp_remote_post( $url, array(
         'headers' => array( 'Content-Type' => 'application/json', 'Authorization' => 'Bearer ' . $token_body['token'] ),
         'body'    => wp_json_encode( array(
@@ -378,7 +378,7 @@ function saiap_get_research_recommendations() {
     $topics = array();
 
     if ( ! empty( $license_key ) ) {
-        $url      = 'https://saiap.gopurposego.com/api/ideas/generate';
+        $url      = SAIAP_PREMIUM_API_URL . '/api/ideas/generate';
         $response = wp_remote_post( $url, array(
             'headers' => array( 'Content-Type' => 'application/json' ),
             'body'    => wp_json_encode( array(
@@ -435,7 +435,7 @@ function saiap_ajax_get_stream_token() {
         wp_send_json_error( 'Missing license key.' );
     }
 
-    $token_url = 'https://saiap.gopurposego.com/api/research/token';
+    $token_url = SAIAP_PREMIUM_API_URL . '/api/research/token';
     $token_resp = wp_remote_post( $token_url, array(
         'headers' => array( 'Content-Type' => 'application/json' ),
         'body'    => wp_json_encode( array(
@@ -459,7 +459,7 @@ function saiap_ajax_get_stream_token() {
     wp_send_json_success( array(
         'token'    => $body['token'],
         'domain'   => $domain,
-        'base_url' => 'https://saiap.gopurposego.com',
+        'base_url' => SAIAP_PREMIUM_API_URL,
     ) );
 }
 add_action( 'wp_ajax_saiap_get_stream_token', 'saiap_ajax_get_stream_token' );
@@ -491,7 +491,7 @@ function saiap_do_generate_scheduled_post() {
             'license_key' => $license_key,
             'domain'      => $domain,
         ),
-        'https://saiap.gopurposego.com/api/prompts/list/today'
+        SAIAP_PREMIUM_API_URL . '/api/prompts/list/today'
     );
 
     $response = wp_remote_get( $url, array( 'timeout' => 15 ) );
@@ -509,6 +509,7 @@ function saiap_do_generate_scheduled_post() {
     // 2. Loop through prompts and generate posts
     foreach ( $prompts['prompts'] as $prompt ) {
         $status_to_set = 'completed';
+        $wp_post_id    = null;
         try {
             // Use default provider and model settings for generation
             $provider = get_option( 'saiap_default_provider', 'openai' );
@@ -520,11 +521,12 @@ function saiap_do_generate_scheduled_post() {
                 'model'         => $model,
                 'post_type'     => get_option( 'saiap_post_type', 'post' ),
                 'title'         => '', // Let the orchestrator generate it
-                'custom_fields' => array(), 
+                'custom_fields' => array(),
+                'content_brief' => isset( $prompt['content_brief'] ) ? $prompt['content_brief'] : '',
             );
 
             $result = saiap_orchestrate_post_creation( $args );
-            
+
             if ( is_wp_error( $result ) ) {
                 $status_to_set = 'failed';
                 /**
@@ -536,8 +538,20 @@ function saiap_do_generate_scheduled_post() {
                  */
                 do_action( 'saiap_scheduler_post_generation_failed', $prompt, $result );
             } else {
-                // On success, optionally notify via email
-                $notify = get_option( 'saiap_notify_on_schedule', 'no' );
+                // Capture post ID for calendar sync
+                if ( ! empty( $result['post_id'] ) ) {
+                    $wp_post_id = absint( $result['post_id'] );
+                }
+
+                // Set status based on whether the post was published or is a draft
+                if ( isset( $result['post_status'] ) && 'publish' === $result['post_status'] ) {
+                    $status_to_set = 'published';
+                } else {
+                    $status_to_set = 'pending_review';
+                }
+
+                // On success, optionally notify via email (default: yes for new installs)
+                $notify = get_option( 'saiap_notify_on_schedule', 'yes' );
                 if ( 'yes' === $notify && ! empty( $result['post_id'] ) ) {
                     $post_id   = absint( $result['post_id'] );
                     $post      = get_post( $post_id );
@@ -566,19 +580,26 @@ function saiap_do_generate_scheduled_post() {
                         $created = new DateTime( 'now', $tz );
                         $created_str = $created->format( 'Y-m-d H:i' );
 
+                        // Determine status label for email
+                        $post_status_label = ( isset( $result['post_status'] ) && 'publish' === $result['post_status'] )
+                            ? __( 'Published', 'clearpost-simple-ai-auto-post' )
+                            : __( 'Draft', 'clearpost-simple-ai-auto-post' );
+
                         $body_lines = array(
                             /* translators: %s: site name */
                             sprintf( __( 'Site: %s', 'clearpost-simple-ai-auto-post' ), $site_name ),
                             /* translators: %s: post title */
                             sprintf( __( 'Title: %s', 'clearpost-simple-ai-auto-post' ), $post ? $post->post_title : '' ),
                             /* translators: %s: post status */
-                            sprintf( __( 'Status: %s', 'clearpost-simple-ai-auto-post' ), __( 'Draft', 'clearpost-simple-ai-auto-post' ) ),
+                            sprintf( __( 'Status: %s', 'clearpost-simple-ai-auto-post' ), $post_status_label ),
                             /* translators: %s: created date/time */
                             sprintf( __( 'Created: %s', 'clearpost-simple-ai-auto-post' ), $created_str ),
                             /* translators: %s: edit URL */
                             sprintf( __( 'Edit link: %s', 'clearpost-simple-ai-auto-post' ), $edit_url ),
                             '',
-                            __( 'This draft was generated by ClearPost. Review, edit, and publish when ready.', 'clearpost-simple-ai-auto-post' ),
+                            ( 'publish' === ( $result['post_status'] ?? '' ) )
+                                ? __( 'This post was generated and published by ClearPost.', 'clearpost-simple-ai-auto-post' )
+                                : __( 'This draft was generated by ClearPost. Review, edit, and publish when ready.', 'clearpost-simple-ai-auto-post' ),
                         );
 
                         $email_payload = array(
@@ -621,17 +642,97 @@ function saiap_do_generate_scheduled_post() {
         }
 
         // 3. Update the prompt status on the premium service
-        $update_url = 'https://saiap.gopurposego.com/api/prompts/update/' . $prompt['id'] . '/status';
+        $update_url = SAIAP_PREMIUM_API_URL . '/api/prompts/update/' . $prompt['id'] . '/status';
+        $update_body = array(
+            'license_key' => $license_key,
+            'domain'      => $domain,
+            'status'      => $status_to_set,
+        );
+
+        // Include WordPress post ID for calendar sync
+        if ( $wp_post_id ) {
+            $update_body['wp_post_id'] = $wp_post_id;
+        }
+
         wp_remote_request( $update_url, array(
             'method'  => 'PUT',
             'headers' => array( 'Content-Type' => 'application/json' ),
-            'body'    => wp_json_encode( array(
-                'license_key' => $license_key,
-                'domain'      => $domain,
-                'status'      => $status_to_set,
-            ) ),
+            'body'    => wp_json_encode( $update_body ),
             'timeout' => 15,
         ) );
     }
 }
-add_action( 'saiap_generate_scheduled_post', 'saiap_do_generate_scheduled_post' ); 
+add_action( 'saiap_generate_scheduled_post', 'saiap_do_generate_scheduled_post' );
+
+/**
+ * Sync calendar status when a ClearPost-generated post is manually published.
+ *
+ * This hooks into WordPress post status transitions to detect when a user
+ * publishes a draft that was created by ClearPost. It then updates the
+ * calendar item status from 'pending_review' to 'published'.
+ *
+ * @since 1.3.0
+ * @param string  $new_status New post status.
+ * @param string  $old_status Old post status.
+ * @param WP_Post $post       Post object.
+ */
+function saiap_sync_calendar_on_publish( $new_status, $old_status, $post ) {
+    // Only process draft → publish transitions
+    if ( 'publish' !== $new_status || 'draft' !== $old_status ) {
+        return;
+    }
+
+    // Only process posts generated by ClearPost
+    $is_generated = get_post_meta( $post->ID, '_saiap_generated', true );
+    if ( ! $is_generated ) {
+        return;
+    }
+
+    // Need either a license key or an active trial to call the API
+    $license_key = get_option( 'saiap_license_key' );
+    $has_trial = function_exists( 'saiap_is_trial_active' ) && saiap_is_trial_active();
+
+    if ( empty( $license_key ) && ! $has_trial ) {
+        return;
+    }
+
+    $domain = saiap_get_server_host();
+
+    // Call the premium service to update calendar status by wp_post_id
+    $update_url = SAIAP_PREMIUM_API_URL . '/api/prompts/update-by-wp-post-id';
+
+    // Build request body - only include license_key if not empty
+    $request_body = array(
+        'domain'     => $domain,
+        'status'     => 'published',
+        'wp_post_id' => $post->ID,
+    );
+    if ( ! empty( $license_key ) ) {
+        $request_body['license_key'] = $license_key;
+    }
+
+    $response = wp_remote_request( $update_url, array(
+        'method'  => 'PUT',
+        'headers' => array( 'Content-Type' => 'application/json' ),
+        'body'    => wp_json_encode( $request_body ),
+        'timeout' => 15,
+    ) );
+
+    if ( is_wp_error( $response ) ) {
+        // Fail silently - this is a non-critical sync
+        return;
+    }
+
+    $body = json_decode( wp_remote_retrieve_body( $response ), true );
+    if ( ! empty( $body['updated'] ) ) {
+        /**
+         * Fires when a ClearPost-generated post is manually published and calendar is synced.
+         *
+         * @since 1.3.0
+         * @param int   $post_id Post ID that was published.
+         * @param array $body    Response from calendar sync API.
+         */
+        do_action( 'saiap_calendar_synced_on_publish', $post->ID, $body );
+    }
+}
+add_action( 'transition_post_status', 'saiap_sync_calendar_on_publish', 10, 3 );

@@ -356,15 +356,15 @@ jQuery(document).ready(function($) {
                 <div id="saiap-context-details" style="display: ${detailsDisplay};">
                 
                 <div class="saiap-context-section">
-                    <h4>${saiapAdmin.i18n.keyTopics || 'Target Keywords'}</h4>
+                    <h4>${saiapAdmin.i18n.keyTopics || 'Seed Topics'}</h4>
                     <div class="saiap-context-content">
                         <div class="saiap-view-mode saiap-topics-view">
-                            ${context.topics ? renderTopicsList(context.topics) : '<p>No keywords found.</p>'}
+                            ${context.topics ? renderTopicsList(context.topics) : '<p>No seed topics found.</p>'}
                         </div>
                         <!-- Edit mode (hidden by default) -->
                         <div class="saiap-edit-mode saiap-topics-edit" style="display: none;">
                             <textarea id="saiap-topics-field" class="widefat" rows="6">${context.topics && Array.isArray(context.topics) ? context.topics.join('\n') : ''}</textarea>
-                            <p class="small-text">${saiapAdmin.i18n.oneTopicPerLine || 'Enter one keyword per line.'}</p>
+                            <p class="small-text">${saiapAdmin.i18n.oneTopicPerLine || 'Enter one topic per line.'}</p>
                         </div>
                         <div class="spacing-16">
                             <button class="saiap-edit-context secondary-button">
@@ -467,7 +467,7 @@ jQuery(document).ready(function($) {
     // Helper function to render topics list
     function renderTopicsList(topics) {
         if (!topics || !Array.isArray(topics) || topics.length === 0) {
-            return `<p>${saiapAdmin.i18n.noTopicsFound || 'No keywords found.'}</p>`;
+            return `<p>${saiapAdmin.i18n.noTopicsFound || 'No seed topics found.'}</p>`;
         }
         
         return `<ul>${topics.map(topic => `<li>${escapeHtml(topic)}</li>`).join('')}</ul>`;
@@ -951,10 +951,19 @@ jQuery(document).ready(function($) {
                                     es.close();
                                 }
                             });
-                            es.addEventListener('error', function() {
-                                // Offer a simple retry or dismiss on the job card
+                            es.addEventListener('error', function(e) {
+                                // Handle both server-sent errors (with e.data) and connection errors
                                 es.close();
-                                markJobError(jobId, 'connection lost; retry?');
+                                let msg = 'connection lost; retry?';
+                                if (e && e.data) {
+                                    try {
+                                        const d = JSON.parse(e.data);
+                                        msg = d.message || 'Error';
+                                    } catch (_) {
+                                        msg = String(e.data);
+                                    }
+                                }
+                                markJobError(jobId, msg);
                                 $(`#saiap-job-${jobId} .saiap-job-retry`).off('click').on('click', function() {
                                     $(this).hide();
                                     try {
