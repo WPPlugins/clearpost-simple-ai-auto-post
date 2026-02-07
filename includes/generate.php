@@ -401,7 +401,7 @@ add_action( 'wp_ajax_saiap_get_custom_fields_html', 'saiap_ajax_get_custom_field
 function saiap_render_generate_tab( $post_types, $models, $current_post_type, $custom_fields, $license_key ) {
 	// Get current settings
 	$current_provider        = get_option( 'saiap_default_provider', 'openai' );
-	$current_openai_model    = get_option( 'saiap_openai_model', 'gpt-5.1' );
+	$current_openai_model    = get_option( 'saiap_openai_model', 'gpt-5.2' );
 	$current_anthropic_model = get_option( 'saiap_anthropic_model', 'claude-sonnet-4-5' );
 	$current_gemini_model    = get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
 
@@ -440,7 +440,7 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 									<select name="saiap_openai_model" id="saiap-model" class="regular-text">
 										<?php
 										if ( ! array_key_exists( $current_openai_model, $models['openai'] ) ) {
-											$current_openai_model = 'gpt-5.1';
+											$current_openai_model = 'gpt-5.2';
 										}
 										foreach ( $models['openai'] as $model_id => $model_name ) :
 											?>
@@ -677,7 +677,7 @@ function saiap_save_settings_and_generate_post() {
 
 		// Get and sanitize form data for settings updates
 		update_option( 'saiap_ai_prompt', isset( $_POST['prompt'] ) ? sanitize_textarea_field( wp_unslash( $_POST['prompt'] ) ) : '' );
-		update_option( 'saiap_model', isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : 'gpt-5.1' );
+		update_option( 'saiap_model', isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : 'gpt-5.2' );
 		update_option( 'saiap_default_provider', isset( $_POST['saiap_default_provider'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_default_provider'] ) ) : 'openai' );
 		update_option( 'saiap_post_type', isset( $_POST['post_type'] ) ? sanitize_text_field( wp_unslash( $_POST['post_type'] ) ) : 'post' );
 		if ( isset( $_POST['saiap_link_field_name'] ) ) {
@@ -692,7 +692,7 @@ function saiap_save_settings_and_generate_post() {
         
 		$provider = isset( $_POST['provider'] ) ? sanitize_text_field( wp_unslash( $_POST['provider'] ) ) : get_option('saiap_default_provider', 'openai');
 		
-		$model = isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : 'gpt-5.1';
+		$model = isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : 'gpt-5.2';
 
 		$custom_fields = array();
 		if ( isset( $_POST['custom_fields'] ) && is_array( $_POST['custom_fields'] ) ) {

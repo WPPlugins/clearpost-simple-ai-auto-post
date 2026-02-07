@@ -80,7 +80,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
                 'Content-Type' => 'application/json',
             ),
             'body' => wp_json_encode( array(
-                'model' => $model ?: 'gpt-5.1',
+                'model' => $model ?: 'gpt-5.2',
                 'tools' => array( array( 'type' => 'web_search' ) ),
                 'input' => $input,
                 'text' => array(
@@ -356,7 +356,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
  * @param string $content_brief Optional content brief with structure and image hints
  * @return array Generated content with title, content, link and link title; may include additional meta such as inline image tasks
  */
-function saiap_generate_post_content( $prompt, $model = 'gpt-5.1', $provider = 'openai', $type_key = '', $content_brief = '' ) {
+function saiap_generate_post_content( $prompt, $model = 'gpt-5.2', $provider = 'openai', $type_key = '', $content_brief = '' ) {
 	// Prepare the request data
 	$request_data = array(
 		'model'      => $model,
@@ -839,6 +839,7 @@ function saiap_get_ai_models() {
 			'gpt-4o'     => 'GPT-4o',
 		),
 		'anthropic' => array(
+			'claude-opus-4-6'   => 'Claude Opus 4.6',
 			'claude-sonnet-4-5' => 'Claude Sonnet 4.5',
 			'claude-haiku-4-5'  => 'Claude Haiku 4.5',
 			'claude-opus-4-5'   => 'Claude Opus 4.5',

@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai content generator, ai writer, gpt, claude, gemini
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.1
+Stable tag: 2.0.2
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -115,7 +115,7 @@ With ClearPost, that future starts now. **[Start your 7-day free trial](https://
 
 1. Upload the `clearpost-simple-ai-auto-post` folder to the `/wp-content/plugins/` directory
 2. Activate the plugin through the 'Plugins' menu in WordPress
-3. Go to the 'AI Auto Post' Settings page to configure your AI provider API keys and other options
+3. Go to the 'ClearPost AI' Settings page to configure your AI provider API keys and other options
 
 == Frequently Asked Questions ==
 
@@ -228,6 +228,9 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.2 =
+* Fixed: Plugin now properly cleans up all options and transients on uninstall, preventing stale data from persisting after reinstall.
 
 = 2.0.1 =
 * Improved wizard prefill: AI now analyzes full page and post content instead of short excerpts.

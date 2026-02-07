@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+  <!-- Horizontal line (horizon) -->
+  <rect x="1" y="13" width="18" height="2" rx="1"/>
+  <!-- Sun body (semicircle) -->
+  <path d="M10 14c-2.8 0-5-2.2-5-5 0-2.8 2.2-5 5-5s5 2.2 5 5c0 2.8-2.2 5-5 5z" clip-path="inset(0 0 50% 0)"/>
+  <circle cx="10" cy="9" r="4"/>
+  <!-- Top ray -->
+  <rect x="9" y="1" width="2" height="3" rx="1"/>
+  <!-- Upper left ray -->
+  <rect x="3.5" y="3" width="2" height="3" rx="1" transform="rotate(-45 4.5 4.5)"/>
+  <!-- Upper right ray -->
+  <rect x="14.5" y="3" width="2" height="3" rx="1" transform="rotate(45 15.5 4.5)"/>
+  <!-- Left ray -->
+  <rect x="1" y="8" width="3" height="2" rx="1"/>
+  <!-- Right ray -->
+  <rect x="16" y="8" width="3" height="2" rx="1"/>
+</svg>
