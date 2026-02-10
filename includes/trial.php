@@ -671,10 +671,12 @@ function saiap_ajax_submit_onboarding_wizard() {
 	$niche            = isset( $_POST['niche'] ) ? sanitize_text_field( wp_unslash( $_POST['niche'] ) ) : '';
 	$target_audience  = isset( $_POST['target_audience'] ) ? sanitize_textarea_field( wp_unslash( $_POST['target_audience'] ) ) : '';
 	$seed_topics      = isset( $_POST['seed_topics'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['seed_topics'] ) ) : array();
+	$locations        = isset( $_POST['locations'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['locations'] ) ) : array();
 	$competitor_urls  = isset( $_POST['competitor_urls'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['competitor_urls'] ) ) : array();
 
 	// Filter empty values.
 	$seed_topics     = array_filter( $seed_topics );
+	$locations       = array_filter( $locations );
 	$competitor_urls = array_filter( $competitor_urls );
 
 	// Validate minimum requirements.
@@ -697,6 +699,7 @@ function saiap_ajax_submit_onboarding_wizard() {
 		'niche'            => $niche,
 		'target_audience'  => $target_audience,
 		'seed_topics'      => array_values( $seed_topics ),
+		'locations'        => array_values( $locations ),
 		'competitor_urls'  => array_values( $competitor_urls ),
 	);
 
@@ -770,10 +773,12 @@ function saiap_ajax_submit_wizard_with_license() {
 	$niche            = isset( $_POST['niche'] ) ? sanitize_text_field( wp_unslash( $_POST['niche'] ) ) : '';
 	$target_audience  = isset( $_POST['target_audience'] ) ? sanitize_textarea_field( wp_unslash( $_POST['target_audience'] ) ) : '';
 	$seed_topics      = isset( $_POST['seed_topics'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['seed_topics'] ) ) : array();
+	$locations        = isset( $_POST['locations'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['locations'] ) ) : array();
 	$competitor_urls  = isset( $_POST['competitor_urls'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['competitor_urls'] ) ) : array();
 
 	// Filter empty values.
 	$seed_topics     = array_filter( $seed_topics );
+	$locations       = array_filter( $locations );
 	$competitor_urls = array_filter( $competitor_urls );
 
 	// Validate minimum requirements.
@@ -796,6 +801,7 @@ function saiap_ajax_submit_wizard_with_license() {
 		'niche'            => $niche,
 		'target_audience'  => $target_audience,
 		'seed_topics'      => array_values( $seed_topics ),
+		'locations'        => array_values( $locations ),
 		'competitor_urls'  => array_values( $competitor_urls ),
 	);
 

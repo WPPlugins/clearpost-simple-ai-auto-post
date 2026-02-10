@@ -116,6 +116,26 @@ function saiap_render_onboarding_wizard_modal() {
 								placeholder="<?php esc_attr_e( 'e.g., small business owners looking to improve their online presence', 'clearpost-simple-ai-auto-post' ); ?>"
 							></textarea>
 						</div>
+
+						<div class="saiap-wizard__field">
+							<label for="saiap-wizard-locations" class="saiap-wizard__label">
+								<?php esc_html_e( 'Locations', 'clearpost-simple-ai-auto-post' ); ?>
+								<span class="saiap-wizard__optional"><?php esc_html_e( '(for local SEO)', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</label>
+							<p class="saiap-wizard__field-description">
+								<?php esc_html_e( 'Enter cities or areas you serve. We\'ll create location-targeted content for each.', 'clearpost-simple-ai-auto-post' ); ?>
+							</p>
+							<div class="saiap-wizard__tags-input" id="saiap-wizard-locations-container">
+								<div class="saiap-wizard__tags-list" id="saiap-wizard-locations-list"></div>
+								<input
+									type="text"
+									id="saiap-wizard-locations-input"
+									class="saiap-wizard__tags-text-input"
+									placeholder="<?php esc_attr_e( 'Type a city and press Enter...', 'clearpost-simple-ai-auto-post' ); ?>"
+								/>
+							</div>
+							<input type="hidden" id="saiap-wizard-locations" name="locations" value="" />
+						</div>
 					</div>
 
 					<!-- Section 3: Content Direction -->

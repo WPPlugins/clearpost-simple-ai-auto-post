@@ -15,6 +15,7 @@
         $form: null,
         $submitBtn: null,
         seedTopics: [],
+        locations: [],
         isSubmitting: false,
 
         /**
@@ -75,74 +76,111 @@
          */
         initTagInput: function() {
             var self = this;
-            var $input = $('#saiap-wizard-seed-topics-input');
-            var $list = $('#saiap-wizard-seed-topics-list');
-            var $hidden = $('#saiap-wizard-seed-topics');
 
-            $input.on('keydown', function(e) {
+            // Seed topics tag input
+            var $topicsInput = $('#saiap-wizard-seed-topics-input');
+            var $topicsList = $('#saiap-wizard-seed-topics-list');
+            var $topicsHidden = $('#saiap-wizard-seed-topics');
+
+            $topicsInput.on('keydown', function(e) {
                 if (e.key === 'Enter' || e.key === ',') {
                     e.preventDefault();
-                    var value = $.trim($input.val().replace(/,/g, ''));
+                    var value = $.trim($topicsInput.val().replace(/,/g, ''));
 
                     if (value) {
-                        if (self.addTopic(value, $list, $hidden)) {
-                            $input.val('');
+                        if (self.addTag(value, self.seedTopics, $topicsList, $topicsHidden)) {
+                            $topicsInput.val('');
                         }
                     }
                 }
 
                 // Backspace to remove last tag
-                if (e.key === 'Backspace' && !$input.val() && self.seedTopics.length) {
-                    self.removeTopic(self.seedTopics.length - 1, $list, $hidden);
+                if (e.key === 'Backspace' && !$topicsInput.val() && self.seedTopics.length) {
+                    self.removeTag(self.seedTopics.length - 1, self.seedTopics, $topicsList, $topicsHidden);
                 }
             });
 
             // Also add on blur if there's content
-            $input.on('blur', function() {
-                var value = $.trim($input.val().replace(/,/g, ''));
+            $topicsInput.on('blur', function() {
+                var value = $.trim($topicsInput.val().replace(/,/g, ''));
                 if (value) {
-                    if (self.addTopic(value, $list, $hidden)) {
-                        $input.val('');
+                    if (self.addTag(value, self.seedTopics, $topicsList, $topicsHidden)) {
+                        $topicsInput.val('');
                     }
                 }
             });
+
+            // Locations tag input
+            var $locationsInput = $('#saiap-wizard-locations-input');
+            var $locationsList = $('#saiap-wizard-locations-list');
+            var $locationsHidden = $('#saiap-wizard-locations');
+
+            if ($locationsInput.length) {
+                $locationsInput.on('keydown', function(e) {
+                    if (e.key === 'Enter' || e.key === ',') {
+                        e.preventDefault();
+                        var value = $.trim($locationsInput.val().replace(/,/g, ''));
+
+                        if (value) {
+                            if (self.addTag(value, self.locations, $locationsList, $locationsHidden)) {
+                                $locationsInput.val('');
+                            }
+                        }
+                    }
+
+                    // Backspace to remove last tag
+                    if (e.key === 'Backspace' && !$locationsInput.val() && self.locations.length) {
+                        self.removeTag(self.locations.length - 1, self.locations, $locationsList, $locationsHidden);
+                    }
+                });
+
+                // Also add on blur if there's content
+                $locationsInput.on('blur', function() {
+                    var value = $.trim($locationsInput.val().replace(/,/g, ''));
+                    if (value) {
+                        if (self.addTag(value, self.locations, $locationsList, $locationsHidden)) {
+                            $locationsInput.val('');
+                        }
+                    }
+                });
+            }
         },
 
         /**
-         * Add a topic tag.
+         * Add a tag to a tags array. (Generic for topics and locations)
          */
-        addTopic: function(topic, $list, $hidden) {
+        addTag: function(value, tagsArray, $list, $hidden) {
             // Check for duplicates (case-insensitive)
-            var lowerTopic = topic.toLowerCase();
-            for (var i = 0; i < this.seedTopics.length; i++) {
-                if (this.seedTopics[i].toLowerCase() === lowerTopic) {
+            var lowerValue = value.toLowerCase();
+            for (var i = 0; i < tagsArray.length; i++) {
+                if (tagsArray[i].toLowerCase() === lowerValue) {
                     return false;
                 }
             }
 
-            this.seedTopics.push(topic);
-            this.updateTopicsList($list, $hidden);
+            tagsArray.push(value);
+            this.updateTagsList(tagsArray, $list, $hidden);
             return true;
         },
 
         /**
-         * Remove a topic tag by index.
+         * Remove a tag by index from a tags array. (Generic for topics and locations)
          */
-        removeTopic: function(index, $list, $hidden) {
-            this.seedTopics.splice(index, 1);
-            this.updateTopicsList($list, $hidden);
+        removeTag: function(index, tagsArray, $list, $hidden) {
+            tagsArray.splice(index, 1);
+            this.updateTagsList(tagsArray, $list, $hidden);
         },
 
         /**
-         * Update the topics list display and hidden input.
+         * Update the tags list display and hidden input. (Generic for topics and locations)
          */
-        updateTopicsList: function($list, $hidden) {
+        updateTagsList: function(tagsArray, $list, $hidden) {
             var self = this;
             $list.empty();
 
-            this.seedTopics.forEach(function(topic, index) {
+            tagsArray.forEach(function(tag, index) {
                 var $tag = $('<span class="saiap-wizard__tag">' +
-                    '<span class="saiap-wizard__tag-text">' + self.escapeHtml(topic) + '</span>' +
+                    '<span class="saiap-wizard__tag-text">' + self.escapeHtml(tag) + '</span>' +
                     '<button type="button" class="saiap-wizard__tag-remove" data-index="' + index + '" aria-label="Remove">' +
                     '<span class="dashicons dashicons-no-alt"></span>' +
                     '</button>' +
@@ -153,11 +191,18 @@
             // Bind remove handlers
             $list.find('.saiap-wizard__tag-remove').on('click', function() {
                 var idx = $(this).data('index');
-                self.removeTopic(idx, $list, $hidden);
+                self.removeTag(idx, tagsArray, $list, $hidden);
             });
 
             // Update hidden input
-            $hidden.val(JSON.stringify(this.seedTopics));
+            $hidden.val(JSON.stringify(tagsArray));
+        },
+
+        /**
+         * Legacy method for backwards compatibility with prefill.
+         */
+        addTopic: function(topic, $list, $hidden) {
+            return this.addTag(topic, this.seedTopics, $list, $hidden);
         },
 
         /**
@@ -314,6 +359,19 @@
                     });
                 }
             }
+
+            // Locations (add as tags)
+            if (prefillData.locations && Array.isArray(prefillData.locations)) {
+                var $locationsList = $('#saiap-wizard-locations-list');
+                var $locationsHidden = $('#saiap-wizard-locations');
+
+                // Only add if no locations exist yet
+                if (this.locations.length === 0) {
+                    for (var j = 0; j < prefillData.locations.length; j++) {
+                        this.addTag(prefillData.locations[j], this.locations, $locationsList, $locationsHidden);
+                    }
+                }
+            }
         },
 
         /**
@@ -351,6 +409,7 @@
                 niche: $('#saiap-wizard-niche').val(),
                 target_audience: $('#saiap-wizard-target-audience').val(),
                 seed_topics: this.seedTopics,
+                locations: this.locations,
                 competitor_urls: []
             };
 
