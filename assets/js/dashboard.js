@@ -67,7 +67,7 @@
     // Calendar navigation
     $(document).on('click', '.saiap-calendar-prev', navigatePrevMonth);
     $(document).on('click', '.saiap-calendar-next', navigateNextMonth);
-    $(document).on('click', '.saiap-calendar-refresh', refreshCalendar);
+    $(document).on('click', '.saiap-calendar-regenerate', handleRegenerateCalendar);
 
     // Calendar item interactions - clicking a card opens modal, locked items redirect to checkout
     $(document).on('click', '.saiap-calendar-item-card', handleCardClick);
@@ -807,6 +807,171 @@
   function refreshCalendar(e) {
     e.preventDefault();
     loadCalendarData();
+  }
+
+  // Regenerate polling state
+  let regeneratePollingInterval = null;
+  let regeneratePollCount = 0;
+  const REGENERATE_POLL_INTERVAL_MS = 15 * 1000; // 15 seconds
+  const REGENERATE_MAX_POLLS = 40; // 10 minutes max (40 * 15s)
+
+  // Status phrases for regenerate loader (similar to setup)
+  const regenerateStatusPhrases = [
+    'Analyzing your SEO strategy...',
+    'Researching new keywords...',
+    'Finding content opportunities...',
+    'Building your new calendar...',
+    'Prioritizing topics...',
+    'Creating content briefs...',
+    'Optimizing post schedule...',
+    'Almost done...'
+  ];
+
+  /**
+   * Handle regenerate calendar button click.
+   * Shows confirmation dialog, then regenerates calendar with latest pipeline.
+   */
+  function handleRegenerateCalendar(e) {
+    e.preventDefault();
+
+    // Show confirmation dialog
+    var confirmMessage = 'Regenerate your content calendar?\n\n' +
+      'This will:\n' +
+      '• Delete all planned posts that haven\'t started generating\n' +
+      '• Create new posts using the latest SEO features\n' +
+      '• Keep any posts that are already published or in progress\n\n' +
+      'Continue?';
+
+    if (!confirm(confirmMessage)) {
+      return;
+    }
+
+    var $btn = $(e.currentTarget);
+
+    // Disable button with minimal change
+    $btn.prop('disabled', true).addClass('saiap-btn-disabled');
+
+    // Show the regenerating banner
+    showRegeneratingBanner();
+
+    // Start status cycling
+    let statusIndex = 0;
+    const statusCycleInterval = setInterval(function () {
+      statusIndex = (statusIndex + 1) % regenerateStatusPhrases.length;
+      updateRegeneratingStatus(regenerateStatusPhrases[statusIndex]);
+    }, 4000);
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      timeout: 600000, // 10 minute timeout
+      data: {
+        action: 'saiap_regenerate_calendar',
+        nonce: saiapAdmin.trialNonce
+      },
+      success: function (response) {
+        clearInterval(statusCycleInterval);
+        $btn.prop('disabled', false).removeClass('saiap-btn-disabled');
+
+        if (response.success) {
+          var data = response.data;
+          var message = data.total + ' posts created';
+          if (data.deleted_count > 0) {
+            message += ' (' + data.deleted_count + ' old planned posts replaced)';
+          }
+
+          // Show success state in banner
+          showRegeneratingSuccess(message);
+
+          // Update calendar data and re-render
+          calendarData = data.items || [];
+          currentMonth = new Date();
+          renderCalendar();
+          updateScheduledCount(calendarData.length);
+        } else {
+          hideRegeneratingBanner();
+          showNotice(response.data?.message || 'Failed to regenerate calendar', 'error');
+        }
+      },
+      error: function (xhr, status) {
+        clearInterval(statusCycleInterval);
+        $btn.prop('disabled', false).removeClass('saiap-btn-disabled');
+        hideRegeneratingBanner();
+
+        if (status === 'timeout') {
+          showNotice('Regeneration is taking longer than expected. Please refresh the page to check status.', 'warning');
+        } else {
+          showNotice('Network error. Please try again.', 'error');
+        }
+      }
+    });
+  }
+
+  /**
+   * Show the regenerating banner with spinner.
+   */
+  function showRegeneratingBanner() {
+    // Remove any existing banner
+    $('.saiap-regenerating-banner').remove();
+
+    var $banner = $('<div class="saiap-regenerating-banner">' +
+      '<div class="saiap-regenerating-banner__content">' +
+        '<span class="saiap-regenerating-banner__spinner"></span>' +
+        '<span class="saiap-regenerating-banner__text">' + regenerateStatusPhrases[0] + '</span>' +
+      '</div>' +
+    '</div>');
+
+    // Insert after the calendar header
+    $('.saiap-seo-calendar__header').after($banner);
+    $banner.hide().fadeIn(300);
+  }
+
+  /**
+   * Update the regenerating banner status text.
+   */
+  function updateRegeneratingStatus(newText) {
+    var $text = $('.saiap-regenerating-banner__text');
+    if (!$text.length) return;
+
+    $text.addClass('saiap-status-fade');
+    setTimeout(function () {
+      $text.text(newText);
+      $text.removeClass('saiap-status-fade');
+    }, 300);
+  }
+
+  /**
+   * Show success state in regenerating banner.
+   */
+  function showRegeneratingSuccess(message) {
+    var $banner = $('.saiap-regenerating-banner');
+    if (!$banner.length) return;
+
+    $banner.removeClass('saiap-regenerating-banner--loading')
+           .addClass('saiap-regenerating-banner--success');
+
+    $banner.html(
+      '<div class="saiap-regenerating-banner__content">' +
+        '<span class="saiap-regenerating-banner__checkmark">&#10003;</span>' +
+        '<span class="saiap-regenerating-banner__text">Calendar regenerated! ' + escapeHtml(message) + '</span>' +
+      '</div>'
+    );
+
+    // Auto-hide after 5 seconds
+    setTimeout(function () {
+      $banner.fadeOut(300, function () {
+        $(this).remove();
+      });
+    }, 5000);
+  }
+
+  /**
+   * Hide the regenerating banner.
+   */
+  function hideRegeneratingBanner() {
+    $('.saiap-regenerating-banner').fadeOut(200, function () {
+      $(this).remove();
+    });
   }
 
   /**

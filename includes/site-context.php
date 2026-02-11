@@ -760,6 +760,7 @@ function saiap_get_site_context() {
 				'modified_at'  => $post_modified,
 				'post_type'    => $post_type,
 				'taxonomy_data' => $taxonomy_data,
+				'permalink'    => get_permalink( $post->ID ),
 			);
 		}
 		wp_reset_postdata();
@@ -799,9 +800,10 @@ function saiap_get_site_context() {
 
 	$context = array(
 		'site_data'  => array(
-			'domain'           => saiap_get_server_host(),
-			'homepage_content' => $homepage_content,
-			'site_description' => $site_description,
+			'domain'              => saiap_get_server_host(),
+			'homepage_content'    => $homepage_content,
+			'site_description'    => $site_description,
+			'permalink_structure' => get_option( 'permalink_structure', '' ),
 		),
 		'posts'      => $formatted_posts,
 		'postTypes'  => $post_types_overview,
@@ -841,6 +843,7 @@ function saiap_update_site_context() {
 				'modified_at'  => $post['modified_at'],
 				'post_type'    => $post['post_type'],
 				'taxonomy_data' => isset( $post['taxonomy_data'] ) ? $post['taxonomy_data'] : null,
+				'permalink'    => isset( $post['permalink'] ) ? $post['permalink'] : null,
 			);
 		},
 		$context['posts']
@@ -1164,6 +1167,100 @@ function saiap_ajax_update_context() {
 add_action( 'wp_ajax_saiap_update_context', 'saiap_ajax_update_context' );
 
 /**
+ * AJAX handler for updating wizard data (edit mode).
+ *
+ * This is called when the user edits their business information from the Site Context tab.
+ * Unlike the initial wizard submission, this does NOT trigger automated setup.
+ */
+function saiap_ajax_update_wizard_data() {
+	check_ajax_referer( 'saiap_update_context', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => __( 'Permission denied.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	// Require license key (premium only feature).
+	$license_key = get_option( 'saiap_license_key', '' );
+	if ( empty( $license_key ) ) {
+		wp_send_json_error( array( 'message' => __( 'License key not found.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	// Sanitize wizard data fields (same sanitization as initial wizard submission).
+	$site_name        = isset( $_POST['site_name'] ) ? sanitize_text_field( wp_unslash( $_POST['site_name'] ) ) : '';
+	$site_description = isset( $_POST['site_description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['site_description'] ) ) : '';
+	$niche            = isset( $_POST['niche'] ) ? sanitize_text_field( wp_unslash( $_POST['niche'] ) ) : '';
+	$target_audience  = isset( $_POST['target_audience'] ) ? sanitize_textarea_field( wp_unslash( $_POST['target_audience'] ) ) : '';
+	$seed_topics      = isset( $_POST['seed_topics'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['seed_topics'] ) ) : array();
+	$locations        = isset( $_POST['locations'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['locations'] ) ) : array();
+	$competitor_urls  = isset( $_POST['competitor_urls'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['competitor_urls'] ) ) : array();
+
+	// Filter empty values.
+	$seed_topics     = array_filter( $seed_topics );
+	$locations       = array_filter( $locations );
+	$competitor_urls = array_filter( $competitor_urls );
+
+	// Validate minimum requirements.
+	if ( empty( $site_description ) ) {
+		wp_send_json_error( array( 'message' => __( 'Please describe what your site is about.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	if ( empty( $niche ) ) {
+		wp_send_json_error( array( 'message' => __( 'Please enter your niche or industry.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	if ( count( $seed_topics ) < 3 ) {
+		wp_send_json_error( array( 'message' => __( 'Please enter at least 3 seed topics.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	// Build wizard data.
+	$wizard_data = array(
+		'site_name'        => $site_name,
+		'site_description' => $site_description,
+		'niche'            => $niche,
+		'target_audience'  => $target_audience,
+		'seed_topics'      => array_values( $seed_topics ),
+		'locations'        => array_values( $locations ),
+		'competitor_urls'  => array_values( $competitor_urls ),
+	);
+
+	// Update local option.
+	update_option( 'saiap_onboarding_wizard_data', $wizard_data );
+
+	// Sync to backend.
+	$domain        = wp_parse_url( home_url(), PHP_URL_HOST );
+	$save_response = wp_remote_post(
+		SAIAP_PREMIUM_API_URL . '/api/trial/wizard-data',
+		array(
+			'timeout' => 30,
+			'body'    => wp_json_encode(
+				array(
+					'domain'      => $domain,
+					'license_key' => $license_key,
+					'wizard_data' => $wizard_data,
+				)
+			),
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+		)
+	);
+
+	// Check for backend errors (but don't fail - local save succeeded).
+	if ( is_wp_error( $save_response ) ) {
+		// Log error but return success since local save worked.
+		error_log( 'ClearPost: Failed to sync wizard data to backend: ' . $save_response->get_error_message() );
+	}
+
+	wp_send_json_success(
+		array(
+			'message'     => __( 'Site overview updated successfully.', 'clearpost-simple-ai-auto-post' ),
+			'wizard_data' => $wizard_data,
+		)
+	);
+}
+add_action( 'wp_ajax_saiap_update_wizard_data', 'saiap_ajax_update_wizard_data' );
+
+/**
  * Recursively sanitize context fields array
  *
  * @param mixed $value The value to sanitize
@@ -1176,4 +1273,52 @@ function saiap_sanitize_context_fields( $value ) {
 	return sanitize_text_field( $value );
 }
 
+/**
+ * Handle permalink structure changes.
+ * When the user changes their permalink structure, we need to refresh all permalinks
+ * stored in the backend database.
+ *
+ * @param mixed $old_value The old permalink structure.
+ * @param mixed $new_value The new permalink structure.
+ */
+function saiap_on_permalink_structure_change( $old_value, $new_value ) {
+	// Only process if the value actually changed.
+	if ( $old_value === $new_value ) {
+		return;
+	}
+
+	// Need either a license key or an active trial.
+	$license_key = get_option( 'saiap_license_key' );
+	$has_trial   = function_exists( 'saiap_is_trial_active' ) && saiap_is_trial_active();
+
+	if ( empty( $license_key ) && ! $has_trial ) {
+		return;
+	}
+
+	$domain = saiap_get_server_host();
+
+	// Call the premium service to refresh permalinks.
+	$refresh_url = SAIAP_PREMIUM_API_URL . '/api/sync/refresh-permalinks';
+
+	$request_body = array(
+		'domain'              => $domain,
+		'permalink_structure' => $new_value,
+	);
+	if ( ! empty( $license_key ) ) {
+		$request_body['license_key'] = $license_key;
+	}
+
+	// Fire async request (don't wait for response).
+	wp_remote_post(
+		$refresh_url,
+		array(
+			'method'    => 'POST',
+			'headers'   => array( 'Content-Type' => 'application/json' ),
+			'body'      => wp_json_encode( $request_body ),
+			'timeout'   => 1,
+			'blocking'  => false,
+		)
+	);
+}
+add_action( 'update_option_permalink_structure', 'saiap_on_permalink_structure_change', 10, 2 );
 

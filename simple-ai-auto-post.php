@@ -3,7 +3,7 @@
 Plugin Name: ClearPost - AI Content Generator & SEO Agent
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 2.0.3
+Version: 2.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,7 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '2.0.3' );
+define( 'SAIAP_VERSION', '2.0.4' );
 
 // Define premium API URL
 if ( ! defined( 'SAIAP_PREMIUM_API_URL' ) ) {
@@ -607,6 +607,7 @@ function saiap_enqueue_admin_scripts( $hook ) {
 			'trialNonce'         => wp_create_nonce( 'saiap_trial_nonce' ),
 			'checkoutUrl'        => saiap_get_checkout_url(),
 			'needsWizard'        => saiap_needs_onboarding_wizard(),
+			'wizardData'         => get_option( 'saiap_onboarding_wizard_data', array() ),
 			'i18n'               => array(
 				'licenseActivated'   => __( '✓ License activated successfully!', 'clearpost-simple-ai-auto-post' ),
 				'licenseTimeout'     => __( 'License activation timed out. Please refresh the page or contact support.', 'clearpost-simple-ai-auto-post' ),
@@ -648,6 +649,15 @@ function saiap_enqueue_admin_scripts( $hook ) {
 				'addPrompt'            => __( 'Add New Prompt', 'clearpost-simple-ai-auto-post' ),
 				'editPrompt'           => __( 'Edit Prompt', 'clearpost-simple-ai-auto-post' ),
 				'savePrompt'           => __( 'Save Prompt', 'clearpost-simple-ai-auto-post' ),
+				// Site Overview card strings
+				'businessInfo'         => __( 'Site Overview', 'clearpost-simple-ai-auto-post' ),
+				'siteName'             => __( 'Site Name', 'clearpost-simple-ai-auto-post' ),
+				'niche'                => __( 'Niche', 'clearpost-simple-ai-auto-post' ),
+				'description'          => __( 'Description', 'clearpost-simple-ai-auto-post' ),
+				'targetAudience'       => __( 'Target Audience', 'clearpost-simple-ai-auto-post' ),
+				'seedTopics'           => __( 'Seed Topics', 'clearpost-simple-ai-auto-post' ),
+				'locations'            => __( 'Locations', 'clearpost-simple-ai-auto-post' ),
+				'competitorUrls'       => __( 'Competitor URLs', 'clearpost-simple-ai-auto-post' ),
 			),
 		)
 	);

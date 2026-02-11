@@ -934,8 +934,9 @@ function saiap_render_seo_calendar( $variant ) {
 			
 			<?php if ( ! $is_locked ) : ?>
 				<div class="saiap-seo-calendar__actions">
-					<button type="button" class="button saiap-calendar-refresh" title="<?php esc_attr_e( 'Refresh calendar', 'clearpost-simple-ai-auto-post' ); ?>">
-						<span class="dashicons dashicons-update"></span>
+					<button type="button" class="button saiap-calendar-regenerate" title="<?php esc_attr_e( 'Regenerate calendar with latest features', 'clearpost-simple-ai-auto-post' ); ?>">
+						<span class="dashicons dashicons-image-rotate"></span>
+						<?php esc_html_e( 'Regenerate', 'clearpost-simple-ai-auto-post' ); ?>
 					</button>
 				</div>
 			<?php endif; ?>
@@ -1374,4 +1375,74 @@ function saiap_ajax_save_autopilot_settings() {
 	wp_send_json_success( $body );
 }
 add_action( 'wp_ajax_saiap_save_autopilot_settings', 'saiap_ajax_save_autopilot_settings' );
+
+/**
+ * AJAX handler: Regenerate calendar.
+ *
+ * Deletes all 'planned' calendar items and regenerates with latest pipeline logic.
+ * Items in other statuses (pending_review, completed, etc.) are preserved.
+ */
+function saiap_ajax_regenerate_calendar() {
+	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$request_data = array(
+		'domain'      => $domain,
+		'license_key' => $license_key,
+		'days'        => 30,
+	);
+
+	// Optional parameters.
+	if ( isset( $_POST['start_date'] ) ) {
+		$request_data['start_date'] = sanitize_text_field( wp_unslash( $_POST['start_date'] ) );
+	}
+	if ( isset( $_POST['posts_per_week'] ) ) {
+		$request_data['posts_per_week'] = absint( $_POST['posts_per_week'] );
+	}
+
+	$response = wp_remote_post(
+		SAIAP_PREMIUM_API_URL . '/api/seo/calendar/regenerate',
+		array(
+			'timeout' => 120, // Longer timeout for regeneration.
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+			'body'    => wp_json_encode( $request_data ),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error(
+			array(
+				'message' => 'Failed to regenerate calendar: ' . $response->get_error_message(),
+			)
+		);
+	}
+
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	$code = wp_remote_retrieve_response_code( $response );
+
+	if ( 200 !== $code ) {
+		wp_send_json_error(
+			array(
+				'message'    => isset( $body['error'] ) ? $body['error'] : 'Failed to regenerate calendar',
+				'error_code' => isset( $body['error_code'] ) ? $body['error_code'] : 'unknown',
+			)
+		);
+	}
+
+	// Update the calendar items count cache.
+	if ( isset( $body['items'] ) && is_array( $body['items'] ) ) {
+		set_transient( 'saiap_calendar_items_count', count( $body['items'] ), HOUR_IN_SECONDS );
+	}
+
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_regenerate_calendar', 'saiap_ajax_regenerate_calendar' );
 

@@ -100,9 +100,67 @@
     .saiap-context-section {
         padding: 12px;
     }
-    
+
     .saiap-context-section h4 {
         font-size: 16px;
+    }
+}
+
+/* Business Information Card */
+.saiap-business-info-section {
+    border: 1px solid var(--neutral-border, #ddd);
+}
+
+.saiap-business-info-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--neutral-border, #ddd);
+}
+
+.saiap-business-info-header h4 {
+    margin: 0;
+    padding: 0;
+    border: none;
+}
+
+.saiap-business-info-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.saiap-business-info-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.saiap-business-info-label {
+    font-weight: 600;
+    color: var(--text-secondary, #666);
+    min-width: 140px;
+}
+
+.saiap-business-info-value {
+    color: var(--text-primary, #333);
+    flex: 1;
+}
+
+.saiap-business-info-value em {
+    color: var(--text-muted, #999);
+}
+
+@media (max-width: 576px) {
+    .saiap-business-info-row {
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    .saiap-business-info-label {
+        min-width: auto;
     }
 }
 

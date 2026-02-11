@@ -17,6 +17,7 @@
         seedTopics: [],
         locations: [],
         isSubmitting: false,
+        editMode: false,
 
         /**
          * Initialize the wizard.
@@ -253,12 +254,46 @@
         },
 
         /**
+         * Clear all form fields (used before repopulating in edit mode).
+         */
+        clearForm: function() {
+            // Clear text inputs
+            $('#saiap-wizard-site-name').val('');
+            $('#saiap-wizard-site-description').val('');
+            $('#saiap-wizard-niche').val('');
+            $('#saiap-wizard-target-audience').val('');
+
+            // Clear seed topics
+            this.seedTopics = [];
+            $('#saiap-wizard-seed-topics-list').empty();
+            $('#saiap-wizard-seed-topics').val('');
+
+            // Clear locations
+            this.locations = [];
+            $('#saiap-wizard-locations-list').empty();
+            $('#saiap-wizard-locations').val('');
+
+            // Clear competitor URLs - reset to single empty input
+            var $container = $('#saiap-wizard-competitor-urls');
+            $container.find('.saiap-wizard__repeater-item').not(':first').remove();
+            $container.find('input[name="competitor_urls[]"]').val('');
+        },
+
+        /**
          * Show the wizard modal.
          *
          * @param {Object|null} prefillData Pre-filled wizard data from backend LLM analysis.
          */
         show: function(prefillData) {
             var self = this;
+
+            // Check if we're in edit mode (editing existing business info)
+            this.editMode = prefillData && prefillData.editMode === true;
+
+            // In edit mode, clear the form first so we can fully repopulate with current data
+            if (this.editMode) {
+                this.clearForm();
+            }
 
             // Populate form with prefill data if provided
             if (prefillData && typeof prefillData === 'object') {
@@ -380,6 +415,8 @@
         hide: function() {
             this.$modal.fadeOut(200).attr('aria-hidden', 'true');
             $('body').removeClass('saiap-wizard-open');
+            // Reset edit mode flag for next use
+            this.editMode = false;
         },
 
         /**
@@ -399,10 +436,10 @@
                 return;
             }
 
-            // Gather form data
+            // Gather form data - use different action for edit mode
             var formData = {
-                action: 'saiap_submit_onboarding_wizard',
-                nonce: saiapWizard.nonce,
+                action: this.editMode ? 'saiap_update_wizard_data' : 'saiap_submit_onboarding_wizard',
+                nonce: this.editMode ? saiapAdmin.contextNonce : saiapWizard.nonce,
                 email: saiapWizard.adminEmail || '',
                 site_name: $('#saiap-wizard-site-name').val(),
                 site_description: $('#saiap-wizard-site-description').val(),
@@ -426,6 +463,8 @@
             var originalText = this.$submitBtn.text();
             this.$submitBtn.prop('disabled', true).text(saiapWizard.strings.submitting);
 
+            var isEditMode = this.editMode;
+
             // Submit via AJAX
             $.ajax({
                 url: saiapWizard.ajaxurl,
@@ -433,8 +472,25 @@
                 data: formData,
                 success: function(response) {
                     if (response.success) {
-                        // Redirect to dashboard
-                        window.location.href = saiapWizard.redirectUrl;
+                        if (isEditMode) {
+                            // Edit mode: update local data and close modal
+                            if (response.data && response.data.wizard_data) {
+                                saiapAdmin.wizardData = response.data.wizard_data;
+                            }
+                            self.hide();
+                            self.isSubmitting = false;
+                            self.$submitBtn.prop('disabled', false).text(originalText);
+                            // Reload context to refresh the Business Info card
+                            if (typeof loadSiteContext === 'function') {
+                                loadSiteContext();
+                            } else {
+                                // Fallback: reload the page
+                                window.location.reload();
+                            }
+                        } else {
+                            // Initial setup: redirect to dashboard
+                            window.location.href = saiapWizard.redirectUrl;
+                        }
                     } else {
                         var message = response.data && response.data.message
                             ? response.data.message

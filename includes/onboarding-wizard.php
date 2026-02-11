@@ -224,18 +224,12 @@ function saiap_wizard_might_be_needed() {
 		return true;
 	}
 
-	// Has active trial without wizard data - wizard is definitely needed.
+	// Premium users need wizard for editing business info or initial setup.
 	if ( function_exists( 'saiap_get_user_scenario' ) ) {
 		$scenario = saiap_get_user_scenario();
 		if ( 'active_trial' === $scenario || 'paid' === $scenario ) {
-			// Check if wizard was already completed.
-			$wizard_data = get_option( 'saiap_onboarding_wizard_data', null );
-			$setup_triggered = get_option( 'saiap_setup_triggered_at', '' );
-
-			// If no wizard data and setup not triggered, wizard is needed.
-			if ( empty( $wizard_data ) && empty( $setup_triggered ) ) {
-				return true;
-			}
+			// Premium users always need wizard available for editing.
+			return true;
 		}
 	}
 

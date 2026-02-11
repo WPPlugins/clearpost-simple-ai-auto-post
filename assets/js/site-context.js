@@ -312,6 +312,8 @@ jQuery(document).ready(function($) {
         // Create the context display HTML
         const html = `
             <div class="saiap-context-display">
+                ${renderBusinessInfoCard()}
+
                 <!-- Edit mode controls (hidden by default) -->
                 <div id="saiap-edit-controls" style="display: none; margin-bottom: 20px;">
                     <button id="saiap-save-context" class="primary-button">
@@ -469,8 +471,67 @@ jQuery(document).ready(function($) {
         if (!topics || !Array.isArray(topics) || topics.length === 0) {
             return `<p>${saiapAdmin.i18n.noTopicsFound || 'No seed topics found.'}</p>`;
         }
-        
+
         return `<ul>${topics.map(topic => `<li>${escapeHtml(topic)}</li>`).join('')}</ul>`;
+    }
+
+    // Helper function to render Business Information card
+    function renderBusinessInfoCard() {
+        const wizardData = saiapAdmin.wizardData || {};
+
+        // Only show for premium users who have wizard data
+        if (!saiapAdmin.licenseKey || !wizardData.site_name) {
+            return '';
+        }
+
+        const seedTopics = wizardData.seed_topics || [];
+        const locations = wizardData.locations || [];
+        const competitorUrls = wizardData.competitor_urls || [];
+
+        return `
+            <div class="saiap-context-section saiap-business-info-section">
+                <div class="saiap-business-info-header">
+                    <h4>📋 ${saiapAdmin.i18n.businessInfo || 'Site Overview'}</h4>
+                    <button id="saiap-edit-business-info" class="secondary-button">
+                        ${saiapAdmin.i18n.edit || 'Edit'}
+                    </button>
+                </div>
+                <div class="saiap-context-content saiap-business-info-grid">
+                    <div class="saiap-business-info-row">
+                        <span class="saiap-business-info-label">${saiapAdmin.i18n.siteName || 'Site Name'}:</span>
+                        <span class="saiap-business-info-value">${escapeHtml(wizardData.site_name || '')}</span>
+                    </div>
+                    <div class="saiap-business-info-row">
+                        <span class="saiap-business-info-label">${saiapAdmin.i18n.niche || 'Niche'}:</span>
+                        <span class="saiap-business-info-value">${escapeHtml(wizardData.niche || '')}</span>
+                    </div>
+                    <div class="saiap-business-info-row">
+                        <span class="saiap-business-info-label">${saiapAdmin.i18n.description || 'Description'}:</span>
+                        <span class="saiap-business-info-value">${escapeHtml(wizardData.site_description || '')}</span>
+                    </div>
+                    <div class="saiap-business-info-row">
+                        <span class="saiap-business-info-label">${saiapAdmin.i18n.targetAudience || 'Target Audience'}:</span>
+                        <span class="saiap-business-info-value">${escapeHtml(wizardData.target_audience || '')}</span>
+                    </div>
+                    <div class="saiap-business-info-row">
+                        <span class="saiap-business-info-label">${saiapAdmin.i18n.seedTopics || 'Seed Topics'}:</span>
+                        <span class="saiap-business-info-value">${seedTopics.length > 0 ? escapeHtml(seedTopics.join(', ')) : '<em>None</em>'}</span>
+                    </div>
+                    ${locations.length > 0 ? `
+                    <div class="saiap-business-info-row">
+                        <span class="saiap-business-info-label">${saiapAdmin.i18n.locations || 'Locations'}:</span>
+                        <span class="saiap-business-info-value">${escapeHtml(locations.join(', '))}</span>
+                    </div>
+                    ` : ''}
+                    ${competitorUrls.length > 0 ? `
+                    <div class="saiap-business-info-row">
+                        <span class="saiap-business-info-label">${saiapAdmin.i18n.competitorUrls || 'Competitor URLs'}:</span>
+                        <span class="saiap-business-info-value">${escapeHtml(competitorUrls.join(', '))}</span>
+                    </div>
+                    ` : ''}
+                </div>
+            </div>
+        `;
     }
     
     // Helper function to escape HTML
@@ -566,6 +627,21 @@ jQuery(document).ready(function($) {
     
     // Function to attach event handlers for edit buttons
     function attachEditEventHandlers() {
+        // Handle Edit Business Info button click - opens wizard modal in edit mode
+        $('#saiap-edit-business-info').off('click').on('click', function(e) {
+            e.preventDefault();
+
+            // Get current wizard data and add editMode flag
+            const wizardData = Object.assign({}, saiapAdmin.wizardData || {}, { editMode: true });
+
+            // Open the wizard modal with current data pre-populated
+            if (typeof window.saiapShowOnboardingWizard === 'function') {
+                window.saiapShowOnboardingWizard(wizardData);
+            } else {
+                console.error('Onboarding wizard not available');
+            }
+        });
+
         // Handle Edit Context button click
         $('.saiap-edit-context').off('click').on('click', function(e) {
             e.preventDefault();
