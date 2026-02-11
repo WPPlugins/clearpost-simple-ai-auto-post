@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai content generator, ai writer, gpt, claude, gemini
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.4
+Stable tag: 2.0.5
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -228,6 +228,12 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.5 =
+* Improved: Local SEO content now distributed evenly across your service locations.
+* Improved: "Near me" keywords automatically converted to location-specific keywords for better local rankings.
+* New: Localized content ratio adapts to your target locations (more locations = more local content).
+* Improved: Onboarding wizard now allows up to 10 competitor URLs (previously 3).
 
 = 2.0.4 =
 * New: Edit your site profile directly from the Site Context tab (Premium).

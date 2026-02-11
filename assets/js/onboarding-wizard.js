@@ -213,7 +213,7 @@
             var self = this;
             var $container = $('#saiap-wizard-competitor-urls');
             var $addBtn = $('#saiap-wizard-add-competitor');
-            var maxItems = 3;
+            var maxItems = 10;
 
             // Add new URL field
             $addBtn.on('click', function() {
@@ -381,8 +381,8 @@
                     prefillData.competitor_urls.forEach(function(url, index) {
                         if (index === 0) {
                             $existingInputs.first().val(url);
-                        } else if (index < 3) {
-                            // Add new input for additional URLs (max 3)
+                        } else if (index < 10) {
+                            // Add new input for additional URLs (max 10)
                             var $newItem = $('<div class="saiap-wizard__repeater-item">' +
                                 '<input type="url" name="competitor_urls[]" class="saiap-wizard__input saiap-wizard__repeater-input" value="' + url + '" />' +
                                 '<button type="button" class="saiap-wizard__repeater-remove" aria-label="Remove">' +
