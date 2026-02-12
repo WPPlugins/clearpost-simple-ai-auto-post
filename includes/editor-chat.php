@@ -89,7 +89,7 @@ function saiap_get_model_for_provider( $provider = '' ) {
 
 	switch ( $provider ) {
 		case 'anthropic':
-			return get_option( 'saiap_anthropic_model', 'claude-sonnet-4-5' );
+			return get_option( 'saiap_anthropic_model', 'claude-opus-4-5' );
 		case 'gemini':
 			return get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
 		case 'openai':

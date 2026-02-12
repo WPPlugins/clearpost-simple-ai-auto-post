@@ -1075,6 +1075,14 @@
         escapeHtml(item.keyword.content_type) +
         '</span>';
     }
+    if (item.keyword && item.keyword.funnel_stage) {
+      html +=
+        '<span class="saiap-calendar-item-detail__funnel-stage saiap-calendar-item-detail__funnel-stage--' +
+        item.keyword.funnel_stage +
+        '">' +
+        getFunnelStageLabel(item.keyword.funnel_stage) +
+        '</span>';
+    }
     if (!isDraft && item.status) {
       // Only show status badge if not showing the draft banner
       html +=
@@ -1200,6 +1208,7 @@
     $.ajax({
       url: saiapAdmin.ajaxurl,
       type: 'POST',
+      timeout: 360000, // 6 minutes for Opus model generation
       data: {
         action: 'saiap_generate_from_calendar',
         nonce: saiapAdmin.trialNonce,
@@ -1313,7 +1322,8 @@
         nonce: saiapAdmin.trialNonce,
         autopilot_enabled: $('#saiap-autopilot-enabled').is(':checked') ? 'true' : 'false',
         posts_per_week: $('#saiap-posts-per-week').val(),
-        review_before_publish: $('#saiap-review-before-publish').is(':checked') ? 'true' : 'false'
+        review_before_publish: $('#saiap-review-before-publish').is(':checked') ? 'true' : 'false',
+        model: $('#saiap-model-select').val()
       },
       success: function (response) {
         $btn.prop('disabled', false).text(originalText);
@@ -1493,6 +1503,18 @@
       skipped: 'Skipped'
     };
     return labels[status] || status;
+  }
+
+  /**
+   * Get human-readable funnel stage label.
+   */
+  function getFunnelStageLabel(funnelStage) {
+    const labels = {
+      informational: 'Informational',
+      consideration: 'Consideration',
+      decision: 'Decision'
+    };
+    return labels[funnelStage] || funnelStage;
   }
 
   /**

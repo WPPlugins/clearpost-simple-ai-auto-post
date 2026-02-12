@@ -419,11 +419,34 @@ function saiap_render_dashboard_top_row( $variant ) {
 
 			<div class="saiap-autopilot-inline__control">
 				<label for="saiap-review-before-publish" class="saiap-toggle-label">
-					<input type="checkbox" id="saiap-review-before-publish" 
+					<input type="checkbox" id="saiap-review-before-publish"
 							<?php disabled( ! $is_active ); ?>
 							<?php checked( get_option( 'saiap_review_before_publish', false ) ); ?>>
 					<span class="saiap-toggle-text"><?php esc_html_e( 'Review first', 'clearpost-simple-ai-auto-post' ); ?></span>
 				</label>
+			</div>
+
+			<?php
+			$models           = saiap_get_ai_models();
+			$current_provider = get_option( 'saiap_default_provider', 'anthropic' );
+			$current_model    = get_option( "saiap_{$current_provider}_model", 'claude-opus-4-5' );
+			?>
+			<div class="saiap-autopilot-inline__control">
+				<label for="saiap-model-select" class="saiap-select-label">
+					<?php esc_html_e( 'Model', 'clearpost-simple-ai-auto-post' ); ?>
+				</label>
+				<select id="saiap-model-select" <?php disabled( ! $is_active ); ?>>
+					<?php foreach ( $models as $provider => $provider_models ) : ?>
+						<optgroup label="<?php echo esc_attr( ucfirst( $provider ) ); ?>">
+							<?php foreach ( $provider_models as $model_id => $model_name ) : ?>
+								<option value="<?php echo esc_attr( $provider . ':' . $model_id ); ?>"
+									<?php selected( $current_provider . ':' . $current_model, $provider . ':' . $model_id ); ?>>
+									<?php echo esc_html( $model_name ); ?>
+								</option>
+							<?php endforeach; ?>
+						</optgroup>
+					<?php endforeach; ?>
+				</select>
 			</div>
 
 			<?php if ( $is_active ) : ?>
@@ -1340,6 +1363,18 @@ function saiap_ajax_save_autopilot_settings() {
 	if ( isset( $_POST['review_before_publish'] ) ) {
 		$settings['review_before_publish'] = ( 'true' === $_POST['review_before_publish'] || '1' === $_POST['review_before_publish'] );
 		update_option( 'saiap_review_before_publish', $settings['review_before_publish'] );
+	}
+	if ( isset( $_POST['model'] ) ) {
+		$model_value = sanitize_text_field( wp_unslash( $_POST['model'] ) );
+		// Format: "provider:model_id" (e.g., "anthropic:claude-opus-4-5").
+		if ( strpos( $model_value, ':' ) !== false ) {
+			list( $provider, $model ) = explode( ':', $model_value, 2 );
+			$allowed_providers = array( 'openai', 'anthropic', 'gemini' );
+			if ( in_array( $provider, $allowed_providers, true ) ) {
+				update_option( 'saiap_default_provider', $provider );
+				update_option( "saiap_{$provider}_model", $model );
+			}
+		}
 	}
 
 	// Send to premium API.

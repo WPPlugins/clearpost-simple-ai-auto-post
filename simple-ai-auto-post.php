@@ -3,7 +3,7 @@
 Plugin Name: ClearPost - AI Content Generator & SEO Agent
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 2.0.5
+Version: 2.0.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,7 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '2.0.5' );
+define( 'SAIAP_VERSION', '2.0.6' );
 
 // Define premium API URL
 if ( ! defined( 'SAIAP_PREMIUM_API_URL' ) ) {
@@ -215,6 +215,9 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/editor-chat.php';
 // Include post scheduler functionality
 require_once plugin_dir_path( __FILE__ ) . 'includes/scheduler.php';
 
+// Include remote cron trigger REST endpoint
+require_once plugin_dir_path( __FILE__ ) . 'includes/cron-trigger.php';
+
 // Include automatedtaxonomy functionality
 require_once plugin_dir_path( __FILE__ ) . 'includes/taxonomy.php';
 
@@ -313,7 +316,7 @@ function saiap_register_settings() {
 
 	// Anthropic settings
 	add_option( 'saiap_anthropic_api_key', '' );
-	add_option( 'saiap_anthropic_model', 'claude-sonnet-4-5' );
+	add_option( 'saiap_anthropic_model', 'claude-opus-4-5' );
 
 	// Gemini settings
 	add_option( 'saiap_gemini_api_key', '' );
@@ -477,7 +480,7 @@ function saiap_register_settings() {
 		array(
 			'type'              => 'string',
 			'sanitize_callback' => 'sanitize_text_field',
-			'default'           => 'claude-sonnet-4-5',
+			'default'           => 'claude-opus-4-5',
 		)
 	);
 
@@ -514,6 +517,29 @@ add_action( 'admin_init', 'saiap_register_settings' );
 // Trial state management - run once per request to keep state current.
 add_action( 'admin_init', 'saiap_maybe_expire_trial' );
 add_action( 'admin_init', 'saiap_check_version_update_notice' );
+
+/**
+ * Filter posts list to show only ClearPost-generated posts.
+ *
+ * @param WP_Query $query The query object.
+ */
+function saiap_filter_generated_posts( $query ) {
+	if ( ! is_admin() || ! $query->is_main_query() ) {
+		return;
+	}
+
+	global $pagenow;
+	if ( 'edit.php' !== $pagenow ) {
+		return;
+	}
+
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET['saiap_generated'] ) && '1' === $_GET['saiap_generated'] ) {
+		$query->set( 'meta_key', '_saiap_generated' );
+		$query->set( 'meta_value', '1' );
+	}
+}
+add_action( 'pre_get_posts', 'saiap_filter_generated_posts' );
 
 /**
  * Render nonce field used in multiple forms
@@ -687,9 +713,9 @@ add_action( 'admin_enqueue_scripts', 'saiap_enqueue_loader' );
  * Add to admin menu
  */
 function saiap_register_options_page() {
-	// SVG icon for admin menu (ClearPost sun logo) - uses fill="black" for WordPress admin compatibility
-	$icon_svg = file_get_contents( plugin_dir_path( __FILE__ ) . 'assets/images/clearpost-icon.svg' );
-	$icon_svg = str_replace( 'fill="currentColor"', 'fill="black"', $icon_svg );
+	// Custom SVG icon for admin menu (ClearPost sun logo)
+	$icon_svg      = file_get_contents( plugin_dir_path( __FILE__ ) . 'assets/images/clearpost-sun-logo-icon-drawn.svg' );
+	$icon_svg      = str_replace( 'fill="currentColor"', 'fill="black"', $icon_svg );
 	$icon_data_uri = 'data:image/svg+xml;base64,' . base64_encode( $icon_svg );
 
 	add_menu_page(

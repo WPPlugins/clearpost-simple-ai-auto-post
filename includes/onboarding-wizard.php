@@ -25,6 +25,9 @@ function saiap_render_onboarding_wizard_modal() {
 	if ( empty( $site_name ) || 'WordPress' === $site_name ) {
 		$site_name = '';
 	}
+
+	// Determine if this is a new trial start or editing existing data.
+	$is_new_trial = function_exists( 'saiap_can_start_trial' ) && saiap_can_start_trial();
 	?>
 	<div id="saiap-onboarding-wizard-modal" class="saiap-wizard-modal" style="display: none;" aria-hidden="true">
 		<div class="saiap-wizard-modal__backdrop"></div>
@@ -196,11 +199,19 @@ function saiap_render_onboarding_wizard_modal() {
 					<!-- Submit -->
 					<div class="saiap-wizard__actions">
 						<button type="submit" id="saiap-wizard-submit" class="button button-primary button-hero">
-							<?php esc_html_e( 'Start My Trial', 'clearpost-simple-ai-auto-post' ); ?>
+							<?php
+							if ( $is_new_trial ) {
+								esc_html_e( 'Start My Trial', 'clearpost-simple-ai-auto-post' );
+							} else {
+								esc_html_e( 'Save', 'clearpost-simple-ai-auto-post' );
+							}
+							?>
 						</button>
+						<?php if ( $is_new_trial ) : ?>
 						<p class="saiap-wizard__footnote">
 							<?php esc_html_e( 'No credit card required. Cancel anytime.', 'clearpost-simple-ai-auto-post' ); ?>
 						</p>
+						<?php endif; ?>
 					</div>
 				</form>
 			</div>
@@ -271,6 +282,9 @@ function saiap_enqueue_wizard_assets( $hook_suffix ) {
 		true
 	);
 
+	// Determine if this is a new trial start for JS strings.
+	$is_new_trial_for_js = function_exists( 'saiap_can_start_trial' ) && saiap_can_start_trial();
+
 	wp_localize_script(
 		'saiap-onboarding-wizard',
 		'saiapWizard',
@@ -278,8 +292,11 @@ function saiap_enqueue_wizard_assets( $hook_suffix ) {
 			'ajaxurl'    => admin_url( 'admin-ajax.php' ),
 			'nonce'      => wp_create_nonce( 'saiap_trial_nonce' ),
 			'adminEmail' => get_option( 'admin_email', '' ),
+			'isNewTrial' => $is_new_trial_for_js,
 			'strings'    => array(
-				'submitting'       => __( 'Starting trial...', 'clearpost-simple-ai-auto-post' ),
+				'submitting'       => $is_new_trial_for_js
+					? __( 'Starting trial...', 'clearpost-simple-ai-auto-post' )
+					: __( 'Saving...', 'clearpost-simple-ai-auto-post' ),
 				'error'            => __( 'Something went wrong. Please try again.', 'clearpost-simple-ai-auto-post' ),
 				'minTopics'        => __( 'Please add at least 3 seed topics.', 'clearpost-simple-ai-auto-post' ),
 				'invalidUrl'       => __( 'Please enter a valid URL.', 'clearpost-simple-ai-auto-post' ),

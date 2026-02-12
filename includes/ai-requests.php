@@ -155,7 +155,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 
 		// Prepare request body for Anthropic (enable web search + JSON tool)
 		$request_body = array(
-			'model'       => $model ?: 'claude-sonnet-4-5',
+			'model'       => $model ?: 'claude-opus-4-5',
 			'messages'    => $anthropic_messages,
 			'tool_choice' => array( 'type' => 'tool', 'name' => 'json_responder' ),
 			'tools'       => array( array( 'type' => 'web_search_20250305', 'name' => 'web_search' ), $tool_schema ),

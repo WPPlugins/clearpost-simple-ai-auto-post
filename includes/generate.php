@@ -402,7 +402,7 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 	// Get current settings
 	$current_provider        = get_option( 'saiap_default_provider', 'openai' );
 	$current_openai_model    = get_option( 'saiap_openai_model', 'gpt-5.2' );
-	$current_anthropic_model = get_option( 'saiap_anthropic_model', 'claude-sonnet-4-5' );
+	$current_anthropic_model = get_option( 'saiap_anthropic_model', 'claude-opus-4-5' );
 	$current_gemini_model    = get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
 
 	// Trial CTA is handled by Dashboard - no need for duplicate CTA here.
@@ -458,7 +458,7 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 									<select name="saiap_anthropic_model" id="saiap-anthropic-model" class="regular-text">
 										<?php
 										if ( ! array_key_exists( $current_anthropic_model, $models['anthropic'] ) ) {
-											$current_anthropic_model = 'claude-sonnet-4-5';
+											$current_anthropic_model = 'claude-opus-4-5';
 										}
 										foreach ( $models['anthropic'] as $model_id => $model_name ) :
 											?>

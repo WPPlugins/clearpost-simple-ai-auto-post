@@ -68,7 +68,7 @@ function saiap_save_api_keys_callback() {
 
 	// Save model based on provider
 	if ( $default_provider === 'anthropic' ) {
-		$model = isset( $_POST['saiap_anthropic_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_anthropic_model'] ) ) : 'claude-sonnet-4-5';
+		$model = isset( $_POST['saiap_anthropic_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_anthropic_model'] ) ) : 'claude-opus-4-5';
 		update_option( 'saiap_anthropic_model', $model );
 	} elseif ( $default_provider === 'gemini' ) {
 		$model = isset( $_POST['saiap_gemini_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_gemini_model'] ) ) : 'gemini-3-pro-preview';

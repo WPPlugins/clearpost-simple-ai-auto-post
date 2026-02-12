@@ -478,7 +478,7 @@ function saiap_generate_premium_content( $request_data, $provider = 'openai' ) {
 					)
 				)
 			),
-			'timeout' => 120,
+			'timeout' => 360,
 		)
 	);
 
