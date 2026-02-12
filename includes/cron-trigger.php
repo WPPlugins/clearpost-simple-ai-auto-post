@@ -95,7 +95,7 @@ function saiap_handle_trigger_cron( $request ) {
 	}
 
 	// Run cron - this executes due events directly.
-	$result = wp_cron();
+	wp_cron();
 
 	// Get scheduled events after running cron.
 	$crons_after = _get_cron_array();
