@@ -108,7 +108,10 @@ function saiap_render_site_context_tab() {
 							<button id="saiap-update-context" class="primary-button">
 								<?php esc_html_e( 'Update Context Now', 'clearpost-simple-ai-auto-post' ); ?>
 							</button>
-							
+							<button id="saiap-refresh-context" class="secondary-button" title="<?php esc_attr_e( 'Refresh from server without regenerating', 'clearpost-simple-ai-auto-post' ); ?>">
+								<?php esc_html_e( 'Refresh', 'clearpost-simple-ai-auto-post' ); ?>
+							</button>
+
 						<button id="saiap-toggle-context" class="secondary-button" style="float: right;">
 							<span class="saiap-toggle-text"><?php esc_html_e( 'Hide Details', 'clearpost-simple-ai-auto-post' ); ?></span>
 							<span class="saiap-toggle-icon">▲</span>
@@ -1245,10 +1248,14 @@ function saiap_ajax_update_wizard_data() {
 		)
 	);
 
-	// Check for backend errors (but don't fail - local save succeeded).
-	if ( is_wp_error( $save_response ) ) {
-		// Log error but return success since local save worked.
-		error_log( 'ClearPost: Failed to sync wizard data to backend: ' . $save_response->get_error_message() );
+	// Track backend sync errors (local save succeeded, so user data is safe).
+	if ( is_wp_error( $save_response ) && function_exists( 'saiap_track_event' ) ) {
+		saiap_track_event(
+			'wizard_data_sync_failed',
+			array(
+				'error' => $save_response->get_error_message(),
+			)
+		);
 	}
 
 	wp_send_json_success(

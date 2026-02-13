@@ -172,6 +172,13 @@ You must respond in this EXACT JSON format.
 -   When editing, preserve the tone unless asked to change it.
 -   When `has_edit` is `true`, `edited_content` must contain the ENTIRE post content with the changes, not just the changed parts.
 -   If no edit is made, `edited_content` MUST be an empty string.
+
+**Internal Linking (when tools available):**
+-   You may have access to tools to search for existing posts on this site.
+-   If asked to add internal links, use those tools to find relevant posts.
+-   Add 2-4 contextually relevant internal links where appropriate.
+-   Only use permalinks returned by the tools - never invent URLs.
+-   If no relevant posts are found, proceed without internal links.
 " . ( ! empty( $site_context ) ? "
 **About this site:**
 " . $site_context . "

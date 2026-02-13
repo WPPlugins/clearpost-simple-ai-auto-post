@@ -187,6 +187,49 @@ jQuery(document).ready(function($) {
         });
     });
 
+    // Refresh context button click handler - clears cache and fetches fresh data without regenerating
+    $('#saiap-refresh-context').on('click', function(e) {
+        e.preventDefault();
+        const $button = $(this);
+        const originalText = $button.text();
+        $button.prop('disabled', true).text('Refreshing...');
+
+        // Show skeleton loader in context display
+        $('#saiap-context-display').html(SAIAP.ui.createSkeletonLoader(3));
+
+        // First clear the cache, then fetch fresh data
+        $.ajax({
+            url: ajaxurl,
+            type: 'POST',
+            data: {
+                action: 'saiap_clear_context_cache',
+                nonce: saiapAdmin.contextNonce
+            },
+            success: function() {
+                // Cache cleared, now fetch fresh data from server
+                loadSiteContext();
+                $button.prop('disabled', false).text(originalText);
+
+                // Show success message
+                const successMessage = `
+                    <div class="notice notice-success is-dismissible">
+                        <p class="body-text">Context refreshed from server.</p>
+                    </div>
+                `;
+                $('#saiap-context-display').before(successMessage);
+            },
+            error: function() {
+                $button.prop('disabled', false).text(originalText);
+                const errorMessage = `
+                    <div class="notice notice-error is-dismissible">
+                        <p class="body-text">Failed to refresh context. Please try again.</p>
+                    </div>
+                `;
+                $('#saiap-context-display').before(errorMessage);
+            }
+        });
+    });
+
     // Function to load site context data asynchronously
     function getErrorMessage(errorData) {
         // Handle both string error messages (from wp_send_json_error) and object errors
