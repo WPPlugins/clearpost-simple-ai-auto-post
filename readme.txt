@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai content generator, ai writer, gpt, claude, gemini
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.7
+Stable tag: 2.0.8
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -228,6 +228,13 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.8 =
+* Improved: Long-running AI generations (Claude Opus models) no longer timeout - uses async streaming for reliable completion.
+* Improved: Real-time progress feedback during post generation shows AI status updates.
+
+= 2.0.7 =
+* Various bug fixes and performance improvements.
 
 = 2.0.6 =
 * New: Funnel stage classification shows where each keyword fits in the buyer journey (Informational, Consideration, Decision).

@@ -1070,6 +1070,68 @@ function saiap_render_dashboard_tab() {
 }
 
 /**
+ * Get "orphaned" ClearPost-generated posts that don't have matching calendar items.
+ *
+ * These posts can occur when:
+ * - Plugin is uninstalled then reinstalled (calendar records lost, WP posts remain)
+ * - User manually generates posts via BYOK/free tier before premium trial
+ * - Calendar is regenerated, orphaning previously scheduled posts
+ *
+ * @param array  $existing_calendar_ids Calendar item IDs from the API response.
+ * @param string $start_date            Start date filter (Y-m-d format).
+ * @param string $end_date              End date filter (Y-m-d format).
+ * @return array Synthetic calendar entries for orphaned posts.
+ */
+function saiap_get_orphaned_posts( $existing_calendar_ids, $start_date, $end_date ) {
+	// Query all ClearPost-generated posts in the date range.
+	$args = array(
+		'post_type'      => 'post',
+		'post_status'    => array( 'draft', 'publish', 'pending', 'future' ),
+		'posts_per_page' => 100, // Reasonable limit.
+		'meta_key'       => '_saiap_generated',
+		'meta_value'     => '1',
+		'date_query'     => array(
+			array(
+				'after'     => $start_date,
+				'before'    => $end_date,
+				'inclusive' => true,
+			),
+		),
+	);
+
+	$posts = get_posts( $args );
+	if ( empty( $posts ) ) {
+		return array();
+	}
+
+	$orphaned = array();
+	foreach ( $posts as $post ) {
+		$calendar_item_id = get_post_meta( $post->ID, '_saiap_calendar_item_id', true );
+
+		// Skip if this post is linked to an existing calendar item.
+		if ( $calendar_item_id && in_array( $calendar_item_id, $existing_calendar_ids, true ) ) {
+			continue;
+		}
+
+		// Create synthetic calendar entry for this orphaned post.
+		// Use post_date for scheduled_for since we don't have the original calendar date.
+		$orphaned[] = array(
+			'id'            => 'orphan_' . $post->ID, // Prefix to distinguish from real IDs.
+			'is_orphan'     => true,                  // Flag for frontend styling.
+			'scheduled_for' => gmdate( 'Y-m-d', strtotime( $post->post_date ) ),
+			'status'        => 'publish' === $post->post_status ? 'published' : 'pending_review',
+			'title'         => $post->post_title,
+			'wp_post_id'    => $post->ID,
+			'keyword'       => array(
+				'keyword' => $post->post_title, // Use title as keyword stand-in.
+			),
+		);
+	}
+
+	return $orphaned;
+}
+
+/**
  * AJAX handler: Get SEO calendar items.
  */
 function saiap_ajax_get_calendar_items() {
@@ -1163,6 +1225,13 @@ function saiap_ajax_get_calendar_items() {
 			}
 			unset( $item );
 		}
+
+		// Find "orphaned" posts - ClearPost-generated posts that don't have matching calendar items.
+		// These can occur after reinstall, manual generation, or BYOK/free tier usage.
+		$orphaned_posts = saiap_get_orphaned_posts( $calendar_ids, $start_date, $end_date );
+		if ( ! empty( $orphaned_posts ) ) {
+			$body['items'] = array_merge( $body['items'], $orphaned_posts );
+		}
 	}
 
 	wp_send_json_success( $body );
@@ -1255,6 +1324,10 @@ add_action( 'wp_ajax_saiap_update_calendar_item', 'saiap_ajax_update_calendar_it
 /**
  * AJAX handler: Generate post from calendar item.
  */
+/**
+ * AJAX handler: Start async content generation from calendar item.
+ * Returns job_id and stream_url for SSE connection.
+ */
 function saiap_ajax_generate_from_calendar() {
 	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
 
@@ -1272,39 +1345,179 @@ function saiap_ajax_generate_from_calendar() {
 	}
 
 	// Get provider and model settings.
-	$provider = get_option( 'saiap_default_provider', 'openai' );
-	$model    = get_option( "saiap_{$provider}_model" );
+	$provider    = get_option( 'saiap_default_provider', 'openai' );
+	$model       = get_option( "saiap_{$provider}_model" );
+	$license_key = get_option( 'saiap_license_key', '' );
+	$domain      = saiap_get_server_host();
 
-	$args = array(
-		'prompt'        => $prompt,
-		'provider'      => $provider,
+	// Build request data for async generation.
+	$request_data = array(
 		'model'         => $model,
-		'post_type'     => get_option( 'saiap_post_type', 'post' ),
-		'title'         => $title,
-		'custom_fields' => array(),
+		'provider'      => $provider,
+		'license_key'   => $license_key,
+		'domain'        => $domain,
 		'content_brief' => $content_brief,
+		'messages'      => array(
+			array(
+				'role'    => 'system',
+				'content' => saiap_get_system_prompt(),
+			),
+			array(
+				'role'    => 'user',
+				'content' => $prompt,
+			),
+		),
 	);
 
-	// Generate the post.
-	$result = saiap_orchestrate_post_creation( $args );
+	// Call async generation endpoint.
+	$response = wp_remote_post(
+		SAIAP_PREMIUM_API_URL . '/api/generate/async',
+		array(
+			'headers' => array( 'Content-Type' => 'application/json' ),
+			'body'    => wp_json_encode( $request_data ),
+			'timeout' => 30, // Just need to start the job.
+		)
+	);
 
-	if ( is_wp_error( $result ) ) {
-		wp_send_json_error( array( 'message' => $result->get_error_message() ), 500 );
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( array( 'message' => $response->get_error_message() ), 500 );
 	}
 
-	$post_id = isset( $result['post_id'] ) ? absint( $result['post_id'] ) : 0;
+	$body = wp_remote_retrieve_body( $response );
+	$data = json_decode( $body, true );
+
+	if ( ! isset( $data['job_id'] ) ) {
+		$error_msg = isset( $data['error'] ) ? $data['error'] : 'Failed to start generation';
+		wp_send_json_error( array( 'message' => $error_msg ), 500 );
+	}
+
+	// Construct stream URL using the premium API URL that the browser can access.
+	// Transform host.docker.internal to localhost for local development.
+	$browser_api_url = str_replace( 'host.docker.internal', 'localhost', SAIAP_PREMIUM_API_URL );
+	$stream_url      = $browser_api_url . '/api/generate/stream/' . $data['job_id'];
+
+	// Return job info - JS will connect to stream.
+	wp_send_json_success(
+		array(
+			'job_id'     => $data['job_id'],
+			'stream_url' => $stream_url,
+			'item_id'    => $item_id,
+			'title'      => $title,
+		)
+	);
+}
+add_action( 'wp_ajax_saiap_generate_from_calendar', 'saiap_ajax_generate_from_calendar' );
+
+/**
+ * AJAX handler: Create WP post from async-generated content.
+ * Called by JS after SSE stream completes with generated content.
+ */
+function saiap_ajax_create_calendar_post() {
+	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$item_id = isset( $_POST['item_id'] ) ? sanitize_text_field( wp_unslash( $_POST['item_id'] ) ) : '';
+	$title   = isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : '';
+	$content = isset( $_POST['content'] ) ? wp_kses_post( wp_unslash( $_POST['content'] ) ) : '';
+	$link    = isset( $_POST['link'] ) ? esc_url_raw( wp_unslash( $_POST['link'] ) ) : '';
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- linkTitle can contain special chars.
+	$link_title          = isset( $_POST['linkTitle'] ) ? sanitize_text_field( wp_unslash( $_POST['linkTitle'] ) ) : '';
+	$inline_image_tasks  = isset( $_POST['inline_image_tasks'] ) ? json_decode( wp_unslash( $_POST['inline_image_tasks'] ), true ) : array();
+
+	if ( empty( $item_id ) || empty( $content ) ) {
+		wp_send_json_error( array( 'message' => 'Missing required fields' ), 400 );
+	}
+
+	// Get provider and model for tracking.
+	$provider  = get_option( 'saiap_default_provider', 'openai' );
+	$model     = get_option( "saiap_{$provider}_model" );
+	$post_type = get_option( 'saiap_post_type', 'post' );
+
+	// Prepare content.
+	$prepared_content = saiap_prepare_post_content( $content );
+
+	// Determine post status based on "Review first" setting.
+	$review_first = get_option( 'saiap_review_before_publish', false );
+	$post_status  = $review_first ? 'draft' : 'publish';
+
+	// Create post.
+	$post_data = array(
+		'post_title'   => $title,
+		'post_content' => $prepared_content,
+		'post_status'  => $post_status,
+		'post_type'    => $post_type,
+	);
+
+	$post_id = wp_insert_post( $post_data );
+
+	if ( is_wp_error( $post_id ) ) {
+		wp_send_json_error( array( 'message' => $post_id->get_error_message() ), 500 );
+	}
+
+	// Mark post as generated by ClearPost.
+	update_post_meta( $post_id, '_saiap_generated', true );
+	update_post_meta( $post_id, '_saiap_generated_at', current_time( 'mysql' ) );
 
 	// Link calendar item to WP post.
-	if ( $post_id ) {
-		update_post_meta( $post_id, '_saiap_calendar_item_id', $item_id );
+	update_post_meta( $post_id, '_saiap_calendar_item_id', $item_id );
+
+	// Track post generation.
+	saiap_track_post_generation( $provider, $model, $post_type, array() );
+
+	// Handle custom fields (ACF link field).
+	if ( ! empty( $link ) && function_exists( 'update_field' ) ) {
+		$link_field_name = get_option( 'saiap_link_field_name', '' );
+
+		if ( ! empty( $link_field_name ) ) {
+			if ( strpos( $link_field_name, '|' ) !== false ) {
+				list($repeater_name, $subfield_name) = explode( '|', $link_field_name );
+				$rows   = get_field( $repeater_name, $post_id ) ?: array();
+				$rows[] = array(
+					$subfield_name => array(
+						'title'  => $link_title,
+						'url'    => $link,
+						'target' => '',
+					),
+				);
+				update_field( $repeater_name, $rows, $post_id );
+			} else {
+				update_field( $link_field_name, $link, $post_id );
+			}
+		}
+	}
+
+	// Apply automatic taxonomy.
+	saiap_edit_post_taxonomy( $post_id );
+
+	// Queue inline image insertion if tasks available.
+	if ( ! empty( $inline_image_tasks ) && is_array( $inline_image_tasks ) && function_exists( 'saiap_trigger_inline_images_async' ) ) {
+		update_post_meta( $post_id, '_saiap_inline_images_tasks_v1', wp_json_encode( $inline_image_tasks ) );
+		update_post_meta( $post_id, '_saiap_inline_images_status', 'queued' );
+		saiap_trigger_inline_images_async( $post_id );
+	}
+
+	// Auto-attach featured image.
+	try {
+		$has_thumbnail = has_post_thumbnail( $post_id );
+		if ( ! $has_thumbnail && function_exists( 'saiap_attach_first_image_result' ) ) {
+			$search_query = get_the_title( $post_id );
+			$attach_res   = saiap_attach_first_image_result( $post_id, $search_query );
+			if ( is_int( $attach_res ) && $attach_res > 0 ) {
+				do_action( 'saiap_auto_image_attached', $post_id, $attach_res );
+			} elseif ( is_wp_error( $attach_res ) ) {
+				do_action( 'saiap_auto_image_failed', $post_id, $attach_res );
+			}
+		}
+	} catch ( Exception $e ) {
+		do_action( 'saiap_auto_image_failed', $post_id, new WP_Error( 'auto_image_exception', $e->getMessage() ) );
 	}
 
 	// Update calendar item status in backend.
 	$domain      = saiap_get_server_host();
 	$license_key = get_option( 'saiap_license_key', '' );
-
-	// Determine status based on post status.
-	$post_status = isset( $result['post_status'] ) ? $result['post_status'] : 'draft';
 	$new_status  = 'publish' === $post_status ? 'published' : 'pending_review';
 
 	wp_remote_request(
@@ -1324,6 +1537,11 @@ function saiap_ajax_generate_from_calendar() {
 		)
 	);
 
+	// Mark premium onboarding step complete.
+	if ( function_exists( 'saiap_premium_onboarding_mark_step_complete' ) ) {
+		saiap_premium_onboarding_mark_step_complete( 2 );
+	}
+
 	wp_send_json_success(
 		array(
 			'post_id'     => $post_id,
@@ -1332,7 +1550,7 @@ function saiap_ajax_generate_from_calendar() {
 		)
 	);
 }
-add_action( 'wp_ajax_saiap_generate_from_calendar', 'saiap_ajax_generate_from_calendar' );
+add_action( 'wp_ajax_saiap_create_calendar_post', 'saiap_ajax_create_calendar_post' );
 
 /**
  * AJAX handler: Save autopilot settings.

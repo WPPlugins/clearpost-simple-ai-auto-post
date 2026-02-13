@@ -841,15 +841,12 @@
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
 }
 
-/* Status colors: scheduled (neutral), drafted (yellow), pending-review (amber), published (green) */
+/* Status colors for calendar item cards.
+   Calendar item statuses: planned, pending_review, queued, generating, processing, completed, published, failed, skipped
+   NOTE: These are NOT the same as WordPress post statuses (draft, publish, pending, future). */
 .saiap-calendar-item-card--scheduled {
 	background: linear-gradient(135deg, rgba(156, 163, 175, 0.15) 0%, rgba(156, 163, 175, 0.08) 100%);
 	border: 1px solid rgba(156, 163, 175, 0.3);
-}
-
-.saiap-calendar-item-card--drafted {
-	background: linear-gradient(135deg, rgba(234, 179, 8, 0.15) 0%, rgba(234, 179, 8, 0.08) 100%);
-	border: 1px solid rgba(234, 179, 8, 0.4);
 }
 
 .saiap-calendar-item-card--pending-review {
@@ -888,6 +885,17 @@
 
 .saiap-calendar-item-card__status-badge--pending-review {
 	color: #d97706;
+}
+
+.saiap-calendar-item-card__status-badge--orphan {
+	color: #6b7280;
+	font-style: italic;
+}
+
+/* Orphan card styling - subtle indicator for posts created outside calendar workflow */
+.saiap-calendar-item-card--orphan {
+	border-style: dashed;
+	opacity: 0.85;
 }
 
 /* View Post button for published cards */

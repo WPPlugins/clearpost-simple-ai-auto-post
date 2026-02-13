@@ -740,26 +740,36 @@
           const difficulty = keyword.keyword_difficulty || 0;
 
           // Determine status class for card color
-          let statusClass = 'scheduled'; // neutral/gray
-          if (item.status === 'draft' || item.status === 'drafted') {
-            statusClass = 'drafted';
-          } else if (item.status === 'pending_review') {
+          // NOTE: Calendar item statuses are: planned, pending_review, queued, generating,
+          // processing, completed, published, failed, skipped.
+          // Do NOT confuse with WordPress post statuses (draft, publish, pending, future).
+          let statusClass = 'scheduled'; // neutral/gray for 'planned' items
+          if (item.status === 'pending_review') {
             statusClass = 'pending-review';
           } else if (item.status === 'published' || item.status === 'completed') {
             statusClass = 'published';
           }
 
-          html += '<div class="saiap-calendar-item-card saiap-calendar-item-card--' + statusClass + '" data-item-id="' + item.id + '">';
+          // Add orphan class if this is an orphaned post (no matching calendar item)
+          var orphanClass = item.is_orphan ? ' saiap-calendar-item-card--orphan' : '';
+          html += '<div class="saiap-calendar-item-card saiap-calendar-item-card--' + statusClass + orphanClass + '" data-item-id="' + item.id + '">';
           // Add status badge for completed/published/pending_review items
           if (item.status === 'published' || item.status === 'completed') {
             html += '<span class="saiap-calendar-item-card__status-badge saiap-calendar-item-card__status-badge--published">Published</span>';
           } else if (item.status === 'pending_review') {
             html += '<span class="saiap-calendar-item-card__status-badge saiap-calendar-item-card__status-badge--pending-review">Pending Review</span>';
           }
+          // Show "Manual" badge for orphaned posts (generated outside calendar workflow)
+          if (item.is_orphan) {
+            html += '<span class="saiap-calendar-item-card__status-badge saiap-calendar-item-card__status-badge--orphan">Manual</span>';
+          }
           html += '<span class="saiap-calendar-item-card__keyword">' + escapeHtml(keywordText) + '</span>';
-          html += '<span class="saiap-calendar-item-card__volume">Volume: <strong>' + formatNumber(volume) + '</strong></span>';
-          html += '<span class="saiap-calendar-item-card__difficulty">Difficulty: <strong>' + difficulty + '</strong></span>';
-          // Add View Post link for published and pending_review items
+          // Only show volume/difficulty for calendar items (not orphans)
+          if (!item.is_orphan) {
+            html += '<span class="saiap-calendar-item-card__volume">Volume: <strong>' + formatNumber(volume) + '</strong></span>';
+            html += '<span class="saiap-calendar-item-card__difficulty">Difficulty: <strong>' + difficulty + '</strong></span>';
+          }
+          // Add View/Edit Post link for published and pending_review items
           if (item.status === 'published' || item.status === 'completed') {
             html += '<span class="saiap-calendar-item-card__view-link" data-wp-post-id="' + (item.wp_post_id || '') + '">View Post →</span>';
           } else if (item.status === 'pending_review' && item.wp_post_id) {
@@ -1039,13 +1049,14 @@
 
     const keyword = item.keyword || {};
     const difficultyClass = getDifficultyClass(keyword.keyword_difficulty || 50);
-    const isDraft = item.status === 'draft' || item.status === 'drafted';
-    const hasDraftInWP = isDraft && item.wp_post_id;
+    // NOTE: 'pending_review' is the calendar item status (content generated, awaiting human review).
+    // This is separate from WordPress post status ('draft', 'publish', etc.).
+    const isPendingReview = item.status === 'pending_review';
 
     let html = '<div class="saiap-calendar-item-detail">';
 
-    // Prominent draft review banner (yellow) for all drafts
-    if (isDraft) {
+    // Prominent review banner (yellow) for pending_review items
+    if (isPendingReview) {
       html += '<div class="saiap-draft-review-banner">';
       html += '<div class="saiap-draft-review-banner__icon">&#9998;</div>';
       html += '<div class="saiap-draft-review-banner__content">';
@@ -1083,8 +1094,8 @@
         getFunnelStageLabel(item.keyword.funnel_stage) +
         '</span>';
     }
-    if (!isDraft && item.status) {
-      // Only show status badge if not showing the draft banner
+    if (!isPendingReview && item.status) {
+      // Only show status badge if not showing the review banner
       html +=
         '<span class="saiap-calendar-item-detail__status saiap-calendar-item-detail__status--' +
         item.status +
@@ -1141,8 +1152,8 @@
     html += '<div class="saiap-calendar-item-detail__actions">';
     const isPublished = item.status === 'published' || item.status === 'completed';
 
-    if (isDraft) {
-      // Draft exists - skip/secondary action only (primary CTA is in banner above)
+    if (isPendingReview) {
+      // Pending review - skip/secondary action only (primary CTA is in banner above)
       html += '<button type="button" class="button saiap-skip-item-btn" data-item-id="' + item.id + '">Skip This Post</button>';
     } else if (isPublished && item.wp_post_id) {
       // Published - show View Post
@@ -1164,6 +1175,7 @@
 
   /**
    * Handle Generate Now button click.
+   * Uses async generation with SSE for long-running Opus model generations.
    */
   function handleGenerateNow(e) {
     e.preventDefault();
@@ -1189,7 +1201,7 @@
 
     // Disable button and show loading state
     var originalText = $btn.text();
-    $btn.prop('disabled', true).text('Generating...');
+    $btn.prop('disabled', true).text('Starting...');
 
     // Show generating progress message in modal
     var $detail = $('.saiap-calendar-item-detail');
@@ -1199,16 +1211,17 @@
     var progressHtml = '<div class="saiap-generate-progress-banner">' +
       '<div class="saiap-generate-progress-banner__icon"><span class="spinner is-active"></span></div>' +
       '<div class="saiap-generate-progress-banner__content">' +
-      '<strong>Generating your post...</strong>' +
-      '<p>This may take a moment. Please wait.</p>' +
+      '<strong>Starting generation...</strong>' +
+      '<p>Connecting to AI service...</p>' +
       '</div>' +
       '</div>';
     $detail.prepend(progressHtml);
 
+    // Step 1: Start async generation to get stream URL
     $.ajax({
       url: saiapAdmin.ajaxurl,
       type: 'POST',
-      timeout: 360000, // 6 minutes for Opus model generation
+      timeout: 30000, // 30 seconds to start the job
       data: {
         action: 'saiap_generate_from_calendar',
         nonce: saiapAdmin.trialNonce,
@@ -1216,6 +1229,126 @@
         prompt: item.prompt || '',
         content_brief: item.content_brief || '',
         title: item.title || ''
+      },
+      success: function (response) {
+        if (response.success && response.data.stream_url) {
+          $btn.text('Generating...');
+          // Step 2: Connect to SSE stream for real-time updates
+          connectToGenerateStream(
+            response.data.stream_url,
+            item,
+            response.data.item_id,
+            response.data.title || item.title || '',
+            $btn,
+            originalText
+          );
+        } else {
+          handleGenerateError($btn, originalText, response.data?.message || 'Failed to start generation');
+        }
+      },
+      error: function () {
+        handleGenerateError($btn, originalText, 'Network error starting generation.');
+      }
+    });
+  }
+
+  /**
+   * Connect to SSE stream for async generation status updates.
+   */
+  function connectToGenerateStream(streamUrl, item, itemId, title, $btn, originalText) {
+    var $detail = $('.saiap-calendar-item-detail');
+    var eventSource = new EventSource(streamUrl);
+    var generatedContent = null;
+
+    // Update progress banner with current state
+    eventSource.addEventListener('status', function (e) {
+      try {
+        var data = JSON.parse(e.data);
+        updateGenerateProgressBanner(data.state);
+      } catch (err) {
+        // Ignore parse errors
+      }
+    });
+
+    // Generation complete - create the WordPress post
+    eventSource.addEventListener('done', function (e) {
+      eventSource.close();
+      try {
+        generatedContent = JSON.parse(e.data);
+        updateGenerateProgressBanner('saving');
+        // Step 3: Create the WordPress post with generated content
+        createCalendarPost(generatedContent, item, itemId, title, $btn, originalText);
+      } catch (err) {
+        handleGenerateError($btn, originalText, 'Failed to parse generated content');
+      }
+    });
+
+    // Generation failed
+    eventSource.addEventListener('error', function (e) {
+      eventSource.close();
+      try {
+        var data = JSON.parse(e.data);
+        handleGenerateError($btn, originalText, data.message || 'Generation failed');
+      } catch (err) {
+        handleGenerateError($btn, originalText, 'Generation failed');
+      }
+    });
+
+    // Connection error - EventSource auto-reconnects, but we handle persistent failures
+    eventSource.onerror = function () {
+      // EventSource will automatically try to reconnect
+      // Only close after the connection is truly dead (readyState === CLOSED)
+      if (eventSource.readyState === EventSource.CLOSED) {
+        handleGenerateError($btn, originalText, 'Lost connection to generation service');
+      }
+    };
+
+    // Safety timeout - close after 10 minutes
+    setTimeout(function () {
+      if (eventSource.readyState !== EventSource.CLOSED) {
+        eventSource.close();
+        handleGenerateError($btn, originalText, 'Generation timed out');
+      }
+    }, 600000);
+  }
+
+  /**
+   * Update progress banner with generation state.
+   */
+  function updateGenerateProgressBanner(state) {
+    var $banner = $('.saiap-generate-progress-banner__content');
+    if (!$banner.length) return;
+
+    var messages = {
+      'queued': { title: 'Starting generation...', desc: 'Queued for processing...' },
+      'analyzing': { title: 'Generating your post...', desc: 'AI is writing your content. This may take a few minutes.' },
+      'saving': { title: 'Creating post...', desc: 'Saving to WordPress...' },
+      'completed': { title: 'Done!', desc: 'Post created successfully.' }
+    };
+
+    var msg = messages[state] || { title: 'Generating your post...', desc: 'Please wait...' };
+    $banner.html('<strong>' + msg.title + '</strong><p>' + msg.desc + '</p>');
+  }
+
+  /**
+   * Create WordPress post from generated content.
+   */
+  function createCalendarPost(generatedContent, item, itemId, title, $btn, originalText) {
+    var $detail = $('.saiap-calendar-item-detail');
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      timeout: 60000, // 60 seconds to create post
+      data: {
+        action: 'saiap_create_calendar_post',
+        nonce: saiapAdmin.trialNonce,
+        item_id: itemId,
+        title: title || generatedContent.title || '',
+        content: generatedContent.content || '',
+        link: generatedContent.link || '',
+        linkTitle: generatedContent.linkTitle || '',
+        inline_image_tasks: generatedContent.meta?.inline_image_tasks ? JSON.stringify(generatedContent.meta.inline_image_tasks) : ''
       },
       success: function (response) {
         // Remove progress banner
@@ -1243,27 +1376,33 @@
             '</div>';
           $detail.prepend(successHtml);
 
-          // Update the item in cache and hide the Generate Now button
-          item.status = isPublished ? 'published' : 'draft';
+          // Update the item in cache
+          item.status = isPublished ? 'published' : 'pending_review';
           item.wp_post_id = postId;
 
-          // Hide the actions section (since we just generated)
+          // Hide the actions section
           $detail.find('.saiap-calendar-item-detail__actions').hide();
 
-          // Refresh calendar data in background so calendar shows updated state
+          // Refresh calendar data in background
           loadCalendarData();
         } else {
-          $btn.prop('disabled', false).text(originalText);
-          showModalError(response.data?.message || 'Failed to generate post');
+          handleGenerateError($btn, originalText, response.data?.message || 'Failed to create post');
         }
       },
       error: function () {
-        // Remove progress banner
-        $detail.find('.saiap-generate-progress-banner').remove();
-        $btn.prop('disabled', false).text(originalText);
-        showModalError('Network error. Please try again.');
+        handleGenerateError($btn, originalText, 'Network error creating post.');
       }
     });
+  }
+
+  /**
+   * Handle generation error - show error banner and reset button.
+   */
+  function handleGenerateError($btn, originalText, message) {
+    var $detail = $('.saiap-calendar-item-detail');
+    $detail.find('.saiap-generate-progress-banner').remove();
+    $btn.prop('disabled', false).text(originalText);
+    showModalError(message || 'Generation failed');
   }
 
   /**

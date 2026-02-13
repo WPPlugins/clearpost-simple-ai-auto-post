@@ -928,7 +928,7 @@ function saiap_ajax_create_first_post_draft() {
 					array(
 						'domain'      => $domain,
 						'license_key' => $license_key,
-						'status'      => 'draft',
+						'status'      => 'pending_review',
 						'wp_post_id'  => $post_id,
 					)
 				),

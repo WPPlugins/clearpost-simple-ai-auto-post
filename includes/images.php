@@ -692,6 +692,8 @@ function saiap_inline_images_process_post( $post_id, $source = 'rest' ) {
 
 	// Safety: cap max images per post.
 	$tasks = array_slice( $tasks, 0, 5 );
+	$tasks_received = count( $tasks );
+	$start_time     = microtime( true );
 
 	if ( function_exists( 'saiap_track_event' ) ) {
 		saiap_track_event(
@@ -873,7 +875,62 @@ function saiap_inline_images_process_post( $post_id, $source = 'rest' ) {
 		);
 	}
 
+	// Report results to premium backend for observability.
+	saiap_report_inline_images_result(
+		$post_id,
+		$tasks_received,
+		count( $inserted_ids ),
+		$errors,
+		$start_time,
+		$source
+	);
+
 	delete_post_meta( $post_id, '_saiap_inline_images_lock' );
+}
+
+/**
+ * Report inline image processing results to premium backend.
+ *
+ * Fire-and-forget POST to premium for observability.
+ *
+ * @param int    $post_id         Post ID.
+ * @param int    $tasks_received  Number of tasks received.
+ * @param int    $images_inserted Number of images successfully inserted.
+ * @param array  $errors          Array of error messages.
+ * @param float  $start_time      Microtime when processing started.
+ * @param string $source          Processing source (rest or cron).
+ * @return void
+ */
+function saiap_report_inline_images_result( $post_id, $tasks_received, $images_inserted, $errors, $start_time, $source ) {
+	$domain      = function_exists( 'saiap_get_server_host' ) ? saiap_get_server_host() : wp_parse_url( home_url(), PHP_URL_HOST );
+	$duration_ms = (int) round( ( microtime( true ) - $start_time ) * 1000 );
+
+	$url = defined( 'SAIAP_PREMIUM_API_URL' ) ? SAIAP_PREMIUM_API_URL : 'https://saiap.gopurposego.com';
+	$url = trailingslashit( $url ) . 'api/inline-images/report';
+
+	$body = array(
+		'domain'          => $domain,
+		'post_id'         => $post_id,
+		'tasks_received'  => $tasks_received,
+		'tasks_processed' => $tasks_received, // All tasks are attempted.
+		'images_inserted' => $images_inserted,
+		'errors'          => array_slice( (array) $errors, 0, 10 ), // Cap errors sent.
+		'duration_ms'     => $duration_ms,
+		'source'          => $source,
+	);
+
+	// Fire-and-forget POST.
+	wp_remote_post(
+		$url,
+		array(
+			'blocking' => false,
+			'timeout'  => 1,
+			'body'     => wp_json_encode( $body ),
+			'headers'  => array(
+				'Content-Type' => 'application/json',
+			),
+		)
+	);
 }
 
 /**
