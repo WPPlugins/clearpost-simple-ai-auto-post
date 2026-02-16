@@ -137,9 +137,10 @@ function saiap_render_banner_no_trial_has_keys() {
  */
 function saiap_render_banner_active_trial() {
 	$days_remaining = saiap_get_trial_days_remaining();
+	$total_days     = saiap_get_trial_total_days();
 	$dashboard_url  = admin_url( 'admin.php?page=saiap&tab=dashboard' );
 	$upgrade_url    = saiap_get_checkout_url();
-	$current_day    = 8 - $days_remaining;
+	$current_day    = max( 1, $total_days - $days_remaining + 1 );
 
 	// Only show on non-plugin pages (subtle reminder).
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -158,7 +159,7 @@ function saiap_render_banner_active_trial() {
 					/* translators: %1$d: current day number, %2$d: total trial days */
 					esc_html__( 'Day %1$d of %2$d', 'clearpost-simple-ai-auto-post' ),
 					absint( $current_day ),
-					7
+					absint( $total_days )
 				);
 				?>
 			</a>

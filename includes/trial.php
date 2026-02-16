@@ -97,9 +97,20 @@ function saiap_needs_onboarding_wizard() {
 /**
  * Get the number of days remaining in the trial.
  *
- * @return int Days remaining (0-7). Returns 0 if no active trial.
+ * Uses server-provided expires_at if available, otherwise falls back
+ * to calculating from started_at + 7 days for backwards compatibility.
+ *
+ * @return int Days remaining. Returns 0 if no active trial.
  */
 function saiap_get_trial_days_remaining() {
+	// Use server-provided expires_at if available.
+	$trial_expires = get_option( 'saiap_trial_expires_at', '' );
+	if ( ! empty( $trial_expires ) ) {
+		$remaining = strtotime( $trial_expires ) - time();
+		return max( 0, ceil( $remaining / DAY_IN_SECONDS ) );
+	}
+
+	// Fallback: calculate from started_at + 7 days (backwards compatibility).
 	$trial_started = get_option( 'saiap_trial_started_at', '' );
 	if ( empty( $trial_started ) ) {
 		return 0;
@@ -108,6 +119,26 @@ function saiap_get_trial_days_remaining() {
 	$trial_end = strtotime( $trial_started ) + ( 7 * DAY_IN_SECONDS );
 	$remaining = $trial_end - time();
 	return max( 0, ceil( $remaining / DAY_IN_SECONDS ) );
+}
+
+/**
+ * Get the total number of days in the trial period.
+ *
+ * Calculates from started_at to expires_at. Returns 7 if dates not available.
+ *
+ * @return int Total trial days.
+ */
+function saiap_get_trial_total_days() {
+	$trial_started = get_option( 'saiap_trial_started_at', '' );
+	$trial_expires = get_option( 'saiap_trial_expires_at', '' );
+
+	if ( ! empty( $trial_started ) && ! empty( $trial_expires ) ) {
+		$total = strtotime( $trial_expires ) - strtotime( $trial_started );
+		return max( 1, ceil( $total / DAY_IN_SECONDS ) );
+	}
+
+	// Default to 7 days if we can't calculate.
+	return 7;
 }
 
 /**
@@ -180,6 +211,8 @@ function saiap_maybe_expire_trial() {
  *
  * Called on Dashboard tab load to keep trial expiration date fresh.
  * Only syncs for active trial users, throttled to once per hour.
+ *
+ * Use ?refresh_trial=1 query param to force a sync (bypasses throttle).
  */
 function saiap_maybe_sync_trial_state() {
 	// Only sync for active trial users.
@@ -188,10 +221,16 @@ function saiap_maybe_sync_trial_state() {
 		return;
 	}
 
-	// Throttle to once per hour.
-	$last_sync = get_transient( 'saiap_trial_last_sync' );
-	if ( $last_sync ) {
-		return;
+	// Check for force refresh parameter.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$force_refresh = isset( $_GET['refresh_trial'] ) && '1' === $_GET['refresh_trial'];
+
+	// Throttle to once per hour (unless forced).
+	if ( ! $force_refresh ) {
+		$last_sync = get_transient( 'saiap_trial_last_sync' );
+		if ( $last_sync ) {
+			return;
+		}
 	}
 
 	// Mark sync time (1 hour TTL).
@@ -1168,7 +1207,7 @@ function saiap_render_trial_upgrade_banner() {
 /**
  * Render the trial status badge (for active trial users).
  *
- * Shows "Day X of 7" with a progress indicator.
+ * Shows "Day X of Y" with a progress indicator.
  */
 function saiap_render_trial_status_badge() {
 	$scenario = saiap_get_user_scenario();
@@ -1185,8 +1224,9 @@ function saiap_render_trial_status_badge() {
 	}
 
 	$days_remaining = saiap_get_trial_days_remaining();
-	$current_day    = 8 - $days_remaining;
-	$progress       = ( $current_day / 7 ) * 100;
+	$total_days     = saiap_get_trial_total_days();
+	$current_day    = max( 1, $total_days - $days_remaining + 1 );
+	$progress       = ( $current_day / $total_days ) * 100;
 
 	$upgrade_url = saiap_get_checkout_url();
 	?>
@@ -1198,7 +1238,7 @@ function saiap_render_trial_status_badge() {
 				/* translators: %1$d: current day, %2$d: total days */
 				esc_html__( 'Trial: Day %1$d of %2$d', 'clearpost-simple-ai-auto-post' ),
 				absint( $current_day ),
-				7
+				absint( $total_days )
 			);
 			?>
 		</span>

@@ -309,7 +309,8 @@ function saiap_render_premium_tab( $license_key ) {
 		<?php
 	} elseif ( 'active_trial' === $scenario ) {
 		$days_remaining = saiap_get_trial_days_remaining();
-		$current_day    = 8 - $days_remaining;
+		$total_days     = saiap_get_trial_total_days();
+		$current_day    = max( 1, $total_days - $days_remaining + 1 );
 		?>
 		<div class="saiap-premium-trial-active">
 			<div class="saiap-premium-trial-active__content">
@@ -319,7 +320,7 @@ function saiap_render_premium_tab( $license_key ) {
 						/* translators: %1$d: current day, %2$d: total days */
 						esc_html__( 'Trial: Day %1$d of %2$d', 'clearpost-simple-ai-auto-post' ),
 						absint( $current_day ),
-						7
+						absint( $total_days )
 					);
 					?>
 				</span>
