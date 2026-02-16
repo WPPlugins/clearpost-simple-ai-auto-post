@@ -304,26 +304,29 @@ function saiap_has_premium_access() {
  * @return array|WP_Error The original response (unchanged).
  */
 function saiap_handle_premium_response( $response ) {
-	// Don't process WP_Error or responses without error_code.
-	if ( is_wp_error( $response ) || ! isset( $response['error_code'] ) ) {
+	// Don't process WP_Error.
+	if ( is_wp_error( $response ) ) {
 		return $response;
 	}
 
-	switch ( $response['error_code'] ) {
-		case 'trial_expired':
-			update_option( 'saiap_trial_status', 'expired' );
-			break;
+	// Handle error responses.
+	if ( isset( $response['error_code'] ) ) {
+		switch ( $response['error_code'] ) {
+			case 'trial_expired':
+				update_option( 'saiap_trial_status', 'expired' );
+				break;
 
-		case 'license_invalid':
-			update_option( 'saiap_license_invalid', true );
-			break;
+			case 'license_invalid':
+				update_option( 'saiap_license_invalid', true );
+				break;
 
-		case 'trial_not_found':
-		case 'no_access':
-			// Server doesn't recognize this trial - reset local state.
-			update_option( 'saiap_trial_status', 'none' );
-			delete_option( 'saiap_trial_started_at' );
-			break;
+			case 'trial_not_found':
+			case 'no_access':
+				// Server doesn't recognize this trial - reset local state.
+				update_option( 'saiap_trial_status', 'none' );
+				delete_option( 'saiap_trial_started_at' );
+				break;
+		}
 	}
 
 	// On success responses, sync trial status and clear error flags.
