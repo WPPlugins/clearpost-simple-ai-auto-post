@@ -176,6 +176,32 @@ function saiap_maybe_expire_trial() {
 }
 
 /**
+ * Sync trial state from server if needed (throttled).
+ *
+ * Called on Dashboard tab load to keep trial expiration date fresh.
+ * Only syncs for active trial users, throttled to once per hour.
+ */
+function saiap_maybe_sync_trial_state() {
+	// Only sync for active trial users.
+	$trial_status = get_option( 'saiap_trial_status', 'none' );
+	if ( 'active' !== $trial_status ) {
+		return;
+	}
+
+	// Throttle to once per hour.
+	$last_sync = get_transient( 'saiap_trial_last_sync' );
+	if ( $last_sync ) {
+		return;
+	}
+
+	// Mark sync time (1 hour TTL).
+	set_transient( 'saiap_trial_last_sync', time(), HOUR_IN_SECONDS );
+
+	// Fire-and-forget validation to sync trial state.
+	saiap_validate_premium_access();
+}
+
+/**
  * Determine the current user scenario based on LOCAL STATE ONLY.
  *
  * IMPORTANT: This is a PURE GETTER - it makes no database writes and no API calls.

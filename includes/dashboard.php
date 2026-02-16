@@ -1025,6 +1025,9 @@ function saiap_render_autopilot_controls( $variant ) {
  * Render the main dashboard tab.
  */
 function saiap_render_dashboard_tab() {
+	// Sync trial state from server (throttled to once per hour).
+	saiap_maybe_sync_trial_state();
+
 	$variant = saiap_get_dashboard_content_variant();
 
 	// Show tracking consent prompt if user just started trial.
