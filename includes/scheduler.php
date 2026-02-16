@@ -484,6 +484,18 @@ add_action( 'init', 'saiap_schedule_daily_post_generation' );
 function saiap_do_generate_scheduled_post() {
     $license_key = get_option( 'saiap_license_key' );
     $domain = saiap_get_server_host();
+    $run_id = wp_generate_uuid4();
+    $start_time = microtime( true );
+
+    // Report scheduler start to premium backend.
+    saiap_report_scheduler_heartbeat( $domain, $license_key, array(
+        'event'   => 'scheduler_started',
+        'run_id'  => $run_id,
+        'php_version' => PHP_VERSION,
+        'wp_version'  => get_bloginfo( 'version' ),
+        'memory_limit' => ini_get( 'memory_limit' ),
+        'max_execution_time' => ini_get( 'max_execution_time' ),
+    ) );
 
     // 1. Fetch today's scheduled prompts
     $url = add_query_arg(
@@ -496,15 +508,47 @@ function saiap_do_generate_scheduled_post() {
 
     $response = wp_remote_get( $url, array( 'timeout' => 15 ) );
 
-    if ( is_wp_error( $response ) || wp_remote_retrieve_response_code( $response ) !== 200 ) {
-        // Exit if unable to fetch scheduled prompts
+    if ( is_wp_error( $response ) ) {
+        saiap_report_scheduler_heartbeat( $domain, $license_key, array(
+            'event'   => 'scheduler_error',
+            'run_id'  => $run_id,
+            'error'   => 'fetch_failed',
+            'message' => $response->get_error_message(),
+            'duration_ms' => round( ( microtime( true ) - $start_time ) * 1000 ),
+        ) );
+        return;
+    }
+
+    $status_code = wp_remote_retrieve_response_code( $response );
+    if ( 200 !== $status_code ) {
+        saiap_report_scheduler_heartbeat( $domain, $license_key, array(
+            'event'   => 'scheduler_error',
+            'run_id'  => $run_id,
+            'error'   => 'fetch_non_200',
+            'status_code' => $status_code,
+            'body'    => substr( wp_remote_retrieve_body( $response ), 0, 500 ),
+            'duration_ms' => round( ( microtime( true ) - $start_time ) * 1000 ),
+        ) );
         return;
     }
 
     $prompts = json_decode( wp_remote_retrieve_body( $response ), true );
     if ( empty( $prompts['prompts'] ) ) {
+        saiap_report_scheduler_heartbeat( $domain, $license_key, array(
+            'event'   => 'scheduler_completed',
+            'run_id'  => $run_id,
+            'prompts_found' => 0,
+            'posts_generated' => 0,
+            'posts_failed' => 0,
+            'duration_ms' => round( ( microtime( true ) - $start_time ) * 1000 ),
+        ) );
         return;
     }
+
+    // Track results for heartbeat.
+    $posts_generated = 0;
+    $posts_failed = 0;
+    $prompt_count = count( $prompts['prompts'] );
 
     // 2. Loop through prompts and generate posts
     foreach ( $prompts['prompts'] as $prompt ) {
@@ -641,6 +685,13 @@ function saiap_do_generate_scheduled_post() {
             do_action( 'saiap_scheduler_post_generation_failed', $prompt, new WP_Error( 'scheduler_exception', $e->getMessage() ) );
         }
 
+        // Track success/failure for heartbeat.
+        if ( 'failed' === $status_to_set ) {
+            $posts_failed++;
+        } else {
+            $posts_generated++;
+        }
+
         // 3. Update the prompt status on the premium service
         $update_url = SAIAP_PREMIUM_API_URL . '/api/prompts/update/' . $prompt['id'] . '/status';
         $update_body = array(
@@ -661,8 +712,51 @@ function saiap_do_generate_scheduled_post() {
             'timeout' => 15,
         ) );
     }
+
+    // Report scheduler completion to premium backend.
+    saiap_report_scheduler_heartbeat( $domain, $license_key, array(
+        'event'           => 'scheduler_completed',
+        'run_id'          => $run_id,
+        'prompts_found'   => $prompt_count,
+        'posts_generated' => $posts_generated,
+        'posts_failed'    => $posts_failed,
+        'duration_ms'     => round( ( microtime( true ) - $start_time ) * 1000 ),
+    ) );
 }
 add_action( 'saiap_generate_scheduled_post', 'saiap_do_generate_scheduled_post' );
+
+/**
+ * Report scheduler heartbeat to premium backend for diagnostics.
+ *
+ * Fire-and-forget - we don't wait for response or handle errors.
+ *
+ * @param string $domain      Site domain.
+ * @param string $license_key License key.
+ * @param array  $data        Heartbeat data.
+ */
+function saiap_report_scheduler_heartbeat( $domain, $license_key, $data ) {
+    $url = SAIAP_PREMIUM_API_URL . '/api/scheduler/heartbeat';
+
+    $payload = array_merge(
+        array(
+            'domain'      => $domain,
+            'license_key' => $license_key,
+            'timestamp'   => gmdate( 'c' ),
+        ),
+        $data
+    );
+
+    // Fire and forget - don't block on response.
+    wp_remote_post(
+        $url,
+        array(
+            'headers'  => array( 'Content-Type' => 'application/json' ),
+            'body'     => wp_json_encode( $payload ),
+            'timeout'  => 5,
+            'blocking' => false,
+        )
+    );
+}
 
 /**
  * Sync calendar status when a ClearPost-generated post is manually published.

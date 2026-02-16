@@ -94,6 +94,9 @@ function saiap_handle_trigger_cron( $request ) {
 		}
 	}
 
+	// Check our specific event's status BEFORE running cron.
+	$saiap_event_before = saiap_get_scheduler_event_info();
+
 	// Run cron - this executes due events directly.
 	wp_cron();
 
@@ -109,7 +112,17 @@ function saiap_handle_trigger_cron( $request ) {
 		}
 	}
 
+	// Check our specific event's status AFTER running cron.
+	$saiap_event_after = saiap_get_scheduler_event_info();
+
 	$events_processed = max( 0, $due_before - $due_after );
+
+	// Determine if our event ran by comparing timestamps.
+	$saiap_event_ran = false;
+	if ( $saiap_event_before['exists'] && $saiap_event_after['exists'] ) {
+		// If timestamp changed, the event ran and was rescheduled.
+		$saiap_event_ran = ( $saiap_event_before['next_run_utc'] !== $saiap_event_after['next_run_utc'] );
+	}
 
 	return rest_ensure_response(
 		array(
@@ -118,6 +131,51 @@ function saiap_handle_trigger_cron( $request ) {
 			'events_processed' => $events_processed,
 			'events_remaining' => $due_after,
 			'timestamp'        => $now,
+			'saiap_scheduler'  => array(
+				'event_exists'     => $saiap_event_after['exists'],
+				'event_ran'        => $saiap_event_ran,
+				'next_run_utc'     => $saiap_event_after['next_run_utc'],
+				'next_run_local'   => $saiap_event_after['next_run_local'],
+				'seconds_until'    => $saiap_event_after['seconds_until'],
+				'was_due'          => $saiap_event_before['was_due'],
+				'timezone'         => $saiap_event_after['timezone'],
+			),
 		)
+	);
+}
+
+/**
+ * Get detailed info about the scheduler event.
+ *
+ * @return array Event information.
+ */
+function saiap_get_scheduler_event_info() {
+	$next_scheduled = wp_next_scheduled( 'saiap_generate_scheduled_post' );
+	$now            = time();
+	$timezone       = wp_timezone_string();
+
+	if ( false === $next_scheduled ) {
+		return array(
+			'exists'         => false,
+			'next_run_utc'   => null,
+			'next_run_local' => null,
+			'seconds_until'  => null,
+			'was_due'        => false,
+			'timezone'       => $timezone,
+		);
+	}
+
+	// Convert to local time for display.
+	$dt_utc   = new DateTime( '@' . $next_scheduled );
+	$dt_local = new DateTime( '@' . $next_scheduled );
+	$dt_local->setTimezone( new DateTimeZone( $timezone ) );
+
+	return array(
+		'exists'         => true,
+		'next_run_utc'   => $dt_utc->format( 'Y-m-d H:i:s' ) . ' UTC',
+		'next_run_local' => $dt_local->format( 'Y-m-d H:i:s' ) . ' ' . $timezone,
+		'seconds_until'  => $next_scheduled - $now,
+		'was_due'        => ( $next_scheduled <= $now ),
+		'timezone'       => $timezone,
 	);
 }

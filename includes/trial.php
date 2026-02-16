@@ -39,6 +39,13 @@ function saiap_is_trial_active() {
 		return false;
 	}
 
+	// Use server-provided expires_at if available.
+	$trial_expires = get_option( 'saiap_trial_expires_at', '' );
+	if ( ! empty( $trial_expires ) ) {
+		return time() < strtotime( $trial_expires );
+	}
+
+	// Fallback: calculate from started_at + 7 days (backwards compatibility).
 	$trial_started = get_option( 'saiap_trial_started_at', 0 );
 	if ( empty( $trial_started ) ) {
 		return false;
@@ -109,6 +116,13 @@ function saiap_get_trial_days_remaining() {
  * @return string|null ISO 8601 formatted expiration date, or null if no trial.
  */
 function saiap_get_trial_expires_at() {
+	// Use server-provided expires_at if available.
+	$trial_expires = get_option( 'saiap_trial_expires_at', '' );
+	if ( ! empty( $trial_expires ) ) {
+		return $trial_expires;
+	}
+
+	// Fallback: calculate from started_at + 7 days (backwards compatibility).
 	$trial_started = get_option( 'saiap_trial_started_at', '' );
 	if ( empty( $trial_started ) ) {
 		return null;
@@ -178,26 +192,24 @@ function saiap_maybe_expire_trial() {
  * @return string One of: 'paid', 'active_trial', 'expired_trial', 'no_trial_has_keys', 'no_trial_no_keys'
  */
 function saiap_get_user_scenario() {
-	// Check paid status first (license key trumps everything).
-	$license_key = get_option( 'saiap_license_key', '' );
-	if ( ! empty( $license_key ) ) {
-		return 'paid'; // Optimistic - server validates on actual API calls.
+	$trial_status = get_option( 'saiap_trial_status', 'none' );
+	$license_key  = get_option( 'saiap_license_key', '' );
+
+	// Check trial status FIRST - trial users have license keys for API auth.
+	if ( 'active' === $trial_status ) {
+		return 'active_trial';
 	}
 
-	$trial_status = get_option( 'saiap_trial_status', 'none' );
-
-	// Check trial status (already updated by saiap_maybe_expire_trial if needed).
 	if ( 'expired' === $trial_status ) {
 		return 'expired_trial';
 	}
 
-	if ( 'active' === $trial_status ) {
-		// If we get here with 'active' status, trial is still within window.
-		// (saiap_maybe_expire_trial should have been called to update if needed).
-		return 'active_trial';
+	// No active/expired trial - license key means paid.
+	if ( ! empty( $license_key ) ) {
+		return 'paid';
 	}
 
-	// No trial started (status is 'none') - check for API keys.
+	// No trial, no license - check for BYOK API keys.
 	$has_api_keys = ! empty( get_option( 'saiap_openai_api_key', '' ) )
 				|| ! empty( get_option( 'saiap_anthropic_api_key', '' ) )
 				|| ! empty( get_option( 'saiap_gemini_api_key', '' ) );
@@ -249,9 +261,32 @@ function saiap_handle_premium_response( $response ) {
 			break;
 	}
 
-	// On success responses, clear any error flags.
+	// On success responses, sync trial status and clear error flags.
 	if ( isset( $response['isValid'] ) && $response['isValid'] ) {
 		delete_option( 'saiap_license_invalid' );
+
+		// Sync trial data from server response.
+		if ( isset( $response['trial'] ) ) {
+			$trial = $response['trial'];
+
+			// Sync status.
+			if ( isset( $trial['status'] ) ) {
+				$server_status = $trial['status'];
+				if ( 'active' === $server_status ) {
+					update_option( 'saiap_trial_status', 'active' );
+				} elseif ( 'expired' === $server_status ) {
+					update_option( 'saiap_trial_status', 'expired' );
+				} elseif ( 'converted' === $server_status ) {
+					// Converted trial = paid user, clear trial status.
+					update_option( 'saiap_trial_status', 'none' );
+				}
+			}
+
+			// Sync expires_at (server is source of truth for trial end date).
+			if ( isset( $trial['expires_at'] ) ) {
+				update_option( 'saiap_trial_expires_at', $trial['expires_at'] );
+			}
+		}
 	}
 
 	return $response;
@@ -403,6 +438,9 @@ function saiap_start_trial( $email = '' ) {
 			if ( isset( $validation['trial'] ) ) {
 				update_option( 'saiap_trial_status', 'active' );
 				update_option( 'saiap_trial_started_at', $validation['trial']['started_at'] );
+				if ( isset( $validation['trial']['expires_at'] ) ) {
+					update_option( 'saiap_trial_expires_at', $validation['trial']['expires_at'] );
+				}
 			}
 			return array(
 				'success' => true,
@@ -427,6 +465,9 @@ function saiap_start_trial( $email = '' ) {
 	if ( isset( $body['trial'] ) ) {
 		update_option( 'saiap_trial_status', 'active' );
 		update_option( 'saiap_trial_started_at', $body['trial']['started_at'] );
+		if ( isset( $body['trial']['expires_at'] ) ) {
+			update_option( 'saiap_trial_expires_at', $body['trial']['expires_at'] );
+		}
 	}
 
 	// Store the license key if returned by the server.
@@ -605,7 +646,11 @@ function saiap_ajax_start_trial() {
 		wp_send_json_error( array( 'message' => __( 'Permission denied.', 'clearpost-simple-ai-auto-post' ) ) );
 	}
 
-	$email  = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
+	$email = isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '';
+	if ( empty( $email ) ) {
+		// Fall back to WordPress admin email if JS didn't provide one.
+		$email = get_option( 'admin_email', '' );
+	}
 	$result = saiap_start_trial( $email );
 
 	if ( is_wp_error( $result ) ) {
