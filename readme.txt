@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai content generator, ai writer, gpt, claude, gemini
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.10
+Stable tag: 2.0.11
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -228,6 +228,13 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.11 =
+* Fixed: Calendar now shows all dates in current month (previously hid dates before current week).
+
+= 2.0.10 =
+* Improved: Trial setup and email capture reliability.
+* Improved: Trial scenario detection for upgrade prompts.
 
 = 2.0.9 =
 * New: AI Editor can now add internal links to existing posts - just ask "add internal links to this post" and the AI finds relevant posts on your site (Premium, Claude models).

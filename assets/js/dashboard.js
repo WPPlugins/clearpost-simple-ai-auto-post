@@ -1486,33 +1486,14 @@
 
   /**
    * Get the start date for the calendar grid.
-   * If viewing the current month, start from Sunday of the current week.
-   * Otherwise, start from Sunday of the first week of the month.
+   * Always starts from Sunday of the week containing the 1st of the month.
    */
   function getCalendarStartDate(month) {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const isCurrentMonth = month.getMonth() === today.getMonth() &&
-                          month.getFullYear() === today.getFullYear();
-
-    if (isCurrentMonth) {
-      // Start from Sunday of the current week
-      const currentDayOfWeek = today.getDay();
-      // Sunday is 0, so subtract the day of week to get to Sunday
-      const daysToSubtract = currentDayOfWeek;
-      const startDate = new Date(today);
-      startDate.setDate(today.getDate() - daysToSubtract);
-      return startDate;
-    } else {
-      // For other months, start from Sunday of the first week
-      const firstDay = new Date(month.getFullYear(), month.getMonth(), 1);
-      const dayOfWeek = firstDay.getDay();
-      // Sunday is 0, so subtract the day of week to get to Sunday
-      const daysToSubtract = dayOfWeek;
-      firstDay.setDate(firstDay.getDate() - daysToSubtract);
-      return firstDay;
-    }
+    const firstDay = new Date(month.getFullYear(), month.getMonth(), 1);
+    const dayOfWeek = firstDay.getDay();
+    // Sunday is 0, so subtract the day of week to get to Sunday
+    firstDay.setDate(firstDay.getDate() - dayOfWeek);
+    return firstDay;
   }
 
   /**
