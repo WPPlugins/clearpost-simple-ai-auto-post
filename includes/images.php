@@ -43,23 +43,6 @@ function saiap_register_image_routes() {
 
 	register_rest_route(
 		'simple-ai-auto-post/v1',
-		'/inline-images/process',
-		array(
-			'methods'             => 'POST',
-			'callback'            => 'saiap_handle_inline_images_process',
-			// Authentication is handled via an HMAC token in the request.
-			'permission_callback' => '__return_true',
-			'args'                => array(
-				'post_id' => array(
-					'required' => true,
-					'type'     => 'integer',
-				),
-			),
-		)
-	);
-
-	register_rest_route(
-		'simple-ai-auto-post/v1',
 		'/image-select',
 		array(
 			'methods'             => 'POST',
@@ -85,6 +68,132 @@ function saiap_register_image_routes() {
 					'required' => false,
 					'type'     => 'object',
 					'default'  => array(),
+				),
+			),
+		)
+	);
+
+	// =========================================================================
+	// Image Agent Endpoints (HMAC-protected, called by premium backend)
+	// =========================================================================
+
+	// GET /posts/{id}/content - Get post block structure with heading coordinates
+	register_rest_route(
+		'simple-ai-auto-post/v1',
+		'/posts/(?P<id>\d+)/content',
+		array(
+			'methods'             => 'GET',
+			'callback'            => 'saiap_handle_get_post_content',
+			'permission_callback' => '__return_true', // HMAC auth in handler
+			'args'                => array(
+				'id'        => array(
+					'required'          => true,
+					'type'              => 'integer',
+					'validate_callback' => function ( $value ) {
+						return is_numeric( $value ) && $value > 0;
+					},
+				),
+				'summary'   => array(
+					'required' => false,
+					'type'     => 'boolean',
+					'default'  => false,
+				),
+				'timestamp' => array(
+					'required' => true,
+					'type'     => 'integer',
+				),
+				'token'     => array(
+					'required' => true,
+					'type'     => 'string',
+				),
+			),
+		)
+	);
+
+	// POST /posts/{id}/feature-image - Set feature image for post
+	register_rest_route(
+		'simple-ai-auto-post/v1',
+		'/posts/(?P<id>\d+)/feature-image',
+		array(
+			'methods'             => 'POST',
+			'callback'            => 'saiap_handle_set_feature_image',
+			'permission_callback' => '__return_true', // HMAC auth in handler
+			'args'                => array(
+				'id'        => array(
+					'required'          => true,
+					'type'              => 'integer',
+					'validate_callback' => function ( $value ) {
+						return is_numeric( $value ) && $value > 0;
+					},
+				),
+				'image_url' => array(
+					'required' => true,
+					'type'     => 'string',
+				),
+				'alt_text'  => array(
+					'required' => false,
+					'type'     => 'string',
+					'default'  => '',
+				),
+				'timestamp' => array(
+					'required' => true,
+					'type'     => 'integer',
+				),
+				'token'     => array(
+					'required' => true,
+					'type'     => 'string',
+				),
+			),
+		)
+	);
+
+	// POST /posts/{id}/inline-image - Insert inline image at selector position
+	register_rest_route(
+		'simple-ai-auto-post/v1',
+		'/posts/(?P<id>\d+)/inline-image',
+		array(
+			'methods'             => 'POST',
+			'callback'            => 'saiap_handle_insert_inline_image',
+			'permission_callback' => '__return_true', // HMAC auth in handler
+			'args'                => array(
+				'id'            => array(
+					'required'          => true,
+					'type'              => 'integer',
+					'validate_callback' => function ( $value ) {
+						return is_numeric( $value ) && $value > 0;
+					},
+				),
+				'image_url'     => array(
+					'required' => true,
+					'type'     => 'string',
+				),
+				'after_heading' => array(
+					'required' => true,
+					'type'     => 'object', // { level: int, occurrence: int }
+				),
+				'position'      => array(
+					'required' => false,
+					'type'     => 'string',
+					'default'  => 'after_heading',
+					'enum'     => array( 'after_heading', 'after_first_paragraph' ),
+				),
+				'alt_text'      => array(
+					'required' => false,
+					'type'     => 'string',
+					'default'  => '',
+				),
+				'caption'       => array(
+					'required' => false,
+					'type'     => 'string',
+					'default'  => '',
+				),
+				'timestamp'     => array(
+					'required' => true,
+					'type'     => 'integer',
+				),
+				'token'         => array(
+					'required' => true,
+					'type'     => 'string',
 				),
 			),
 		)
@@ -226,8 +335,18 @@ function saiap_set_featured_image_from_url( $post_id, $image_url, $alt = '', $at
 		return new WP_Error( 'download_failed', $tmp->get_error_message() );
 	}
 
+	// Extract filename from URL, ensuring it has a proper extension
+	$url_path = wp_parse_url( $imageUrl, PHP_URL_PATH );
+	$filename = basename( $url_path ) ?: 'image';
+	// If no extension, try to get format from URL query (Unsplash uses fm=jpg) or default to .jpg
+	if ( ! preg_match( '/\.\w+$/', $filename ) ) {
+		$query_string = wp_parse_url( $imageUrl, PHP_URL_QUERY );
+		parse_str( $query_string ?: '', $query_params );
+		$ext      = isset( $query_params['fm'] ) ? $query_params['fm'] : 'jpg';
+		$filename = $filename . '.' . $ext;
+	}
 	$file_array = array(
-		'name'     => basename( wp_parse_url( $imageUrl, PHP_URL_PATH ) ) ?: 'image.jpg',
+		'name'     => $filename,
 		'tmp_name' => $tmp,
 	);
 
@@ -309,8 +428,18 @@ function saiap_create_image_attachment_from_url( $post_id, $image_url, $alt = ''
 		return new WP_Error( 'download_failed', $tmp->get_error_message() );
 	}
 
+	// Extract filename from URL, ensuring it has a proper extension
+	$url_path = wp_parse_url( $imageUrl, PHP_URL_PATH );
+	$filename = basename( $url_path ) ?: 'image';
+	// If no extension, try to get format from URL query (Unsplash uses fm=jpg) or default to .jpg
+	if ( ! preg_match( '/\.\w+$/', $filename ) ) {
+		$query_string = wp_parse_url( $imageUrl, PHP_URL_QUERY );
+		parse_str( $query_string ?: '', $query_params );
+		$ext      = isset( $query_params['fm'] ) ? $query_params['fm'] : 'jpg';
+		$filename = $filename . '.' . $ext;
+	}
 	$file_array = array(
-		'name'     => basename( wp_parse_url( $imageUrl, PHP_URL_PATH ) ) ?: 'image.jpg',
+		'name'     => $filename,
 		'tmp_name' => $tmp,
 	);
 
@@ -657,389 +786,80 @@ function saiap_ajax_inline_images_status() {
 }
 add_action( 'wp_ajax_saiap_inline_images_status', 'saiap_ajax_inline_images_status' );
 
-/**
- * Process inline image tasks for a post: search, sideload, and insert blocks.
- *
- * @param int $post_id
- * @return void
- */
-function saiap_inline_images_process_post( $post_id, $source = 'rest' ) {
-	$post_id = absint( $post_id );
-	if ( ! $post_id || ! get_post( $post_id ) ) {
-		return;
-	}
-
-	$lock_value = get_post_meta( $post_id, '_saiap_inline_images_lock', true );
-	$now        = time();
-	if ( $lock_value && ( $now - (int) $lock_value ) < 600 ) {
-		// Another process is running or lock is fresh.
-		return;
-	}
-	update_post_meta( $post_id, '_saiap_inline_images_lock', $now );
-
-	$raw_tasks = get_post_meta( $post_id, '_saiap_inline_images_tasks_v1', true );
-	if ( is_string( $raw_tasks ) ) {
-		$tasks = json_decode( $raw_tasks, true );
-	} else {
-		$tasks = $raw_tasks;
-	}
-
-	if ( ! is_array( $tasks ) || empty( $tasks ) ) {
-		update_post_meta( $post_id, '_saiap_inline_images_status', 'done' );
-		delete_post_meta( $post_id, '_saiap_inline_images_lock' );
-		return;
-	}
-
-	// Safety: cap max images per post.
-	$tasks = array_slice( $tasks, 0, 5 );
-	$tasks_received = count( $tasks );
-	$start_time     = microtime( true );
-
-	if ( function_exists( 'saiap_track_event' ) ) {
-		saiap_track_event(
-			'inline_images_process_started',
-			array(
-				'post_id'    => $post_id,
-				'source'     => $source,
-				'task_count' => count( $tasks ),
-			)
-		);
-	}
-
-	$content = get_post_field( 'post_content', $post_id );
-	if ( ! is_string( $content ) ) {
-		$content = '';
-	}
-
-	$updated_content = $content;
-	$inserted_urls   = array();
-	$inserted_hashes = get_post_meta( $post_id, '_saiap_inline_images_hashes', true );
-	if ( ! is_array( $inserted_hashes ) ) {
-		$inserted_hashes = array();
-	}
-	$inserted_ids = array();
-	$errors       = array();
-
-	// Seed duplicate detection with featured image source (if any) so we don't
-	// insert the same image inline that is already used as the featured image.
-	$featured_id = get_post_thumbnail_id( $post_id );
-	if ( $featured_id ) {
-		$featured_source = get_post_meta( $featured_id, '_saiap_image_source_url', true );
-		if ( $featured_source ) {
-			$inserted_urls[] = (string) $featured_source;
-		}
-		$featured_url = wp_get_attachment_url( $featured_id );
-		if ( $featured_url ) {
-			$inserted_urls[] = (string) $featured_url;
-		}
-		$featured_hash = get_post_meta( $featured_id, '_saiap_image_hash', true );
-		if ( $featured_hash ) {
-			$inserted_hashes[] = (string) $featured_hash;
-		}
-	}
-
-	$task_index = 0;
-	foreach ( $tasks as $task ) {
-		$task_index++;
-
-		if ( ! is_array( $task ) ) {
-			continue;
-		}
-		$query    = isset( $task['query'] ) ? (string) $task['query'] : '';
-		$alt      = isset( $task['alt'] ) ? (string) $task['alt'] : '';
-		$position = isset( $task['position'] ) ? (string) $task['position'] : 'after_heading';
-		$selector = isset( $task['selector'] ) && is_array( $task['selector'] ) ? $task['selector'] : array();
-		$para_occ = isset( $task['paragraphOccurrence'] ) ? (int) $task['paragraphOccurrence'] : 1;
-
-		if ( '' === trim( $query ) || empty( $selector ) ) {
-			continue;
-		}
-
-		// Search for image candidates.
-		$results = saiap_image_search( $query, 10, $inserted_urls );
-		if ( is_wp_error( $results ) || empty( $results ) ) {
-			$errors[] = $results instanceof WP_Error ? $results->get_error_message() : 'No results';
-			continue;
-		}
-
-		$item = isset( $results[0] ) ? $results[0] : null;
-		if ( ! $item || empty( $item['fullImageUrl'] ) ) {
-			$errors[] = 'No fullImageUrl in result';
-			continue;
-		}
-
-		$url         = (string) $item['fullImageUrl'];
-		$source_page = isset( $item['sourcePageUrl'] ) ? (string) $item['sourcePageUrl'] : '';
-
-		// Skip if we've already used this source page or image URL
-		// (including the featured image source, which was seeded above).
-		if ( in_array( $source_page, $inserted_urls, true ) || in_array( $url, $inserted_urls, true ) ) {
-			continue;
-		}
-
-		$attach_id = saiap_create_image_attachment_from_url(
-			$post_id,
-			$url,
-			$alt,
-			array(
-				'sourcePageUrl' => isset( $item['sourcePageUrl'] ) ? $item['sourcePageUrl'] : '',
-				'title'         => isset( $item['title'] ) ? $item['title'] : '',
-			)
-		);
-
-		if ( is_wp_error( $attach_id ) ) {
-			$errors[] = $attach_id->get_error_message();
-			continue;
-		}
-
-		$attach_hash = get_post_meta( $attach_id, '_saiap_image_hash', true );
-		if ( $attach_hash && in_array( (string) $attach_hash, $inserted_hashes, true ) ) {
-			wp_delete_attachment( $attach_id, true );
-			$errors[] = 'Duplicate image detected';
-			continue;
-		}
-
-		$block_html = saiap_build_core_image_block_html( $attach_id, $alt, 'large' );
-		if ( '' === $block_html ) {
-			wp_delete_attachment( $attach_id, true );
-			continue;
-		}
-
-		$new_content = saiap_insert_block_by_selector( $updated_content, $selector, $position, $block_html, $para_occ );
-		if ( is_wp_error( $new_content ) ) {
-			$errors[] = $new_content->get_error_message();
-			continue;
-		}
-
-		$updated_content = $new_content;
-		// Track both the image URL and source page so we skip future duplicates.
-		if ( $url ) {
-			$inserted_urls[] = $url;
-		}
-		if ( $source_page ) {
-			$inserted_urls[] = $source_page;
-		}
-		if ( $attach_hash ) {
-			$inserted_hashes[] = (string) $attach_hash;
-		}
-		$inserted_ids[] = (int) $attach_id;
-
-		/**
-		 * Fires when an inline image has been inserted for a post.
-		 *
-		 * @param int   $post_id      Post ID.
-		 * @param int   $attachment_id Attachment ID.
-		 * @param array $task         Original task payload.
-		 */
-		do_action( 'saiap_inline_image_inserted', $post_id, $attach_id, $task );
-	}
-
-	if ( $updated_content !== $content ) {
-		wp_update_post(
-			array(
-				'ID'           => $post_id,
-				'post_content' => $updated_content,
-			)
-		);
-	}
-
-	if ( ! empty( $inserted_ids ) ) {
-		update_post_meta( $post_id, '_saiap_inline_images_inserted_ids', array_map( 'absint', $inserted_ids ) );
-		update_post_meta( $post_id, '_saiap_inline_images_hashes', array_values( array_unique( array_filter( $inserted_hashes ) ) ) );
-		update_post_meta( $post_id, '_saiap_inline_images_status', 'done' );
-	} else {
-		update_post_meta( $post_id, '_saiap_inline_images_status', 'error' );
-	}
-
-	if ( ! empty( $errors ) ) {
-		update_post_meta( $post_id, '_saiap_inline_images_last_error', implode( '; ', array_unique( $errors ) ) );
-
-		/**
-		 * Fires when inline image insertion fails for a post.
-		 *
-		 * @param int   $post_id Post ID.
-		 * @param array $errors  Array of error messages.
-		 */
-		do_action( 'saiap_inline_image_failed', $post_id, $errors );
-	}
-
-	if ( function_exists( 'saiap_track_event' ) ) {
-		saiap_track_event(
-			'inline_images_process_completed',
-			array(
-				'post_id'        => $post_id,
-				'source'         => $source,
-				'inserted_count' => count( $inserted_ids ),
-				'error_count'    => count( $errors ),
-			)
-		);
-	}
-
-	// Report results to premium backend for observability.
-	saiap_report_inline_images_result(
-		$post_id,
-		$tasks_received,
-		count( $inserted_ids ),
-		$errors,
-		$start_time,
-		$source
-	);
-
-	delete_post_meta( $post_id, '_saiap_inline_images_lock' );
-}
+// =============================================================================
+// Image Agent Trigger (Agentic Image Pipeline)
+// =============================================================================
 
 /**
- * Report inline image processing results to premium backend.
+ * Trigger the image agent to add images to a post.
  *
- * Fire-and-forget POST to premium for observability.
+ * This is the entry point for the agentic image pipeline. It calls the premium
+ * backend's image agent endpoint which continues the LLM session that generated
+ * the content and uses tools to search, select, and insert images.
  *
- * @param int    $post_id         Post ID.
- * @param int    $tasks_received  Number of tasks received.
- * @param int    $images_inserted Number of images successfully inserted.
- * @param array  $errors          Array of error messages.
- * @param float  $start_time      Microtime when processing started.
- * @param string $source          Processing source (rest or cron).
+ * @param int    $post_id    Post ID to add images to.
+ * @param string $session_id Session ID from content generation.
  * @return void
  */
-function saiap_report_inline_images_result( $post_id, $tasks_received, $images_inserted, $errors, $start_time, $source ) {
+function saiap_trigger_image_agent( $post_id, $session_id ) {
+	$post_id    = absint( $post_id );
+	$session_id = sanitize_text_field( $session_id );
+
+	if ( ! $post_id || ! $session_id ) {
+		error_log( '[ClearPost] Image agent trigger skipped: missing post_id or session_id' );
+		return;
+	}
+
+	// Generate HMAC credentials for WordPress REST endpoints
+	$hmac = saiap_generate_image_agent_hmac( $post_id );
+
+	// Build WordPress REST API URL for image agent endpoints
+	$wp_rest_url = rest_url( 'simple-ai-auto-post/v1' );
+
+	// Get domain and license key for premium access validation
 	$domain      = function_exists( 'saiap_get_server_host' ) ? saiap_get_server_host() : wp_parse_url( home_url(), PHP_URL_HOST );
-	$duration_ms = (int) round( ( microtime( true ) - $start_time ) * 1000 );
+	$license_key = get_option( 'saiap_license_key', '' );
 
-	$url = defined( 'SAIAP_PREMIUM_API_URL' ) ? SAIAP_PREMIUM_API_URL : 'https://saiap.gopurposego.com';
-	$url = trailingslashit( $url ) . 'api/inline-images/report';
-
+	// Build request to premium backend
+	$url  = SAIAP_PREMIUM_API_URL . '/api/images/agent';
 	$body = array(
-		'domain'          => $domain,
-		'post_id'         => $post_id,
-		'tasks_received'  => $tasks_received,
-		'tasks_processed' => $tasks_received, // All tasks are attempted.
-		'images_inserted' => $images_inserted,
-		'errors'          => array_slice( (array) $errors, 0, 10 ), // Cap errors sent.
-		'duration_ms'     => $duration_ms,
-		'source'          => $source,
+		'session_id'  => $session_id,
+		'post_id'     => $post_id,
+		'wp_rest_url' => $wp_rest_url,
+		'timestamp'   => $hmac['timestamp'],
+		'token'       => $hmac['token'],
+		'domain'      => $domain,
+		'license_key' => $license_key,
 	);
 
-	// Fire-and-forget POST.
-	wp_remote_post(
-		$url,
-		array(
-			'blocking' => false,
-			'timeout'  => 1,
-			'body'     => wp_json_encode( $body ),
-			'headers'  => array(
-				'Content-Type' => 'application/json',
-			),
-		)
-	);
-}
+	error_log( sprintf(
+		'[ClearPost] Triggering image agent: post_id=%d, session_id=%s, url=%s',
+		$post_id,
+		substr( $session_id, 0, 8 ) . '...',
+		$url
+	) );
 
-/**
- * REST handler for inline image processing.
- *
- * @param WP_REST_Request $request
- * @return WP_REST_Response
- */
-function saiap_handle_inline_images_process( WP_REST_Request $request ) {
-	$post_id   = absint( $request->get_param( 'post_id' ) );
-	$timestamp = (int) $request->get_param( 'timestamp' );
-	$token     = (string) $request->get_param( 'token' );
-
-	if ( ! $post_id || ! get_post( $post_id ) ) {
-		return new WP_REST_Response(
-			array(
-				'success' => false,
-				'error'   => 'invalid_post',
-			),
-			400
-		);
-	}
-
-	// Basic replay protection: require recent timestamp (5 minute window).
-	$now = time();
-	if ( ! $timestamp || abs( $now - $timestamp ) > 5 * MINUTE_IN_SECONDS ) {
-		return new WP_REST_Response(
-			array(
-				'success' => false,
-				'error'   => 'invalid_timestamp',
-			),
-			403
-		);
-	}
-
-	// Validate HMAC token.
-	$secret    = saiap_inline_images_hmac_secret();
-	$expected  = hash_hmac( 'sha256', $post_id . '|' . $timestamp, $secret );
-	$is_valid  = hash_equals( $expected, $token );
-
-	if ( ! $is_valid ) {
-		return new WP_REST_Response(
-			array(
-				'success' => false,
-				'error'   => 'invalid_token',
-			),
-			403
-		);
-	}
-
-	saiap_inline_images_process_post( $post_id, 'rest' );
-
-	return new WP_REST_Response(
-		array(
-			'success' => true,
-		),
-		200
-	);
-}
-
-/**
- * Trigger asynchronous inline image processing via fire-and-forget HTTP.
- *
- * @param int $post_id
- * @return void
- */
-function saiap_trigger_inline_images_async( $post_id ) {
-	$post_id = absint( $post_id );
-	if ( ! $post_id ) {
-		return;
-	}
-
-	$url = rest_url( 'simple-ai-auto-post/v1/inline-images/process' );
-
-	$timestamp = time();
-	$secret    = saiap_inline_images_hmac_secret();
-	$token     = hash_hmac( 'sha256', $post_id . '|' . $timestamp, $secret );
-
+	// Fire-and-forget request (non-blocking)
 	$args = array(
 		'blocking' => false,
 		'timeout'  => 1,
-		'body'     => array(
-			'post_id'   => $post_id,
-			'timestamp' => $timestamp,
-			'token'     => $token,
+		'headers'  => array(
+			'Content-Type' => 'application/json',
 		),
+		'body'     => wp_json_encode( $body ),
 	);
 
 	$response = wp_remote_post( $url, $args );
 
-	// If loopback fails, schedule a one-time cron event as backup.
-	if ( is_wp_error( $response ) || wp_remote_retrieve_response_code( $response ) >= 300 ) {
-		if ( ! wp_next_scheduled( 'saiap_inline_images_cron_event', array( $post_id ) ) ) {
-			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, 'saiap_inline_images_cron_event', array( $post_id ) );
-		}
+	if ( is_wp_error( $response ) ) {
+		// Log error but don't block - this is async
+		error_log( '[ClearPost] Image agent trigger failed: ' . $response->get_error_message() );
+		update_post_meta( $post_id, '_saiap_image_agent_status', 'error' );
+		update_post_meta( $post_id, '_saiap_image_agent_error', $response->get_error_message() );
+	} else {
+		error_log( '[ClearPost] Image agent trigger sent successfully' );
 	}
 }
-
-/**
- * Cron handler for inline images backup processing.
- *
- * @param int $post_id
- * @return void
- */
-function saiap_inline_images_cron_handler( $post_id ) {
-	saiap_inline_images_process_post( $post_id, 'cron' );
-}
-add_action( 'saiap_inline_images_cron_event', 'saiap_inline_images_cron_handler' );
-
 
 /**
  * Get secret used for inline images HMAC.
@@ -1049,6 +869,482 @@ add_action( 'saiap_inline_images_cron_event', 'saiap_inline_images_cron_handler'
 function saiap_inline_images_hmac_secret() {
 	// Tie to site-specific salts.
 	return wp_salt( 'saiap_inline_images' );
+}
+
+// =============================================================================
+// Image Agent HMAC Authentication (30-minute validity)
+// =============================================================================
+
+/**
+ * Get secret used for image agent HMAC.
+ *
+ * @return string
+ */
+function saiap_image_agent_hmac_secret() {
+	return wp_salt( 'saiap_image_agent' );
+}
+
+/**
+ * Validate HMAC token for image agent endpoints.
+ * Uses 30-minute validity window (longer than inline images 5-minute window).
+ *
+ * @param int    $post_id   Post ID included in HMAC.
+ * @param int    $timestamp Unix timestamp from request.
+ * @param string $token     HMAC token from request.
+ * @return bool|WP_Error True if valid, WP_Error otherwise.
+ */
+function saiap_validate_image_agent_hmac( $post_id, $timestamp, $token ) {
+	$now = time();
+
+	// 30-minute replay window.
+	if ( ! $timestamp || abs( $now - $timestamp ) > 30 * MINUTE_IN_SECONDS ) {
+		return new WP_Error( 'invalid_timestamp', __( 'Token expired or invalid timestamp', 'clearpost-simple-ai-auto-post' ) );
+	}
+
+	$secret   = saiap_image_agent_hmac_secret();
+	$expected = hash_hmac( 'sha256', $post_id . '|' . $timestamp, $secret );
+	$is_valid = hash_equals( $expected, $token );
+
+	if ( ! $is_valid ) {
+		return new WP_Error( 'invalid_token', __( 'Invalid authentication token', 'clearpost-simple-ai-auto-post' ) );
+	}
+
+	return true;
+}
+
+/**
+ * Generate HMAC token for image agent endpoints.
+ *
+ * @param int $post_id Post ID.
+ * @return array { timestamp: int, token: string }
+ */
+function saiap_generate_image_agent_hmac( $post_id ) {
+	$timestamp = time();
+	$secret    = saiap_image_agent_hmac_secret();
+	$token     = hash_hmac( 'sha256', $post_id . '|' . $timestamp, $secret );
+
+	return array(
+		'timestamp' => $timestamp,
+		'token'     => $token,
+	);
+}
+
+// =============================================================================
+// Image Agent REST Handlers
+// =============================================================================
+
+/**
+ * Handle GET /posts/{id}/content - Return post block structure with heading coordinates.
+ *
+ * @param WP_REST_Request $request Request object.
+ * @return WP_REST_Response
+ */
+function saiap_handle_get_post_content( WP_REST_Request $request ) {
+	$post_id   = absint( $request->get_param( 'id' ) );
+	$summary   = (bool) $request->get_param( 'summary' );
+	$timestamp = (int) $request->get_param( 'timestamp' );
+	$token     = (string) $request->get_param( 'token' );
+
+	error_log( sprintf( '[ClearPost] get_post_content called: post_id=%d, summary=%s', $post_id, $summary ? 'true' : 'false' ) );
+
+	// Validate HMAC.
+	$auth_result = saiap_validate_image_agent_hmac( $post_id, $timestamp, $token );
+	if ( is_wp_error( $auth_result ) ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => $auth_result->get_error_code(),
+				'message' => $auth_result->get_error_message(),
+			),
+			403
+		);
+	}
+
+	$post = get_post( $post_id );
+	if ( ! $post ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => 'not_found',
+				'message' => 'Post not found',
+			),
+			404
+		);
+	}
+
+	$content = $post->post_content;
+	$blocks  = parse_blocks( $content );
+
+	// Get feature image info.
+	$feature_image    = null;
+	$thumbnail_id     = get_post_thumbnail_id( $post_id );
+	if ( $thumbnail_id ) {
+		$feature_image = array(
+			'attachment_id' => (int) $thumbnail_id,
+			'url'           => wp_get_attachment_url( $thumbnail_id ),
+			'alt'           => get_post_meta( $thumbnail_id, '_wp_attachment_image_alt', true ),
+		);
+	}
+
+	// If summary mode, return minimal info.
+	if ( $summary ) {
+		$inline_images = saiap_extract_inline_images( $blocks );
+		return new WP_REST_Response(
+			array(
+				'success'        => true,
+				'title'          => $post->post_title,
+				'feature_image'  => $feature_image,
+				'inline_images'  => $inline_images,
+				'block_count'    => count( $blocks ),
+				'word_count'     => str_word_count( wp_strip_all_tags( $content ) ),
+			),
+			200
+		);
+	}
+
+	// Full mode: return block structure with heading coordinates.
+	$block_structure = saiap_extract_block_structure( $blocks );
+	$inline_images   = saiap_extract_inline_images( $blocks );
+
+	return new WP_REST_Response(
+		array(
+			'success'       => true,
+			'title'         => $post->post_title,
+			'feature_image' => $feature_image,
+			'blocks'        => $block_structure,
+			'inline_images' => $inline_images,
+			'block_count'   => count( $blocks ),
+			'word_count'    => str_word_count( wp_strip_all_tags( $content ) ),
+		),
+		200
+	);
+}
+
+/**
+ * Extract block structure with heading coordinates for AI consumption.
+ *
+ * @param array $blocks Parsed blocks.
+ * @return array
+ */
+function saiap_extract_block_structure( $blocks ) {
+	$structure       = array();
+	$heading_counts  = array(); // Track occurrence count per level.
+
+	foreach ( $blocks as $idx => $block ) {
+		$name = isset( $block['blockName'] ) ? $block['blockName'] : null;
+
+		if ( null === $name ) {
+			continue; // Skip empty/whitespace blocks.
+		}
+
+		$item = array(
+			'index' => $idx,
+			'type'  => $name,
+		);
+
+		if ( 'core/heading' === $name ) {
+			$level = isset( $block['attrs']['level'] ) ? (int) $block['attrs']['level'] : 2;
+
+			if ( ! isset( $heading_counts[ $level ] ) ) {
+				$heading_counts[ $level ] = 0;
+			}
+			$heading_counts[ $level ]++;
+
+			$item['heading_level']      = $level;
+			$item['heading_occurrence'] = $heading_counts[ $level ];
+			$item['text']               = wp_strip_all_tags( $block['innerHTML'] );
+		} elseif ( 'core/paragraph' === $name ) {
+			$item['text'] = wp_strip_all_tags( substr( $block['innerHTML'], 0, 200 ) );
+			if ( strlen( $block['innerHTML'] ) > 200 ) {
+				$item['text'] .= '...';
+			}
+		} elseif ( 'core/image' === $name ) {
+			$item['attachment_id'] = isset( $block['attrs']['id'] ) ? (int) $block['attrs']['id'] : null;
+			$item['alt']           = isset( $block['attrs']['alt'] ) ? $block['attrs']['alt'] : '';
+		}
+
+		$structure[] = $item;
+	}
+
+	return $structure;
+}
+
+/**
+ * Extract inline images from blocks.
+ *
+ * @param array $blocks Parsed blocks.
+ * @return array
+ */
+function saiap_extract_inline_images( $blocks ) {
+	$images = array();
+
+	foreach ( $blocks as $idx => $block ) {
+		$name = isset( $block['blockName'] ) ? $block['blockName'] : null;
+
+		if ( 'core/image' === $name ) {
+			$attachment_id = isset( $block['attrs']['id'] ) ? (int) $block['attrs']['id'] : null;
+			$images[]      = array(
+				'block_index'   => $idx,
+				'attachment_id' => $attachment_id,
+				'url'           => $attachment_id ? wp_get_attachment_url( $attachment_id ) : null,
+				'alt'           => isset( $block['attrs']['alt'] ) ? $block['attrs']['alt'] : '',
+			);
+		}
+	}
+
+	return $images;
+}
+
+/**
+ * Handle POST /posts/{id}/feature-image - Set feature image for post.
+ *
+ * @param WP_REST_Request $request Request object.
+ * @return WP_REST_Response
+ */
+function saiap_handle_set_feature_image( WP_REST_Request $request ) {
+	$post_id   = absint( $request->get_param( 'id' ) );
+	$image_url = esc_url_raw( $request->get_param( 'image_url' ) );
+	$alt_text  = sanitize_text_field( $request->get_param( 'alt_text' ) );
+	$timestamp = (int) $request->get_param( 'timestamp' );
+	$token     = (string) $request->get_param( 'token' );
+
+	error_log( sprintf( '[ClearPost] set_feature_image called: post_id=%d, url=%s', $post_id, substr( $image_url, 0, 50 ) . '...' ) );
+
+	// Validate HMAC.
+	$auth_result = saiap_validate_image_agent_hmac( $post_id, $timestamp, $token );
+	if ( is_wp_error( $auth_result ) ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => $auth_result->get_error_code(),
+				'message' => $auth_result->get_error_message(),
+			),
+			403
+		);
+	}
+
+	$post = get_post( $post_id );
+	if ( ! $post ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => 'not_found',
+				'message' => 'Post not found',
+			),
+			404
+		);
+	}
+
+	if ( empty( $image_url ) ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => 'invalid_url',
+				'message' => 'Image URL is required',
+			),
+			400
+		);
+	}
+
+	// Use existing sideload function.
+	$result = saiap_set_featured_image_from_url( $post_id, $image_url, $alt_text );
+
+	if ( is_wp_error( $result ) ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => $result->get_error_code(),
+				'message' => $result->get_error_message(),
+			),
+			500
+		);
+	}
+
+	$attachment_url = wp_get_attachment_url( $result );
+
+	return new WP_REST_Response(
+		array(
+			'success'        => true,
+			'attachment_id'  => (int) $result,
+			'attachment_url' => $attachment_url,
+		),
+		200
+	);
+}
+
+/**
+ * Handle POST /posts/{id}/inline-image - Insert inline image at selector position.
+ *
+ * @param WP_REST_Request $request Request object.
+ * @return WP_REST_Response
+ */
+function saiap_handle_insert_inline_image( WP_REST_Request $request ) {
+	$post_id       = absint( $request->get_param( 'id' ) );
+	$image_url     = esc_url_raw( $request->get_param( 'image_url' ) );
+	$after_heading = $request->get_param( 'after_heading' );
+	$position      = sanitize_text_field( $request->get_param( 'position' ) );
+	$alt_text      = sanitize_text_field( $request->get_param( 'alt_text' ) );
+	$caption       = sanitize_text_field( $request->get_param( 'caption' ) );
+	$timestamp     = (int) $request->get_param( 'timestamp' );
+	$token         = (string) $request->get_param( 'token' );
+
+	$selector_str = is_array( $after_heading )
+		? sprintf( 'H%d occ %d', isset( $after_heading['level'] ) ? $after_heading['level'] : 0, isset( $after_heading['occurrence'] ) ? $after_heading['occurrence'] : 0 )
+		: 'invalid';
+	error_log( sprintf( '[ClearPost] insert_inline_image called: post_id=%d, selector=%s, position=%s', $post_id, $selector_str, $position ) );
+
+	// Validate HMAC.
+	$auth_result = saiap_validate_image_agent_hmac( $post_id, $timestamp, $token );
+	if ( is_wp_error( $auth_result ) ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => $auth_result->get_error_code(),
+				'message' => $auth_result->get_error_message(),
+			),
+			403
+		);
+	}
+
+	$post = get_post( $post_id );
+	if ( ! $post ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => 'not_found',
+				'message' => 'Post not found',
+			),
+			404
+		);
+	}
+
+	if ( empty( $image_url ) ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => 'invalid_url',
+				'message' => 'Image URL is required',
+			),
+			400
+		);
+	}
+
+	// Validate selector.
+	if ( ! is_array( $after_heading ) || ! isset( $after_heading['level'], $after_heading['occurrence'] ) ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => 'invalid_selector',
+				'message' => 'after_heading must have level and occurrence',
+			),
+			400
+		);
+	}
+
+	$selector = array(
+		'level'      => (int) $after_heading['level'],
+		'occurrence' => (int) $after_heading['occurrence'],
+	);
+
+	// Map position parameter to internal position format.
+	$internal_position = 'after_heading';
+	if ( 'after_first_paragraph' === $position ) {
+		$internal_position = 'after_first_paragraph_in_section';
+	}
+
+	// Sideload image and create attachment.
+	$attach_id = saiap_create_image_attachment_from_url( $post_id, $image_url, $alt_text );
+	if ( is_wp_error( $attach_id ) ) {
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => $attach_id->get_error_code(),
+				'message' => $attach_id->get_error_message(),
+			),
+			500
+		);
+	}
+
+	// Build image block HTML.
+	$block_html = saiap_build_core_image_block_html( $attach_id, $alt_text, 'large' );
+	if ( '' === $block_html ) {
+		wp_delete_attachment( $attach_id, true );
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => 'block_build_failed',
+				'message' => 'Failed to build image block',
+			),
+			500
+		);
+	}
+
+	// Insert block at selector position.
+	$current_content = $post->post_content;
+	$new_content     = saiap_insert_block_by_selector( $current_content, $selector, $internal_position, $block_html, 1 );
+
+	if ( is_wp_error( $new_content ) ) {
+		wp_delete_attachment( $attach_id, true );
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => $new_content->get_error_code(),
+				'message' => $new_content->get_error_message(),
+			),
+			500
+		);
+	}
+
+	// Check if content was actually modified.
+	if ( $new_content === $current_content ) {
+		wp_delete_attachment( $attach_id, true );
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => 'selector_not_found',
+				'message' => sprintf(
+					'Heading level %d occurrence %d not found in post content',
+					$selector['level'],
+					$selector['occurrence']
+				),
+			),
+			400
+		);
+	}
+
+	// Update post content.
+	$update_result = wp_update_post(
+		array(
+			'ID'           => $post_id,
+			'post_content' => $new_content,
+		),
+		true
+	);
+
+	if ( is_wp_error( $update_result ) ) {
+		wp_delete_attachment( $attach_id, true );
+		return new WP_REST_Response(
+			array(
+				'success' => false,
+				'error'   => 'update_failed',
+				'message' => $update_result->get_error_message(),
+			),
+			500
+		);
+	}
+
+	$attachment_url = wp_get_attachment_url( $attach_id );
+
+	return new WP_REST_Response(
+		array(
+			'success'        => true,
+			'attachment_id'  => (int) $attach_id,
+			'attachment_url' => $attachment_url,
+			'selector'       => $selector,
+			'position'       => $position,
+		),
+		200
+	);
 }
 
 

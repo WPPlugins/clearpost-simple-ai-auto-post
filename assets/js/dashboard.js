@@ -1348,7 +1348,8 @@
         content: generatedContent.content || '',
         link: generatedContent.link || '',
         linkTitle: generatedContent.linkTitle || '',
-        inline_image_tasks: generatedContent.meta?.inline_image_tasks ? JSON.stringify(generatedContent.meta.inline_image_tasks) : ''
+        inline_image_tasks: generatedContent.meta?.inline_image_tasks ? JSON.stringify(generatedContent.meta.inline_image_tasks) : '',
+        session_id: generatedContent.session_id || ''
       },
       success: function (response) {
         // Remove progress banner

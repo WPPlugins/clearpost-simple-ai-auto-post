@@ -85,12 +85,6 @@ function saiap_orchestrate_post_creation( $args ) {
 		return new WP_Error( 'content_generation_failed', $e->getMessage() );
 	}
 
-	// 1a. Extract any inline image tasks (if present)
-	$inline_image_tasks = array();
-	if ( isset( $generated['meta']['inline_image_tasks'] ) && is_array( $generated['meta']['inline_image_tasks'] ) ) {
-		$inline_image_tasks = $generated['meta']['inline_image_tasks'];
-	}
-
 	// 2. Prepare content (for logging and post data)
 	$prepared_content = saiap_prepare_post_content( $generated['content'] );
 
@@ -155,29 +149,34 @@ function saiap_orchestrate_post_creation( $args ) {
 	// 6. Apply automatic taxonomy if taxonomy settings exist
 	saiap_edit_post_taxonomy( $post_id );
 
-	// 7. Queue inline image insertion (non-blocking) when tasks are available
-	if ( ! empty( $inline_image_tasks ) && is_array( $inline_image_tasks ) && function_exists( 'saiap_trigger_inline_images_async' ) ) {
-		update_post_meta( $post_id, '_saiap_inline_images_tasks_v1', wp_json_encode( $inline_image_tasks ) );
-		update_post_meta( $post_id, '_saiap_inline_images_status', 'queued' );
-		saiap_trigger_inline_images_async( $post_id );
-	}
+	// 7. Image handling: use agentic pipeline if session_id available
+	$session_id = isset( $generated['session_id'] ) ? $generated['session_id'] : null;
+	$image_agent_status = 'none';
 
-	// 8. Auto-attach first image result as thumbnail if available, non-blocking
-	try {
-		$has_thumbnail = has_post_thumbnail( $post_id );
+	if ( $session_id && function_exists( 'saiap_trigger_image_agent' ) ) {
+		// Agentic image pipeline - call image agent with session continuation
+		update_post_meta( $post_id, '_saiap_image_agent_status', 'queued' );
+		$image_agent_status = 'queued';
+		saiap_trigger_image_agent( $post_id, $session_id );
+	} else {
+		// No session: try auto-attach feature image as fallback
+		try {
+			$has_thumbnail = has_post_thumbnail( $post_id );
 
-		if ( ! $has_thumbnail && function_exists( 'saiap_attach_first_image_result' ) ) {
-			$search_query = get_the_title( $post_id );
-			$attach_res   = saiap_attach_first_image_result( $post_id, $search_query );
+			if ( ! $has_thumbnail && function_exists( 'saiap_attach_first_image_result' ) ) {
+				$search_query = get_the_title( $post_id );
+				$attach_res   = saiap_attach_first_image_result( $post_id, $search_query );
 
-			if ( is_int( $attach_res ) && $attach_res > 0 ) {
-				do_action( 'saiap_auto_image_attached', $post_id, $attach_res );
-			} elseif ( is_wp_error( $attach_res ) ) {
-				do_action( 'saiap_auto_image_failed', $post_id, $attach_res );
+				if ( is_int( $attach_res ) && $attach_res > 0 ) {
+					do_action( 'saiap_auto_image_attached', $post_id, $attach_res );
+					$image_agent_status = 'auto_attached';
+				} elseif ( is_wp_error( $attach_res ) ) {
+					do_action( 'saiap_auto_image_failed', $post_id, $attach_res );
+				}
 			}
+		} catch ( Exception $e ) {
+			do_action( 'saiap_auto_image_failed', $post_id, new WP_Error( 'auto_image_exception', $e->getMessage() ) );
 		}
-	} catch ( Exception $e ) {
-		do_action( 'saiap_auto_image_failed', $post_id, new WP_Error( 'auto_image_exception', $e->getMessage() ) );
 	}
 
 	// Return success data
@@ -186,7 +185,7 @@ function saiap_orchestrate_post_creation( $args ) {
 		'post_id'              => $post_id,
 		'post_status'          => $post_status,
 		'edit_url'             => get_edit_post_link( $post_id, '' ),
-		'inline_images_status' => ! empty( $inline_image_tasks ) ? 'queued' : 'none',
+		'inline_images_status' => $image_agent_status,
 	);
 }
 

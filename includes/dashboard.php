@@ -1429,6 +1429,7 @@ function saiap_ajax_create_calendar_post() {
 	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- linkTitle can contain special chars.
 	$link_title          = isset( $_POST['linkTitle'] ) ? sanitize_text_field( wp_unslash( $_POST['linkTitle'] ) ) : '';
 	$inline_image_tasks  = isset( $_POST['inline_image_tasks'] ) ? json_decode( wp_unslash( $_POST['inline_image_tasks'] ), true ) : array();
+	$session_id          = isset( $_POST['session_id'] ) ? sanitize_text_field( wp_unslash( $_POST['session_id'] ) ) : '';
 
 	if ( empty( $item_id ) || empty( $content ) ) {
 		wp_send_json_error( array( 'message' => 'Missing required fields' ), 400 );
@@ -1495,27 +1496,34 @@ function saiap_ajax_create_calendar_post() {
 	// Apply automatic taxonomy.
 	saiap_edit_post_taxonomy( $post_id );
 
-	// Queue inline image insertion if tasks available.
-	if ( ! empty( $inline_image_tasks ) && is_array( $inline_image_tasks ) && function_exists( 'saiap_trigger_inline_images_async' ) ) {
-		update_post_meta( $post_id, '_saiap_inline_images_tasks_v1', wp_json_encode( $inline_image_tasks ) );
-		update_post_meta( $post_id, '_saiap_inline_images_status', 'queued' );
-		saiap_trigger_inline_images_async( $post_id );
-	}
-
-	// Auto-attach featured image.
-	try {
-		$has_thumbnail = has_post_thumbnail( $post_id );
-		if ( ! $has_thumbnail && function_exists( 'saiap_attach_first_image_result' ) ) {
-			$search_query = get_the_title( $post_id );
-			$attach_res   = saiap_attach_first_image_result( $post_id, $search_query );
-			if ( is_int( $attach_res ) && $attach_res > 0 ) {
-				do_action( 'saiap_auto_image_attached', $post_id, $attach_res );
-			} elseif ( is_wp_error( $attach_res ) ) {
-				do_action( 'saiap_auto_image_failed', $post_id, $attach_res );
-			}
+	// Image handling: Use agentic pipeline if session_id available, otherwise fall back to legacy.
+	if ( ! empty( $session_id ) && function_exists( 'saiap_trigger_image_agent' ) ) {
+		// Agentic image pipeline - call image agent with session continuation.
+		update_post_meta( $post_id, '_saiap_image_agent_status', 'queued' );
+		saiap_trigger_image_agent( $post_id, $session_id );
+	} else {
+		// Legacy: Queue inline image insertion if tasks available.
+		if ( ! empty( $inline_image_tasks ) && is_array( $inline_image_tasks ) && function_exists( 'saiap_trigger_inline_images_async' ) ) {
+			update_post_meta( $post_id, '_saiap_inline_images_tasks_v1', wp_json_encode( $inline_image_tasks ) );
+			update_post_meta( $post_id, '_saiap_inline_images_status', 'queued' );
+			saiap_trigger_inline_images_async( $post_id );
 		}
-	} catch ( Exception $e ) {
-		do_action( 'saiap_auto_image_failed', $post_id, new WP_Error( 'auto_image_exception', $e->getMessage() ) );
+
+		// Legacy: Auto-attach featured image.
+		try {
+			$has_thumbnail = has_post_thumbnail( $post_id );
+			if ( ! $has_thumbnail && function_exists( 'saiap_attach_first_image_result' ) ) {
+				$search_query = get_the_title( $post_id );
+				$attach_res   = saiap_attach_first_image_result( $post_id, $search_query );
+				if ( is_int( $attach_res ) && $attach_res > 0 ) {
+					do_action( 'saiap_auto_image_attached', $post_id, $attach_res );
+				} elseif ( is_wp_error( $attach_res ) ) {
+					do_action( 'saiap_auto_image_failed', $post_id, $attach_res );
+				}
+			}
+		} catch ( Exception $e ) {
+			do_action( 'saiap_auto_image_failed', $post_id, new WP_Error( 'auto_image_exception', $e->getMessage() ) );
+		}
 	}
 
 	// Update calendar item status in backend.

@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai content generator, ai writer, gpt, claude, gemini
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.14
+Stable tag: 2.0.15
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -229,12 +229,14 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 
 == Changelog ==
 
-= 2.0.14 =
-* Fixed: Trial sync now correctly updates expiration date from server (was returning early on success responses).
+= 2.0.15 =
+* New: Agentic Image Pipeline - AI now visually selects and inserts relevant images into generated posts (Premium).
+* New: Feature images and inline images are automatically added to break up content and improve engagement.
+* New: Images sourced from Unsplash with proper attribution for SEO-friendly alt text.
+* Fixed: Image sideload now handles URLs without file extensions (Unsplash compatibility).
 
-= 2.0.13 =
+= 2.0.14 =
 * Fixed: Trial day display now reflects server-side extensions (was showing "Day X of 7" even after trial extended).
-* Added: Force trial sync with ?refresh_trial=1 query parameter.
 
 = 2.0.12 =
 * Improved: Trial expiration syncs automatically from server when viewing Dashboard.
