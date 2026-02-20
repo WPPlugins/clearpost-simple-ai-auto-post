@@ -3,7 +3,7 @@
 Plugin Name: ClearPost - AI Content Generator & SEO Agent
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 2.0.15
+Version: 2.0.16
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,7 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '2.0.15' );
+define( 'SAIAP_VERSION', '2.0.16' );
 
 // Define premium API URL
 if ( ! defined( 'SAIAP_PREMIUM_API_URL' ) ) {
@@ -32,11 +32,17 @@ if ( ! defined( 'SAIAP_CHECKOUT_URL' ) ) {
 /**
  * Get the checkout URL with domain as client_reference_id.
  *
- * @return string The checkout URL with domain parameter.
+ * Stripe's client_reference_id only allows alphanumeric characters, dashes, and underscores.
+ * Dots are silently ignored, breaking domain passing. We encode dots as double-dashes here,
+ * and the backend decodes them back to dots when processing the webhook.
+ *
+ * @return string The checkout URL with encoded domain parameter.
  */
 function saiap_get_checkout_url() {
 	$domain = wp_parse_url( home_url(), PHP_URL_HOST );
-	return SAIAP_CHECKOUT_URL . '?client_reference_id=' . rawurlencode( $domain );
+	// Encode dots as double-dashes for Stripe compatibility (decoded by backend)
+	$encoded_domain = str_replace( '.', '--', $domain );
+	return SAIAP_CHECKOUT_URL . '?client_reference_id=' . rawurlencode( $encoded_domain );
 }
 
 // Optionally enable Demo Mode (for internal testing only)

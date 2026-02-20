@@ -1600,6 +1600,20 @@
 	margin-top: 24px;
 	padding-top: 16px;
 	border-top: 1px solid var(--saiap-border, #eee);
+	flex-wrap: wrap;
+}
+
+.saiap-date-edit-inline {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.saiap-date-edit-inline input[type="date"] {
+	padding: 4px 8px;
+	border: 1px solid #8c8f94;
+	border-radius: 4px;
+	font-size: 13px;
 }
 
 /* ==========================================================================

@@ -82,6 +82,9 @@
 
     // Generate Now button handler
     $(document).on('click', '.saiap-generate-now-btn', handleGenerateNow);
+    $(document).on('click', '.saiap-change-date-btn', handleChangeDateClick);
+    $(document).on('click', '.saiap-change-date-save', handleChangeDateSave);
+    $(document).on('click', '.saiap-change-date-cancel', handleChangeDateCancel);
   }
 
   // ===========================================================================
@@ -1163,6 +1166,7 @@
       // Not yet generated - show Generate Now
       html += '<button type="button" class="button button-primary saiap-generate-now-btn" data-item-id="' + item.id + '">Generate Now</button>';
       html += '<button type="button" class="button saiap-edit-item-btn" data-item-id="' + item.id + '">Edit</button>';
+      html += '<button type="button" class="button saiap-change-date-btn" data-item-id="' + item.id + '" data-current-date="' + escapeHtml(item.scheduled_for) + '">Change Date</button>';
       html += '<button type="button" class="button saiap-skip-item-btn" data-item-id="' + item.id + '">Skip</button>';
     }
     html += '</div>';
@@ -1422,6 +1426,103 @@
       '</div>' +
       '</div>';
     $detail.prepend(errorHtml);
+  }
+
+  /**
+   * Handle Change Date button click - show inline date picker.
+   */
+  function handleChangeDateClick(e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    var $btn = $(this);
+    var itemId = $btn.data('item-id');
+    var currentDate = $btn.data('current-date') || '';
+
+    // Extract just the date part (YYYY-MM-DD) if it includes time
+    if (currentDate && currentDate.length > 10) {
+      currentDate = currentDate.substring(0, 10);
+    }
+
+    // Hide the button and show inline date picker
+    $btn.hide();
+
+    var pickerHtml = '<div class="saiap-date-edit-inline" data-item-id="' + itemId + '">' +
+      '<input type="date" class="saiap-date-edit-input" value="' + escapeHtml(currentDate) + '">' +
+      '<button type="button" class="button button-primary saiap-change-date-save">Save</button>' +
+      '<button type="button" class="button saiap-change-date-cancel">Cancel</button>' +
+      '</div>';
+
+    $btn.after(pickerHtml);
+  }
+
+  /**
+   * Handle Change Date cancel - restore the button.
+   */
+  function handleChangeDateCancel(e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    var $picker = $(this).closest('.saiap-date-edit-inline');
+    var $btn = $picker.prev('.saiap-change-date-btn');
+
+    $picker.remove();
+    $btn.show();
+  }
+
+  /**
+   * Handle Change Date save - update via AJAX.
+   */
+  function handleChangeDateSave(e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    var $saveBtn = $(this);
+    var $picker = $saveBtn.closest('.saiap-date-edit-inline');
+    var itemId = $picker.data('item-id');
+    var newDate = $picker.find('.saiap-date-edit-input').val();
+
+    if (!newDate) {
+      showNotice('Please select a date', 'error');
+      return;
+    }
+
+    // Validate date format
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(newDate)) {
+      showNotice('Invalid date format', 'error');
+      return;
+    }
+
+    // Disable buttons during save
+    $saveBtn.prop('disabled', true).text('Saving...');
+    $picker.find('.saiap-change-date-cancel').prop('disabled', true);
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_update_calendar_item',
+        nonce: saiapAdmin.trialNonce,
+        item_id: itemId,
+        scheduled_for: newDate
+      },
+      success: function (response) {
+        if (response.success) {
+          showNotice('Date updated successfully', 'success');
+          closeModal();
+          loadCalendarData();
+        } else {
+          showNotice(response.data?.message || 'Failed to update date', 'error');
+          $saveBtn.prop('disabled', false).text('Save');
+          $picker.find('.saiap-change-date-cancel').prop('disabled', false);
+        }
+      },
+      error: function () {
+        showNotice('Network error updating date', 'error');
+        $saveBtn.prop('disabled', false).text('Save');
+        $picker.find('.saiap-change-date-cancel').prop('disabled', false);
+      }
+    });
   }
 
   /**

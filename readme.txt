@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai content generator, ai writer, gpt, claude, gemini
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.15
+Stable tag: 2.0.16
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -228,6 +228,9 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.16 =
+* New: Change Date button in calendar item modal - reschedule planned posts with inline date picker (Premium).
 
 = 2.0.15 =
 * New: Agentic Image Pipeline - AI now visually selects and inserts relevant images into generated posts (Premium).
