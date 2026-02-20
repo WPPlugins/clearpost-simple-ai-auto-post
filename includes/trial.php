@@ -210,14 +210,21 @@ function saiap_maybe_expire_trial() {
  * Sync trial state from server if needed (throttled).
  *
  * Called on Dashboard tab load to keep trial expiration date fresh.
- * Only syncs for active trial users, throttled to once per hour.
+ * Syncs for active trial users and expired trial users with a license key
+ * (who may have upgraded). Throttled to once per hour.
  *
  * Use ?refresh_trial=1 query param to force a sync (bypasses throttle).
  */
 function saiap_maybe_sync_trial_state() {
-	// Only sync for active trial users.
 	$trial_status = get_option( 'saiap_trial_status', 'none' );
-	if ( 'active' !== $trial_status ) {
+	$license_key  = get_option( 'saiap_license_key', '' );
+
+	// Sync for active trial users OR expired trial users with a license key
+	// (they may have upgraded and need to sync their paid status).
+	$should_sync = 'active' === $trial_status
+		|| ( 'expired' === $trial_status && ! empty( $license_key ) );
+
+	if ( ! $should_sync ) {
 		return;
 	}
 

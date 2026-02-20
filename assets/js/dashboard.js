@@ -648,32 +648,7 @@
       return;
     }
 
-    // Count published vs pending items
-    let publishedCount = 0;
-    let pendingCount = 0;
-
-    calendarData.forEach(function (item) {
-      if (item.status === 'published') {
-        publishedCount++;
-      } else {
-        pendingCount++;
-      }
-    });
-
-    // Build contextual message
-    let message = '';
-    if (publishedCount > 0 && pendingCount > 0) {
-      message = 'You published ' + publishedCount + ' post' + (publishedCount !== 1 ? 's' : '') + '. ' +
-                pendingCount + ' more ' + (pendingCount !== 1 ? 'are' : 'is') + ' ready to go.';
-    } else if (publishedCount > 0 && pendingCount === 0) {
-      message = 'You published ' + publishedCount + ' post' + (publishedCount !== 1 ? 's' : '') + ' during your trial. Subscribe to continue.';
-    } else if (publishedCount === 0 && pendingCount > 0) {
-      message = 'Your content calendar is ready. ' + pendingCount + ' post' + (pendingCount !== 1 ? 's are' : ' is') + ' waiting to be published.';
-    } else {
-      message = 'Subscribe to continue publishing with ClearPost.';
-    }
-
-    $message.text(message);
+    $message.text('Resume automated publishing to keep your content engine running.');
   }
 
   /**
