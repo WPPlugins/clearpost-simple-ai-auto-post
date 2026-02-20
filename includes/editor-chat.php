@@ -89,12 +89,12 @@ function saiap_get_model_for_provider( $provider = '' ) {
 
 	switch ( $provider ) {
 		case 'anthropic':
-			return get_option( 'saiap_anthropic_model', saiap_default_model_for_provider( 'anthropic' ) );
+			return get_option( 'saiap_anthropic_model', 'claude-opus-4-5' );
 		case 'gemini':
-			return get_option( 'saiap_gemini_model', saiap_default_model_for_provider( 'gemini' ) );
+			return get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
 		case 'openai':
 		default:
-			return get_option( 'saiap_openai_model', saiap_default_model_for_provider( 'openai' ) );
+			return get_option( 'saiap_openai_model', 'gpt-5.2' );
 	}
 }
 
@@ -106,10 +106,9 @@ function saiap_get_model_for_provider( $provider = '' ) {
  * @param string $model The AI model to use
  * @param string $provider The AI provider
  * @param array  $history Optional conversation history array of {role, content} objects
- * @param int    $post_id Optional ID of the post being edited
  * @return array|WP_Error The AI response or error
  */
-function saiap_edit_post_content( $message, $current_content, $model = '', $provider = '', $history = array(), $post_id = 0 ) {
+function saiap_edit_post_content( $message, $current_content, $model = '', $provider = '', $history = array() ) {
 	// Validate input
 	if ( empty( $message ) ) {
 		return new WP_Error( 'empty_message', 'Message cannot be empty.' );
@@ -124,11 +123,7 @@ function saiap_edit_post_content( $message, $current_content, $model = '', $prov
 	}
 
     // Premium-first: If license key exists, try premium chat endpoint before local provider
-    // Check both regular license and trial license key
     $license_key = get_option( 'saiap_license_key', '' );
-    if ( empty( $license_key ) ) {
-        $license_key = get_option( 'saiap_trial_license_key', '' );
-    }
 
     // Get site context for better AI understanding
 	$site_context = saiap_get_editor_chat_site_context();
@@ -198,7 +193,7 @@ Current content to work with:
 	$max_history_items = 40; // 20 turns = 40 messages (user + assistant each)
 	$trimmed_history   = array_slice( $history, -$max_history_items );
 
-    // Attempt premium call if license is present (uses async endpoint, returns job_id)
+    // Attempt premium call if license is present
     if ( ! empty( $license_key ) ) {
         $domain   = function_exists( 'saiap_get_server_host' ) ? saiap_get_server_host() : wp_parse_url( home_url(), PHP_URL_HOST );
         $messages = array(
@@ -211,9 +206,8 @@ Current content to work with:
         // Add current user message
         $messages[] = array( 'role' => 'user', 'content' => $user_message );
 
-        // Use async endpoint - returns job_id immediately
         $premium_response = wp_remote_post(
-            SAIAP_PREMIUM_API_URL . '/api/chat/edit/async',
+            'https://saiap.gopurposego.com/api/chat/edit',
             array(
                 'headers' => array(
                     'Content-Type' => 'application/json',
@@ -225,44 +219,29 @@ Current content to work with:
                         'provider'    => $provider,
                         'model'       => $model,
                         'messages'    => $messages,
-                        'post_id'     => $post_id,
                     )
                 ),
-                'timeout' => 10, // Short timeout - just starting the job
+                'timeout' => 360, // 6 minutes
             )
         );
 
         if ( is_wp_error( $premium_response ) ) {
-            // Network or request error: surface as request failure (no fallback)
+            // Network or request error — surface as request failure (no fallback)
             return new WP_Error( 'api_request_failed', esc_html( $premium_response->get_error_message() ) );
         }
 
         $status_code = wp_remote_retrieve_response_code( $premium_response );
         $body        = wp_remote_retrieve_body( $premium_response );
 
-        $refusal = 403 === $status_code ? saiap_usage_refusal( json_decode( $body, true ) ) : null;
-        if ( $refusal ) {
-            // Usage is full (mock ch. 8): say so, never fall back to her own keys.
-            return new WP_Error( 'api_error', $refusal['message'] );
-        } elseif ( $status_code === 401 || $status_code === 403 ) {
-            // Auth error: fall back to local provider if possible
-        } elseif ( $status_code === 202 ) {
-            // 202 Accepted: job started, return job_id to frontend for polling
-            $data = json_decode( $body, true );
-            if ( isset( $data['job_id'] ) ) {
-                return array(
-                    'async'  => true,
-                    'job_id' => sanitize_text_field( $data['job_id'] ),
-                );
-            }
-            return new WP_Error( 'invalid_response', 'Missing job_id from async response' );
+        if ( $status_code === 401 || $status_code === 403 ) {
+            // Auth error — fall back to local provider if possible
         } elseif ( $status_code !== 200 ) {
-            // Other server/provider error: surface without fallback
+            // Other server/provider error — surface without fallback
             $data = json_decode( $body, true );
             $msg  = isset( $data['error'] ) ? sanitize_text_field( $data['error'] ) : 'Premium service error';
             return new WP_Error( 'api_error', $msg );
         } else {
-            // 200 OK: parse structured response (shouldn't happen with async, but handle it)
+            // 200 OK — parse structured response
             $data = json_decode( $body, true );
             if ( isset( $data['chat_message'] ) && isset( $data['edited_content'] ) && isset( $data['has_edit'] ) ) {
                 return array(
@@ -350,8 +329,9 @@ function saiap_enqueue_editor_chat_assets() {
 	}
 
 	$post_id = 0;
-	if ( isset( $_GET['post'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only access to current editor screen context
-		$post_id = intval( $_GET['post'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only access to current editor screen context
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only access to current editor screen context
+	if ( isset( $_GET['post'] ) ) {
+		$post_id = intval( $_GET['post'] );
 	}
 
 	// For new posts, use_block_editor_for_post needs a post type
@@ -361,8 +341,9 @@ function saiap_enqueue_editor_chat_assets() {
 		if ( $post ) {
 			$post_type = $post->post_type;
 		}
-	} elseif ( isset( $_GET['post_type'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post_type detection in editor context
-		$post_type = sanitize_text_field( wp_unslash( $_GET['post_type'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post_type detection in editor context
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post_type detection in editor context
+	} elseif ( isset( $_GET['post_type'] ) ) {
+		$post_type = sanitize_text_field( wp_unslash( $_GET['post_type'] ) );
 	}
 
 	// Only load for block editor
@@ -377,7 +358,7 @@ function saiap_enqueue_editor_chat_assets() {
 	wp_enqueue_script(
 		'saiap-editor-chat',
 		plugin_dir_url( __FILE__ ) . '../assets/js/dist/editor-chat.bundle.js',
-		array( 'wp-element', 'wp-data', 'wp-editor', 'wp-plugins', 'wp-components', 'jquery', 'react-jsx-runtime' ),
+		array( 'wp-element', 'wp-data', 'wp-editor', 'wp-plugins', 'wp-components', 'jquery' ),
 		$bundle_version,
 		true
 	);
@@ -496,7 +477,7 @@ function saiap_handle_chat_message() {
 		}
 
 		// Call the AI chat function
-		$ai_response = saiap_edit_post_content( $message, $content, $model, $provider, $history, $post_id );
+		$ai_response = saiap_edit_post_content( $message, $content, $model, $provider, $history );
 
 		// Check for errors
 		if ( is_wp_error( $ai_response ) ) {
@@ -530,15 +511,6 @@ function saiap_handle_chat_message() {
 			return;
 		}
 
-		// Check if this is an async response with job_id
-		if ( isset( $ai_response['async'] ) && $ai_response['async'] && isset( $ai_response['job_id'] ) ) {
-			wp_send_json_success( array(
-				'async'  => true,
-				'job_id' => $ai_response['job_id'],
-			) );
-			return;
-		}
-
 		// Return success with the structured response
 		wp_send_json_success( array(
 			'chat_message' => $ai_response['chat_message'],
@@ -553,147 +525,6 @@ function saiap_handle_chat_message() {
 add_action( 'wp_ajax_saiap_chat_message', 'saiap_handle_chat_message' );
 
 /**
- * Check status of an async chat job
- */
-function saiap_check_chat_status() {
-	// Verify nonce
-	if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nonce'] ) ), 'saiap_editor_chat' ) ) {
-		wp_send_json_error( array( 'message' => 'Security check failed.' ) );
-		return;
-	}
-
-	// Check user capabilities
-	if ( ! current_user_can( 'edit_posts' ) ) {
-		wp_send_json_error( array( 'message' => 'Insufficient permissions.' ) );
-		return;
-	}
-
-	// Get job_id
-	$job_id = isset( $_POST['job_id'] ) ? sanitize_text_field( wp_unslash( $_POST['job_id'] ) ) : '';
-	if ( empty( $job_id ) ) {
-		wp_send_json_error( array( 'message' => 'Missing job_id.' ) );
-		return;
-	}
-
-	// Call the status endpoint
-	$response = wp_remote_get(
-		SAIAP_PREMIUM_API_URL . '/api/chat/edit/status/' . $job_id,
-		array(
-			'timeout' => 10,
-		)
-	);
-
-	if ( is_wp_error( $response ) ) {
-		wp_send_json_error( array( 'message' => 'Failed to check job status.' ) );
-		return;
-	}
-
-	$status_code = wp_remote_retrieve_response_code( $response );
-	$body        = wp_remote_retrieve_body( $response );
-	$data        = json_decode( $body, true );
-
-	if ( $status_code === 404 ) {
-		wp_send_json_error( array( 'message' => 'Job not found or expired.' ) );
-		return;
-	}
-
-	if ( ! is_array( $data ) || ! isset( $data['status'] ) ) {
-		wp_send_json_error( array( 'message' => 'Invalid response from server.' ) );
-		return;
-	}
-
-	// Return the status
-	if ( $data['status'] === 'completed' && isset( $data['result'] ) ) {
-		$chat_message   = isset( $data['result']['chat_message'] ) ? sanitize_textarea_field( $data['result']['chat_message'] ) : '';
-		$has_edit        = isset( $data['result']['has_edit'] ) ? (bool) $data['result']['has_edit'] : false;
-		$edited_content  = isset( $data['result']['edited_content'] ) ? wp_kses_post( $data['result']['edited_content'] ) : '';
-		$featured_media  = 0;
-
-		// Process image actions locally if present.
-		$post_id = isset( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
-		if ( $post_id > 0 && ! empty( $data['result']['image_actions'] ) && is_array( $data['result']['image_actions'] ) ) {
-			$post = get_post( $post_id );
-			if ( $post ) {
-				// Start with AI-edited content or current post content.
-				$working_content = ( $has_edit && '' !== $edited_content ) ? $edited_content : $post->post_content;
-
-				foreach ( $data['result']['image_actions'] as $action ) {
-					$type      = isset( $action['type'] ) ? sanitize_text_field( $action['type'] ) : '';
-					$image_url = isset( $action['image_url'] ) ? esc_url_raw( $action['image_url'] ) : '';
-					$alt_text  = isset( $action['alt_text'] ) ? sanitize_text_field( $action['alt_text'] ) : '';
-
-					if ( empty( $image_url ) ) {
-						continue;
-					}
-
-					if ( 'set_feature_image' === $type ) {
-						$attach_id = saiap_set_featured_image_from_url( $post_id, $image_url, $alt_text );
-						if ( ! is_wp_error( $attach_id ) ) {
-							$featured_media = (int) $attach_id;
-						}
-					} elseif ( 'insert_inline_image' === $type && ! empty( $action['after_heading'] ) ) {
-						$selector = array(
-							'level'      => isset( $action['after_heading']['level'] ) ? (int) $action['after_heading']['level'] : 2,
-							'occurrence' => isset( $action['after_heading']['occurrence'] ) ? (int) $action['after_heading']['occurrence'] : 1,
-						);
-						$position = ( isset( $action['position'] ) && 'after_first_paragraph' === $action['position'] )
-							? 'after_first_paragraph_in_section'
-							: 'after_heading';
-
-						$attach_id = saiap_create_image_attachment_from_url( $post_id, $image_url, $alt_text );
-						if ( ! is_wp_error( $attach_id ) ) {
-							$block_html = saiap_build_core_image_block_html( $attach_id, $alt_text, 'large' );
-							if ( '' !== $block_html ) {
-								$new_content = saiap_insert_block_by_selector( $working_content, $selector, $position, $block_html, 1 );
-								if ( ! is_wp_error( $new_content ) && $new_content !== $working_content ) {
-									$working_content = $new_content;
-								}
-							}
-						}
-					}
-				}
-
-				// If inline images were inserted, update the content to return.
-				if ( $working_content !== ( ( $has_edit && '' !== $edited_content ) ? $edited_content : $post->post_content ) ) {
-					$has_edit       = true;
-					$edited_content = wp_kses_post( $working_content );
-				}
-			}
-		}
-
-		// The model can write <img> markup with an external src straight into the
-		// edited content, which bypasses the sideloading that image_actions do.
-		// Pull those into the media library so images serve from this site.
-		if ( $post_id > 0 && $has_edit && '' !== $edited_content
-			&& function_exists( 'saiap_sideload_external_images_in_content' ) ) {
-			$edited_content = saiap_sideload_external_images_in_content( $post_id, $edited_content );
-		}
-
-		$response_data = array(
-			'status'         => 'completed',
-			'chat_message'   => $chat_message,
-			'has_edit'       => $has_edit,
-			'edited_content' => $edited_content,
-		);
-		if ( $featured_media > 0 ) {
-			$response_data['featured_media'] = $featured_media;
-		}
-		wp_send_json_success( $response_data );
-	} elseif ( $data['status'] === 'error' ) {
-		wp_send_json_error( array(
-			'status'  => 'error',
-			'message' => isset( $data['error'] ) ? sanitize_text_field( $data['error'] ) : 'Unknown error',
-		) );
-	} else {
-		// Still pending
-		wp_send_json_success( array(
-			'status' => 'pending',
-		) );
-	}
-}
-add_action( 'wp_ajax_saiap_chat_status', 'saiap_check_chat_status' );
-
-/**
  * Render the Edit with AI tab
  */
 function saiap_render_edit_with_ai_tab() {
@@ -706,24 +537,50 @@ function saiap_render_edit_with_ai_tab() {
 	<div class="container">
 		<div class="row">
 			<div class="col col-12">
-				<div class="card spacing-24">
-					<h2><?php esc_html_e( 'Edit with AI in the Editor', 'clearpost-simple-ai-auto-post' ); ?></h2>
-					<p class="body-text" style="margin-bottom: 12px;">
-						<?php esc_html_e( 'Open any post, click the AI chat icon in the sidebar, and ask it to improve, rewrite, expand, or fix your content.', 'clearpost-simple-ai-auto-post' ); ?>
+				<div class="card spacing-24 text-align-center">
+					<h2><?php esc_html_e( 'Edit Posts with AI While You Write', 'clearpost-simple-ai-auto-post' ); ?></h2>
+					
+					<p class="body-text spacing-16">
+						<?php esc_html_e( 'Get instant AI assistance while editing any post or page. Ask the AI to improve your content, fix grammar, adjust tone, or make any changes - all without leaving the editor.', 'clearpost-simple-ai-auto-post' ); ?>
 					</p>
-					<button type="button" class="primary-button" onclick="window.open('<?php echo esc_url( admin_url( 'post-new.php' ) ); ?>', '_blank');">
-						<?php esc_html_e( 'Try It Now', 'clearpost-simple-ai-auto-post' ); ?>
-					</button>
+					<div class="spacing-16">
+						<h3><?php esc_html_e( 'How to Use:', 'clearpost-simple-ai-auto-post' ); ?></h3>
+						<ol class="saiap-instructions-list">
+							<li><?php esc_html_e( 'Open any post or page in the WordPress editor', 'clearpost-simple-ai-auto-post' ); ?></li>
+							<li><?php esc_html_e( 'Click the AI chat icon in the editor sidebar', 'clearpost-simple-ai-auto-post' ); ?></li>
+							<li><?php esc_html_e( 'Type your request (e.g., "Make this more engaging" or "Fix grammar errors")', 'clearpost-simple-ai-auto-post' ); ?></li>
+							<li><?php esc_html_e( 'Watch as AI instantly updates your content', 'clearpost-simple-ai-auto-post' ); ?></li>
+						</ol>
+					</div>
+
+					<div class="spacing-16">
+						<h3><?php esc_html_e( 'Perfect for:', 'clearpost-simple-ai-auto-post' ); ?></h3>
+						<div class="saiap-features-grid">
+							<div class="saiap-feature-card">
+								<strong><?php esc_html_e( 'Quick Improvements', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
+								<span class="small-text"><?php esc_html_e( 'Polish your writing instantly', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+							<div class="saiap-feature-card">
+								<strong><?php esc_html_e( 'Tone Adjustments', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
+								<span class="small-text"><?php esc_html_e( 'Make content more professional or casual', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+							<div class="saiap-feature-card">
+								<strong><?php esc_html_e( 'Content Expansion', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
+								<span class="small-text"><?php esc_html_e( 'Add details or examples', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+							<div class="saiap-feature-card">
+								<strong><?php esc_html_e( 'Grammar & Style', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
+								<span class="small-text"><?php esc_html_e( 'Fix errors and improve flow', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+						</div>
+					</div>
+
+					<div class="spacing-24">
+						<button type="button" class="primary-button" onclick="window.open('<?php echo esc_url( admin_url( 'post-new.php' ) ); ?>', '_blank');">
+							<?php esc_html_e( 'Try It Now - Create New Post', 'clearpost-simple-ai-auto-post' ); ?>
+						</button>
+					</div>
 				</div>
-			</div>
-		</div>
-		<div class="row">
-			<div class="col col-12">
-				<?php
-				if ( function_exists( 'saiap_render_mcp_card' ) ) {
-					saiap_render_mcp_card();
-				}
-				?>
 			</div>
 		</div>
 	</div>

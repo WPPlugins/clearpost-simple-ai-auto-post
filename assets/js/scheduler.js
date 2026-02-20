@@ -643,7 +643,7 @@ jQuery(document).ready(function ($) {
         })();
     });
 
-    // Optional future enhancement: native streaming client hitting premium directly after getting token via a separate AJAX.
+    // Optional: future enhancement — native streaming client hitting premium directly after getting token via a separate AJAX.
 
 	researchResultsPanel.on('click', '.add-to-calendar', function() {
         const title = decodeURIComponent($(this).data('title'));

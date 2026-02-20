@@ -39,11 +39,6 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 	$errors = array();
 	$all_term_ids = array();
 
-	// When false (default), the AI taxonomy flow can only assign existing terms;
-	// it never creates new ones. Prevents the singleton-tag sprawl that produces
-	// thin archive pages.
-	$allow_create = (bool) get_option( 'saiap_allow_ai_create_terms', false );
-
 	if ( ! empty( $taxonomy_suggestions ) && is_array( $taxonomy_suggestions ) ) {
 		foreach ( $taxonomy_suggestions as $tax_slug => $terms ) {
             
@@ -77,22 +72,9 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 
                     
 					
-					// Check if term exists by name (exact match).
+					// Check if term exists by name
 					$existing_term = get_term_by( 'name', $term_name, $tax_slug );
-					// Backstop: try slug match in case the model paraphrased
-					// case/punctuation ("Family Law" → "family-law" slug).
-					if ( ! $existing_term && ! empty( $term_slug ) ) {
-						$existing_term = get_term_by( 'slug', $term_slug, $tax_slug );
-					}
 					if ( ! $existing_term ) {
-						$existing_term = get_term_by( 'slug', sanitize_title( $term_name ), $tax_slug );
-					}
-					if ( ! $existing_term ) {
-						if ( ! $allow_create ) {
-							// Setting off (default): silently skip rather than create
-							// a singleton tag/category. Customer controls vocabulary.
-							continue;
-						}
 						// Create new term
 						$term_args = array();
 						if ( $taxonomy_obj->hierarchical && $suggested_parent > 0 ) {
@@ -102,7 +84,7 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
                                 $term_args['parent'] = $actual_parent_id;
                             }
 						}
-
+						
 						$term_result = wp_insert_term( $term_name, $tax_slug, $term_args );
                         if ( ! is_wp_error( $term_result ) ) {
 							$actual_term_id = $term_result['term_id'];
@@ -159,9 +141,6 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 		$result = wp_set_post_terms( $post_id, $term_ids_to_apply, $tax_slug, true ); // Append terms
         if ( ! is_wp_error( $result ) ) {
 			$success_count += count( $term_ids_to_apply );
-			if ( $tax_slug === 'category' ) {
-				wp_remove_object_terms( $post_id, 1, 'category' );
-			}
 		} else {
 			$errors[] = $result->get_error_message();
 		}
@@ -259,47 +238,19 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	$license_key = get_option( 'saiap_license_key' );
 	$domain = saiap_get_server_host();
 
-	// Get all available taxonomies for the post type to send to the AI.
-	// Also include the site's existing terms so the AI classifies into them
-	// instead of inventing fresh variants ("Family Law" vs "family law").
+	// Get all available taxonomies for the post type to send to the AI
 	$post_type = get_post_type( $post );
 	$all_taxonomies = get_object_taxonomies( $post_type, 'objects' );
 	$available_taxonomies = array();
 	foreach ( $all_taxonomies as $slug => $tax ) {
-		$existing_terms = get_terms(
-			array(
-				'taxonomy'   => $slug,
-				'hide_empty' => false,
-				'number'     => 200,
-				'orderby'    => 'count',
-				'order'      => 'DESC',
-			)
-		);
-		$term_list = array();
-		if ( ! is_wp_error( $existing_terms ) ) {
-			foreach ( $existing_terms as $t ) {
-				$term_list[] = array(
-					'name'  => $t->name,
-					'slug'  => $t->slug,
-					'count' => (int) $t->count,
-				);
-			}
-		}
 		$available_taxonomies[ $slug ] = array(
-			'label'          => $tax->label,
-			'hierarchical'   => $tax->hierarchical,
-			'existing_terms' => $term_list,
+			'label'        => $tax->label,
+			'hierarchical' => $tax->hierarchical,
 		);
 	}
 
 	if ( empty( $available_taxonomies ) ) {
 		return new WP_Error( 'no_taxonomies_found', 'No taxonomies are registered for this post type.' );
-	}
-
-	// The free path (her own AI key) never calls ClearPost: the site's existing categories and tags that the post
-	// names are applied, matched here in WordPress.
-	if ( saiap_is_free_path() ) {
-		return saiap_apply_post_taxonomy( $post_id, saiap_match_existing_terms( $post->post_title, $post_content, $available_taxonomies ) );
 	}
 
     
@@ -315,7 +266,7 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	}
     if ( empty( $taxonomy_settings ) ) {
 		$context_response = wp_remote_post(
-			SAIAP_PREMIUM_API_URL . '/api/context',
+			'https://saiap.gopurposego.com/api/context',
 			array(
 				'headers' => array(
 					'Content-Type' => 'application/json',
@@ -352,7 +303,7 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	$payload['availableTaxonomies'] = $available_taxonomies;
 
 	$api_response = wp_remote_post(
-		SAIAP_PREMIUM_API_URL . '/api/taxonomy/analyze',
+		'https://saiap.gopurposego.com/api/taxonomy/analyze',
 		array(
 			'headers' => array(
 				'Content-Type' => 'application/json',
@@ -400,65 +351,4 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	}
 
 	return true;
-}
-
-/**
- * The site's existing terms a post names, for the free path (no request to ClearPost or any AI).
- *
- * A term counts when its name appears in the post as a whole word or phrase, case-insensitively; a hit in the title
- * counts three times. A hierarchical taxonomy (categories) gets its best match, a flat one (tags) up to five. Post
- * formats and the default category are never picked. No term is created.
- *
- * @param string $title                The post title.
- * @param string $content              The post content.
- * @param array  $available_taxonomies slug => array( 'hierarchical' => bool, 'existing_terms' => array( array( 'name', 'slug' ) ) ).
- * @return array slug => array( array( 'name' => ..., 'slug' => ... ) ), the shape saiap_apply_post_taxonomy() takes.
- */
-function saiap_match_existing_terms( $title, $content, $available_taxonomies ) {
-	$title    = saiap_strtolower( html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ) );
-	$body     = saiap_strtolower( html_entity_decode( wp_strip_all_tags( (string) $content ), ENT_QUOTES, 'UTF-8' ) );
-	$default  = get_term( (int) get_option( 'default_category', 1 ), 'category' );
-	$default  = $default instanceof WP_Term ? $default->slug : '';
-	$suggest  = array();
-
-	foreach ( $available_taxonomies as $slug => $tax ) {
-		if ( 'post_format' === $slug || empty( $tax['existing_terms'] ) ) {
-			continue;
-		}
-		$scores = array();
-		foreach ( $tax['existing_terms'] as $i => $term ) {
-			$name = saiap_strtolower( trim( html_entity_decode( (string) $term['name'], ENT_QUOTES, 'UTF-8' ) ) );
-			if ( mb_strlen( $name ) < 3 || ( 'category' === $slug && $term['slug'] === $default ) ) {
-				continue;
-			}
-			$pattern = '/(?<![\p{L}\p{N}])' . preg_quote( $name, '/' ) . '(?![\p{L}\p{N}])/u';
-			$score   = 3 * (int) preg_match_all( $pattern, $title ) + (int) preg_match_all( $pattern, $body );
-			if ( $score > 0 ) {
-				$scores[ $i ] = $score;
-			}
-		}
-		if ( empty( $scores ) ) {
-			continue;
-		}
-		arsort( $scores );
-		foreach ( array_slice( array_keys( $scores ), 0, empty( $tax['hierarchical'] ) ? 5 : 1 ) as $i ) {
-			$suggest[ $slug ][] = array(
-				'name' => $tax['existing_terms'][ $i ]['name'],
-				'slug' => $tax['existing_terms'][ $i ]['slug'],
-			);
-		}
-	}
-
-	return $suggest;
-}
-
-/**
- * Lowercase text. WordPress does not polyfill mb_strtolower(), so a host without mbstring gets strtolower(), which
- * lowercases ASCII only: matching still works for English names there.
- *
- * @param string $text Text.
- * @return string
- */
-function saiap_strtolower( $text ) {
-	return function_exists( 'mb_strtolower' ) ? mb_strtolower( (string) $text, 'UTF-8' ) : strtolower( (string) $text );
 }

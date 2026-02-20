@@ -19,25 +19,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Strip Gutenberg block comments but preserve semantic HTML.
- *
- * Removes <!-- wp:* --> block comments while keeping useful HTML structure
- * like headings, paragraphs, lists, and links that help AI understand content.
- *
- * @param string $content The content to clean.
- * @return string Content with block comments removed but HTML preserved.
- */
-function saiap_strip_block_comments( $content ) {
-	// Remove Gutenberg block comments (<!-- wp:anything --> and <!-- /wp:anything -->)
-	$content = preg_replace( '/<!--\s*\/?wp:[^>]*-->/s', '', $content );
-
-	// Clean up excessive whitespace left behind
-	$content = preg_replace( '/\n{3,}/', "\n\n", $content );
-
-	return trim( $content );
-}
-
-/**
  * Render the Post Map CTA banner for licensed users with no post maps.
  * This banner encourages users to create post maps to improve content generation.
  * Hidden by default; JavaScript shows it when post types list is empty.
@@ -53,19 +34,19 @@ function saiap_render_post_map_cta( $page_context = '' ) {
 
 	$site_context_url = admin_url( 'admin.php?page=saiap&tab=site-context' );
 	?>
-	<?php // N41: a Settings card, not a WordPress notice, so it stays on its page instead of moving above the tabs. ?>
-	<div id="saiap-post-map-cta" class="cp-grp" style="display: none;" data-cp="group">
-		<div class="cp-grp__h" data-cp="group.h">
-			<h3><?php esc_html_e( 'Improve your AI-generated content with Post Maps', 'clearpost-simple-ai-auto-post' ); ?></h3>
-			<p><?php esc_html_e( 'Post Maps teach the AI your preferred content structure, style, and format. Create one from an example: paste the address of a post you like.', 'clearpost-simple-ai-auto-post' ); ?></p>
-		</div>
-		<div class="saiap-write__foot">
+	<div id="saiap-post-map-cta" class="saiap-post-map-cta notice notice-info" style="display: none;">
+		<div class="saiap-post-map-cta-content">
+			<span class="dashicons dashicons-lightbulb"></span>
+			<div class="saiap-post-map-cta-text">
+				<strong><?php esc_html_e( 'Improve your AI-generated content with Post Maps', 'clearpost-simple-ai-auto-post' ); ?></strong>
+				<p><?php esc_html_e( 'Post Maps teach the AI your preferred content structure, style, and format. Create one from an example - just drop in the URL.', 'clearpost-simple-ai-auto-post' ); ?></p>
+			</div>
 			<?php if ( 'site-context' !== $page_context ) : ?>
-				<a href="<?php echo esc_url( $site_context_url ); ?>" class="cp-btn cp-btn--primary" data-cp="btn" data-cp-state="primary">
+				<a href="<?php echo esc_url( $site_context_url ); ?>" class="button button-primary">
 					<?php esc_html_e( 'Create a Post Map', 'clearpost-simple-ai-auto-post' ); ?>
 				</a>
 			<?php else : ?>
-				<button type="button" id="saiap-post-map-cta-add" class="cp-btn cp-btn--primary" data-cp="btn" data-cp-state="primary">
+				<button type="button" id="saiap-post-map-cta-add" class="button button-primary">
 					<?php esc_html_e( 'Create a Post Map', 'clearpost-simple-ai-auto-post' ); ?>
 				</button>
 			<?php endif; ?>
@@ -100,52 +81,54 @@ function saiap_render_site_context_tab() {
 	$context_auto_loaded = get_option( 'saiap_context_auto_loaded', false );
 
 	?>
-	<?php // N41: the Settings column and cards (cp-set, cp-grp). The mock draws no screen for this page; it borrows those components only. ?>
-	<div class="cp-set saiap-ctx">
 	<?php if ( $context_auto_loaded ) : ?>
-	<div class="cp-grp" data-cp="group">
-		<div class="cp-grp__h" data-cp="group.h">
-			<h3><?php esc_html_e( 'Your site has been analyzed!', 'clearpost-simple-ai-auto-post' ); ?></h3>
-			<p><?php esc_html_e( 'We pre-generated your context during checkout. You can refine it below or start generating content right away.', 'clearpost-simple-ai-auto-post' ); ?></p>
-		</div>
+	<div class="notice notice-success" style="margin: 0 0 20px 0; padding: 12px 16px; border-left: 4px solid #46b450;">
+		<p style="margin: 0;">
+			<strong><?php esc_html_e( 'Your site has been analyzed!', 'clearpost-simple-ai-auto-post' ); ?></strong>
+			<?php esc_html_e( 'We pre-generated your context during checkout. You can refine it below or start generating content right away.', 'clearpost-simple-ai-auto-post' ); ?>
+		</p>
 	</div>
 	<?php endif; ?>
-				<div class="cp-grp" data-cp="group">
-					<div class="cp-grp__h" data-cp="group.h">
-						<h3><?php esc_html_e( 'Your site profile', 'clearpost-simple-ai-auto-post' ); ?></h3>
-						<p>
-							<?php esc_html_e( 'Everything the agent has learned about your site: who you write for, the keywords it aims for, how you write, and how posts get filed. You can edit any part.', 'clearpost-simple-ai-auto-post' ); ?>
+	<div class="container">
+		<div class="row">
+			<div class="col col-12">
+				<div class="card spacing-24">
+					<h2 class="spacing-16-row"><?php esc_html_e( 'Context + SEO AI Agent', 'clearpost-simple-ai-auto-post' ); ?></h2>
+					
+					<div class="spacing-16">
+						<p class="body-text">
+							<?php esc_html_e( 'The Context + SEO AI Agent autonomously learns your site, runs SEO analysis, finds the best keywords in your niche, and maintains a context architecture to create 10x more relevant content that naturally ranks.', 'clearpost-simple-ai-auto-post' ); ?>
 						</p>
-						<p>
-							<?php esc_html_e( 'Last updated:', 'clearpost-simple-ai-auto-post' ); ?> <b><span class="saiap-last-updated-time"><?php echo esc_html( $last_updated_formatted ); ?></span></b>
+						
+						<p class="small-text spacing-8">
+							<?php esc_html_e( 'Last updated:', 'clearpost-simple-ai-auto-post' ); ?> <strong><span class="saiap-last-updated-time"><?php echo esc_html( $last_updated_formatted ); ?></span></strong>
 						</p>
-					</div>
-					<div class="saiap-write__foot">
+						
+						<div class="spacing-16">
 							<button id="saiap-update-context" class="primary-button">
-								<?php esc_html_e( 'Read my site again', 'clearpost-simple-ai-auto-post' ); ?>
+								<?php esc_html_e( 'Update Context Now', 'clearpost-simple-ai-auto-post' ); ?>
 							</button>
 							<button id="saiap-refresh-context" class="secondary-button" title="<?php esc_attr_e( 'Refresh from server without regenerating', 'clearpost-simple-ai-auto-post' ); ?>">
 								<?php esc_html_e( 'Refresh', 'clearpost-simple-ai-auto-post' ); ?>
 							</button>
 
-						<button id="saiap-toggle-context" class="secondary-button" style="margin-left: auto;">
+						<button id="saiap-toggle-context" class="secondary-button" style="float: right;">
 							<span class="saiap-toggle-text"><?php esc_html_e( 'Hide Details', 'clearpost-simple-ai-auto-post' ); ?></span>
 							<span class="saiap-toggle-icon">▲</span>
 						</button>
+						</div>
 					</div>
-				
+					
 					<!-- Error message -->
-					<div id="saiap-context-error" class="saiap-ctx__body" style="display: none;">
-						<p class="cp-rule__t" style="color: var(--cp-warning-text);">
+					<div id="saiap-context-error" class="spacing-16" style="display: none;">
+						<p class="body-text" style="color: var(--warning-color);">
 							<?php esc_html_e( 'Error loading context data. Please try again.', 'clearpost-simple-ai-auto-post' ); ?>
 						</p>
 					</div>
 				
-					<div id="saiap-context-display" class="saiap-context-drawer saiap-ctx__body" style="display: block; border-top: 1px solid var(--cp-border-subtle); padding-top: 14px;">
+					<div id="saiap-context-display" class="saiap-context-drawer" style="display: block; margin-top: 16px; border-top: 1px solid #ddd; padding-top: 16px;">
 						<!-- Content will be loaded here by site-context.js -->
 					</div>
-
-				</div>
 
 					<?php saiap_render_post_map_cta( 'site-context' ); ?>
 					
@@ -209,6 +192,9 @@ function saiap_render_site_context_tab() {
 						<button id="saiap-pick-cancel" class="secondary-button"><?php esc_html_e( 'Close', 'clearpost-simple-ai-auto-post' ); ?></button>
 					</div>
 				</div>
+			</div>
+		</div>
+	</div>
 	<?php
 }
 
@@ -251,7 +237,7 @@ function saiap_ajax_fetch_context() {
 	$domain      = saiap_get_server_host();
 
 	$response = wp_remote_post(
-		SAIAP_PREMIUM_API_URL . '/api/context',
+		'https://saiap.gopurposego.com/api/context',
 		array(
 			'headers' => array(
 				'Content-Type' => 'application/json',
@@ -290,7 +276,7 @@ function saiap_ajax_fetch_context() {
                     'fromCache'       => false,
                     'last_updated'    => $last_updated_formatted,
                     'no_context_yet'  => true,
-                    'message'         => __( 'No site context yet. Click "Read my site" to generate your site summary and taxonomy rules.', 'clearpost-simple-ai-auto-post' ),
+                    'message'         => __( 'No site context yet. Click "Update Context Now" to generate your site summary and taxonomy rules.', 'clearpost-simple-ai-auto-post' ),
                 )
             );
             return;
@@ -365,7 +351,7 @@ function saiap_ajax_update_context_fields() {
 	// - Does NOT HTML-encode characters (& stays &, not &amp;)
 	$context_fields = null;
 	if ( isset( $_POST['context_fields'] ) && is_array( $_POST['context_fields'] ) ) {
-		$raw_fields     = wp_unslash( $_POST['context_fields'] ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- an array of fields, each sanitized below by the rule its content needs (markdown keeps its newlines).
+		$raw_fields     = wp_unslash( $_POST['context_fields'] );
 		$context_fields = array();
 
 		// Summary: Strip HTML tags but preserve markdown formatting (##, -, *, newlines, etc.)
@@ -448,7 +434,7 @@ function saiap_ajax_update_context_fields() {
 	);
 
 	// Make the request to the premium server
-	$response = wp_remote_post( SAIAP_PREMIUM_API_URL . '/api/context/update-fields', $args );
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/context/update-fields', $args );
 
 	// Check for errors
 	if ( is_wp_error( $response ) ) {
@@ -495,7 +481,7 @@ function saiap_ajax_post_types_list() {
 		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain ) ),
 		'timeout' => 30,
 	);
-	$response = wp_remote_post( SAIAP_PREMIUM_API_URL . '/api/site-types/list', $args );
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/list', $args );
 	if ( is_wp_error( $response ) ) {
 		wp_send_json_error( $response->get_error_message() );
 	}
@@ -518,7 +504,7 @@ function saiap_ajax_post_types_upsert() {
 	}
 	$license_key = get_option( 'saiap_license_key' );
 	$domain      = saiap_get_server_host();
-	$type        = isset( $_POST['type'] ) ? json_decode( wp_unslash( $_POST['type'] ), true ) : null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- a JSON payload, decoded and sent on as JSON to the ClearPost API, which validates it; never stored or printed here.
+	$type        = isset( $_POST['type'] ) ? json_decode( wp_unslash( $_POST['type'] ), true ) : null;
 	if ( empty( $type ) || ! is_array( $type ) ) {
 		wp_send_json_error( 'Invalid type payload' );
 	}
@@ -527,7 +513,7 @@ function saiap_ajax_post_types_upsert() {
 		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain, 'type' => $type ) ),
 		'timeout' => 60,
 	);
-	$response = wp_remote_post( SAIAP_PREMIUM_API_URL . '/api/site-types/upsert', $args );
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/upsert', $args );
 	if ( is_wp_error( $response ) ) {
 		wp_send_json_error( $response->get_error_message() );
 	}
@@ -559,7 +545,7 @@ function saiap_ajax_post_types_delete() {
 		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain, 'type_key' => $type_key ) ),
 		'timeout' => 30,
 	);
-	$response = wp_remote_post( SAIAP_PREMIUM_API_URL . '/api/site-types/delete', $args );
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/delete', $args );
 	if ( is_wp_error( $response ) ) {
 		wp_send_json_error( $response->get_error_message() );
 	}
@@ -591,7 +577,7 @@ function saiap_ajax_post_types_from_url() {
 		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain, 'url' => $url ) ),
 		'timeout' => 120,
 	);
-	$response = wp_remote_post( SAIAP_PREMIUM_API_URL . '/api/site-types/from-exemplar', $args );
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/from-exemplar', $args );
 	if ( is_wp_error( $response ) ) {
 		wp_send_json_error( $response->get_error_message() );
 	}
@@ -623,7 +609,7 @@ function saiap_ajax_post_types_get() {
 		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain, 'type_key' => $type_key ) ),
 		'timeout' => 30,
 	);
-	$response = wp_remote_post( SAIAP_PREMIUM_API_URL . '/api/site-types/get', $args );
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/get', $args );
 	if ( is_wp_error( $response ) ) {
 		wp_send_json_error( $response->get_error_message() );
 	}
@@ -655,7 +641,7 @@ function saiap_ajax_post_types_from_url_async() {
 		'body'    => wp_json_encode( array( 'license_key' => $license_key, 'domain' => $domain, 'url' => $url ) ),
 		'timeout' => 30,
 	);
-	$response = wp_remote_post( SAIAP_PREMIUM_API_URL . '/api/site-types/from-exemplar/async', $args );
+	$response = wp_remote_post( 'https://saiap.gopurposego.com/api/site-types/from-exemplar/async', $args );
 	if ( is_wp_error( $response ) ) {
 		wp_send_json_error( $response->get_error_message() );
 	}
@@ -685,7 +671,7 @@ function saiap_get_site_context() {
 	if ( $homepage_id ) {
 		$homepage = get_post( $homepage_id );
 		if ( $homepage ) {
-			$homepage_content = saiap_strip_block_comments( $homepage->post_content );
+			$homepage_content = wp_strip_all_tags( $homepage->post_content );
 		}
 	}
 
@@ -707,7 +693,7 @@ function saiap_get_site_context() {
 	$args = array(
 		'post_type'        => array_values( $public_post_types ),  // Use all public post types
 		'posts_per_page'   => $post_limit,
-		'post_status'      => array( 'publish', 'draft' ),
+		'post_status'      => 'publish',
 		'orderby'          => 'date',
 		'order'            => 'DESC',
 		'date_query'       => array(
@@ -726,9 +712,8 @@ function saiap_get_site_context() {
 		while ( $query->have_posts() ) {
 			$query->the_post();
 			$post              = get_post();
-			// A draft with no date gives false, which the backend could not store (N54): send null.
-			$post_date         = get_post_time( 'c', true, $post ) ?: null;
-			$post_modified     = get_post_modified_time( 'c', true, $post ) ?: null;
+			$post_date         = get_post_time( 'c', true, $post );
+			$post_modified     = get_post_modified_time( 'c', true, $post );
 			$post_type         = get_post_type( $post );
 			
 			// Dynamically get all taxonomies for the current post type
@@ -773,13 +758,12 @@ function saiap_get_site_context() {
 			$formatted_posts[] = array(
 				'ID'           => $post->ID,
 				'title'        => $post->post_title,
-				'content'      => saiap_strip_block_comments( $post->post_content ),
+				'content'      => wp_strip_all_tags( $post->post_content ),
 				'published_at' => $post_date,
 				'modified_at'  => $post_modified,
 				'post_type'    => $post_type,
 				'taxonomy_data' => $taxonomy_data,
 				'permalink'    => get_permalink( $post->ID ),
-				'post_status'  => $post->post_status,
 			);
 		}
 		wp_reset_postdata();
@@ -863,24 +847,13 @@ function saiap_update_site_context() {
 				'post_type'    => $post['post_type'],
 				'taxonomy_data' => isset( $post['taxonomy_data'] ) ? $post['taxonomy_data'] : null,
 				'permalink'    => isset( $post['permalink'] ) ? $post['permalink'] : null,
-				'post_status'  => isset( $post['post_status'] ) ? $post['post_status'] : null,
 			);
 		},
 		$context['posts']
 	);
-	// The backend deletes every stored post not in this list, so it names every published and draft item of the
-	// public types, not only the newest ones synced above (N44: setup stored 113 items, one sync left 50).
 	$present_post_ids = array_map(
-		'intval',
-		get_posts(
-			array(
-				'post_type'      => array_keys( $context['postTypes'] ),
-				'post_status'    => array( 'publish', 'draft' ),
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-				'no_found_rows'  => true,
-			)
-		)
+		function( $p ) { return $p['ID']; },
+		$posts_for_api
 	);
 
 	// Build batches using a byte-budget (2MB) with 10% overhead
@@ -943,7 +916,7 @@ function saiap_update_site_context() {
 		);
 
 	$response = wp_remote_post(
-		SAIAP_PREMIUM_API_URL . '/api/context/update',
+		'https://saiap.gopurposego.com/api/context/update',
 		array(
 			'headers' => array(
 				'Content-Type' => 'application/json',
@@ -1014,7 +987,7 @@ function saiap_update_site_context() {
 	);
 
 	$response = wp_remote_post(
-		SAIAP_PREMIUM_API_URL . '/api/context/update',
+		'https://saiap.gopurposego.com/api/context/update',
 		array(
 			'headers' => array(
 				'Content-Type' => 'application/json',
@@ -1186,11 +1159,113 @@ function saiap_ajax_update_context() {
 			unset( $result['sync_result'] );
 		}
 
+		if ( function_exists( 'saiap_premium_onboarding_mark_step_complete' ) ) {
+			saiap_premium_onboarding_mark_step_complete( 1 );
+		}
+
 		wp_send_json_success( $result );
 	}
 }
 // Add the action hook to register the AJAX handler
 add_action( 'wp_ajax_saiap_update_context', 'saiap_ajax_update_context' );
+
+/**
+ * AJAX handler for updating wizard data (edit mode).
+ *
+ * This is called when the user edits their business information from the Site Context tab.
+ * Unlike the initial wizard submission, this does NOT trigger automated setup.
+ */
+function saiap_ajax_update_wizard_data() {
+	check_ajax_referer( 'saiap_update_context', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => __( 'Permission denied.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	// Require license key (premium only feature).
+	$license_key = get_option( 'saiap_license_key', '' );
+	if ( empty( $license_key ) ) {
+		wp_send_json_error( array( 'message' => __( 'License key not found.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	// Sanitize wizard data fields (same sanitization as initial wizard submission).
+	$site_name        = isset( $_POST['site_name'] ) ? sanitize_text_field( wp_unslash( $_POST['site_name'] ) ) : '';
+	$site_description = isset( $_POST['site_description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['site_description'] ) ) : '';
+	$niche            = isset( $_POST['niche'] ) ? sanitize_text_field( wp_unslash( $_POST['niche'] ) ) : '';
+	$target_audience  = isset( $_POST['target_audience'] ) ? sanitize_textarea_field( wp_unslash( $_POST['target_audience'] ) ) : '';
+	$seed_topics      = isset( $_POST['seed_topics'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['seed_topics'] ) ) : array();
+	$locations        = isset( $_POST['locations'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['locations'] ) ) : array();
+	$competitor_urls  = isset( $_POST['competitor_urls'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['competitor_urls'] ) ) : array();
+
+	// Filter empty values.
+	$seed_topics     = array_filter( $seed_topics );
+	$locations       = array_filter( $locations );
+	$competitor_urls = array_filter( $competitor_urls );
+
+	// Validate minimum requirements.
+	if ( empty( $site_description ) ) {
+		wp_send_json_error( array( 'message' => __( 'Please describe what your site is about.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	if ( empty( $niche ) ) {
+		wp_send_json_error( array( 'message' => __( 'Please enter your niche or industry.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	if ( count( $seed_topics ) < 3 ) {
+		wp_send_json_error( array( 'message' => __( 'Please enter at least 3 seed topics.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	// Build wizard data.
+	$wizard_data = array(
+		'site_name'        => $site_name,
+		'site_description' => $site_description,
+		'niche'            => $niche,
+		'target_audience'  => $target_audience,
+		'seed_topics'      => array_values( $seed_topics ),
+		'locations'        => array_values( $locations ),
+		'competitor_urls'  => array_values( $competitor_urls ),
+	);
+
+	// Update local option.
+	update_option( 'saiap_onboarding_wizard_data', $wizard_data );
+
+	// Sync to backend.
+	$domain        = wp_parse_url( home_url(), PHP_URL_HOST );
+	$save_response = wp_remote_post(
+		SAIAP_PREMIUM_API_URL . '/api/trial/wizard-data',
+		array(
+			'timeout' => 30,
+			'body'    => wp_json_encode(
+				array(
+					'domain'      => $domain,
+					'license_key' => $license_key,
+					'wizard_data' => $wizard_data,
+				)
+			),
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+		)
+	);
+
+	// Track backend sync errors (local save succeeded, so user data is safe).
+	if ( is_wp_error( $save_response ) && function_exists( 'saiap_track_event' ) ) {
+		saiap_track_event(
+			'wizard_data_sync_failed',
+			array(
+				'error' => $save_response->get_error_message(),
+			)
+		);
+	}
+
+	wp_send_json_success(
+		array(
+			'message'     => __( 'Site overview updated successfully.', 'clearpost-simple-ai-auto-post' ),
+			'wizard_data' => $wizard_data,
+		)
+	);
+}
+add_action( 'wp_ajax_saiap_update_wizard_data', 'saiap_ajax_update_wizard_data' );
 
 /**
  * Recursively sanitize context fields array

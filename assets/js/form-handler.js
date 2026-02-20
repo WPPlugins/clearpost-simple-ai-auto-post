@@ -53,40 +53,6 @@ jQuery(document).ready(function($) {
         $(`.${provider}-settings`).show();
     });
 
-    // Save defaults button handler
-    $('#saiap-save-defaults').on('click', function() {
-        const $btn = $(this);
-        const originalText = $btn.text();
-        $btn.prop('disabled', true).text('Saving...');
-
-        $.post(saiapAdmin.ajaxurl, {
-            action: 'saiap_save_defaults',
-            nonce: saiapAdmin.formNonce,
-            post_type: $('#saiap-post-type').val(),
-            post_author: $('#saiap-post-author').val(),
-            link_field_name: $('#saiap_link_field_name').val()
-        }).done(function(response) {
-            if (response.success) {
-                $btn.text('Saved!');
-                setTimeout(function() {
-                    $btn.text(originalText);
-                }, 2000);
-            } else {
-                $btn.text('Error');
-                setTimeout(function() {
-                    $btn.text(originalText);
-                }, 2000);
-            }
-        }).fail(function() {
-            $btn.text('Error');
-            setTimeout(function() {
-                $btn.text(originalText);
-            }, 2000);
-        }).always(function() {
-            $btn.prop('disabled', false);
-        });
-    });
-
     // Populate Post Type Example selector (if present)
     if ($typeSelect.length) {
         // Keep existing default option
@@ -335,12 +301,6 @@ jQuery(document).ready(function($) {
      * @param {Object} response The response from the server
      */
     function handleSuccess(response) {
-        // N29: the backend answered with a job. Follow it until the post exists, saying what it is doing.
-        if (response && response.success && response.data && response.data.job_id) {
-            followJob(response.data.job_id, response.data.state);
-            return;
-        }
-
         // Stop the timer
         clearTimerAndResetButton();
         
@@ -367,75 +327,10 @@ jQuery(document).ready(function($) {
         } else {
             stopInlineImagesStatusPolling();
             // Show error message
-            showErrorMessage(response.data.message || 'An error occurred while generating the post.', response.data.upgrade);
+            showErrorMessage(response.data.message || 'An error occurred while generating the post.');
         }
     }
     
-    /**
-     * N29. Follow a Write a post job: one status request at a time, every few seconds, with the step it is on and
-     * the time so far, until the post exists (the same answer the old synchronous request gave) or the job says why
-     * not. Never a frozen request: the page hears from ClearPost every few seconds.
-     */
-    const JOB_POLL_MS = 3000;
-    const JOB_MAX_MS = 20 * 60 * 1000;
-    function jobPhase(state) {
-        const t = saiapAdmin.i18n || {};
-        if (/check|evaluat|gate|review/i.test(state || '')) {
-            return t.jobChecking || "It's written. Now I'm checking every claim in it.";
-        }
-        return t.jobWriting || 'Writing your post.';
-    }
-    function followJob(jobId, firstState) {
-        const t = saiapAdmin.i18n || {};
-        const startedAt = Date.now();
-        let phase = jobPhase(firstState);
-        const $loader = $('#saiap-loader');
-        if (generationTimer) {
-            clearInterval(generationTimer);
-            generationTimer = null;
-        }
-        function paint() {
-            const s = Math.floor((Date.now() - startedAt) / 1000);
-            const elapsed = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
-            $loader.find('.saiap-write__phase').text(phase);
-            $loader.find('.saiap-write__sub').text(
-                (t.jobSub || '%s so far. Nothing is added to your site until every claim has been checked.').replace('%s', elapsed)
-            );
-            $submit.text(t.jobButton || 'Writing...');
-        }
-        $loader.css('display', 'flex').addClass('is-active');
-        paint();
-        generationTimer = setInterval(paint, 1000);
-        function done(resp) {
-            $loader.removeClass('is-active').hide();
-            handleSuccess(resp);
-        }
-        function ask() {
-            if (Date.now() - startedAt > JOB_MAX_MS) {
-                done({ success: false, data: { message: t.jobTooLong || 'This post is taking far longer than it should, so I stopped waiting. Nothing was added to your site. Please try again, and email support@clearpostplugin.com if it happens again.' } });
-                return;
-            }
-            $.ajax({
-                url: saiapAdmin.ajaxurl,
-                type: 'POST',
-                data: { action: 'saiap_generate_post_status', nonce: saiapAdmin.formNonce, job_id: jobId }
-            }).done(function(resp) {
-                if (resp && resp.success && resp.data && resp.data.job_id && !resp.data.post_id) {
-                    if (resp.data.state !== 'unreachable') {
-                        phase = jobPhase(resp.data.state);
-                    }
-                    setTimeout(ask, JOB_POLL_MS);
-                    return;
-                }
-                done(resp || { success: false, data: {} });
-            }).fail(function() {
-                // The site itself did not answer this once: ask again rather than give up on a running job.
-                setTimeout(ask, JOB_POLL_MS);
-            });
-        }
-        setTimeout(ask, JOB_POLL_MS);
-    }
-
     /**
      * Handle AJAX error
      */
@@ -630,26 +525,18 @@ jQuery(document).ready(function($) {
     /**
      * Show an error message
      * @param {string} message The error message
-     * @param {Object} [upgrade] The backend's {url, label} when usage is full (mock ch. 8)
      */
-    function showErrorMessage(message, upgrade) {
+    function showErrorMessage(message) {
         const noticeId = 'saiap-error-notice-' + Date.now(); // Unique ID for the notice
-        // The message can be the backend's own words (generate.php's job error): set as text, never as HTML.
         const errorMessageHTML = `
             <div id="${noticeId}" class="notice notice-error is-dismissible">
-                <p></p>
+                <p>${message}</p>
                 <button type="button" class="notice-dismiss">
                     <span class="screen-reader-text">Dismiss this notice.</span>
                 </button>
             </div>
         `;
         $form.before(errorMessageHTML);
-        $('#' + noticeId).find('p').first().text(message);
-        if (upgrade && upgrade.url && upgrade.label && /^https:\/\//.test(upgrade.url)) {
-            $('#' + noticeId).find('p').first().after(
-                $('<p>').append($('<a class="button button-primary">').attr('href', upgrade.url).text(upgrade.label))
-            );
-        }
 
         // Add click handler for the dismiss button
         $('#' + noticeId + ' .notice-dismiss').on('click', function(e) {

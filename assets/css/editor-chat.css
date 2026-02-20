@@ -224,17 +224,13 @@
     height: 16px !important;
 }
 
-/* Typing Indicator - override library's absolute positioning */
-.saiap-editor-chat-wrapper .cs-message-list .cs-typing-indicator {
-    position: relative !important;
-    bottom: auto !important;
-    left: auto !important;
-    right: auto !important;
+/* Typing Indicator */
+.saiap-editor-chat-wrapper .cs-typing-indicator {
     background-color: #fff;
     border: 1px solid var(--neutral-border, #E5E7EB);
     border-radius: 12px;
     padding: 10px 12px;
-    margin: 12px 0;
+    margin-bottom: 12px;
     font-size: 14px;
     color: var(--text-secondary, #6B7280);
     font-style: italic;
