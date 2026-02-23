@@ -456,13 +456,13 @@
 
   /**
    * Update the "Posts Scheduled" metric count.
+   *
+   * Note: This is intentionally a no-op. The PHP renders the correct total
+   * using wp_count_posts('post')->future, which counts ALL scheduled WP posts.
+   * Previously this overwrote it with calendarData.length (current view only).
    */
   function updateScheduledCount(count) {
-    // Find the second metric card (Posts Scheduled)
-    var $metricCards = $('.saiap-metric-card');
-    if ($metricCards.length >= 2) {
-      $metricCards.eq(1).find('.saiap-metric-card__value').text(count);
-    }
+    // No-op: PHP already renders the correct total count
   }
 
   /**

@@ -304,6 +304,49 @@ function saiap_generate_file_hash( $file_path ) {
 }
 
 /**
+ * Detect actual MIME type from file content and return appropriate extension.
+ *
+ * This solves the problem where Unsplash URLs claim one format (e.g., fm=jpg)
+ * but may serve a different format (e.g., WebP). WordPress validates that file
+ * content matches the claimed extension, so we detect the actual type and use
+ * the correct extension.
+ *
+ * @param string $file_path Path to the downloaded file.
+ * @return string File extension (without dot), e.g., 'jpg', 'png', 'webp'.
+ */
+function saiap_detect_image_extension( $file_path ) {
+	$mime_to_ext = array(
+		'image/jpeg' => 'jpg',
+		'image/png'  => 'png',
+		'image/gif'  => 'gif',
+		'image/webp' => 'webp',
+	);
+
+	$detected_mime = null;
+
+	// Try finfo first (most reliable).
+	if ( function_exists( 'finfo_open' ) ) {
+		$finfo = finfo_open( FILEINFO_MIME_TYPE );
+		if ( $finfo ) {
+			$detected_mime = finfo_file( $finfo, $file_path );
+			finfo_close( $finfo );
+		}
+	}
+
+	// Fall back to WordPress function.
+	if ( ! $detected_mime && function_exists( 'wp_get_image_mime' ) ) {
+		$detected_mime = wp_get_image_mime( $file_path );
+	}
+
+	// Return extension for detected MIME, or default to jpg.
+	if ( $detected_mime && isset( $mime_to_ext[ $detected_mime ] ) ) {
+		return $mime_to_ext[ $detected_mime ];
+	}
+
+	return 'jpg';
+}
+
+/**
  * Download image and set as featured image for a post (helper)
  *
  * @param int    $post_id
@@ -335,27 +378,27 @@ function saiap_set_featured_image_from_url( $post_id, $image_url, $alt = '', $at
 		return new WP_Error( 'download_failed', $tmp->get_error_message() );
 	}
 
-	// Extract filename from URL, ensuring it has a proper extension
-	$url_path = wp_parse_url( $imageUrl, PHP_URL_PATH );
-	$filename = basename( $url_path ) ?: 'image';
-	// If no extension, try to get format from URL query (Unsplash uses fm=jpg) or default to .jpg
-	if ( ! preg_match( '/\.\w+$/', $filename ) ) {
-		$query_string = wp_parse_url( $imageUrl, PHP_URL_QUERY );
-		parse_str( $query_string ?: '', $query_params );
-		$ext      = isset( $query_params['fm'] ) ? $query_params['fm'] : 'jpg';
-		$filename = $filename . '.' . $ext;
-	}
+	// Detect actual MIME type from file content and use correct extension.
+	// This fixes issues where Unsplash serves WebP when URL claims jpg.
+	$ext = saiap_detect_image_extension( $tmp );
+
+	// Build filename from URL path, using detected extension.
+	$url_path     = wp_parse_url( $imageUrl, PHP_URL_PATH );
+	$base_name    = basename( $url_path ) ?: 'image';
+	$base_name    = preg_replace( '/\.\w+$/', '', $base_name ); // Strip any existing extension.
+	$filename     = $base_name . '.' . $ext;
+
 	$file_array = array(
 		'name'     => $filename,
 		'tmp_name' => $tmp,
 	);
 
 	$overrides = array( 'test_form' => false );
-    $results   = wp_handle_sideload( $file_array, $overrides );
-    if ( isset( $results['error'] ) ) {
-        wp_delete_file( $tmp );
-        return new WP_Error( 'sideload_failed', $results['error'] );
-    }
+	$results   = wp_handle_sideload( $file_array, $overrides );
+	if ( isset( $results['error'] ) ) {
+		wp_delete_file( $tmp );
+		return new WP_Error( 'sideload_failed', $results['error'] );
+	}
 
 	$filename    = $results['file'];
 	$wp_filetype = wp_check_filetype( $filename, null );
@@ -428,16 +471,16 @@ function saiap_create_image_attachment_from_url( $post_id, $image_url, $alt = ''
 		return new WP_Error( 'download_failed', $tmp->get_error_message() );
 	}
 
-	// Extract filename from URL, ensuring it has a proper extension
-	$url_path = wp_parse_url( $imageUrl, PHP_URL_PATH );
-	$filename = basename( $url_path ) ?: 'image';
-	// If no extension, try to get format from URL query (Unsplash uses fm=jpg) or default to .jpg
-	if ( ! preg_match( '/\.\w+$/', $filename ) ) {
-		$query_string = wp_parse_url( $imageUrl, PHP_URL_QUERY );
-		parse_str( $query_string ?: '', $query_params );
-		$ext      = isset( $query_params['fm'] ) ? $query_params['fm'] : 'jpg';
-		$filename = $filename . '.' . $ext;
-	}
+	// Detect actual MIME type from file content and use correct extension.
+	// This fixes issues where Unsplash serves WebP when URL claims jpg.
+	$ext = saiap_detect_image_extension( $tmp );
+
+	// Build filename from URL path, using detected extension.
+	$url_path     = wp_parse_url( $imageUrl, PHP_URL_PATH );
+	$base_name    = basename( $url_path ) ?: 'image';
+	$base_name    = preg_replace( '/\.\w+$/', '', $base_name ); // Strip any existing extension.
+	$filename     = $base_name . '.' . $ext;
+
 	$file_array = array(
 		'name'     => $filename,
 		'tmp_name' => $tmp,

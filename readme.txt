@@ -1,19 +1,19 @@
-=== ClearPost - AI Content Generator & SEO Agent ===
+=== ClearPost – AI Blog Post Generator & Automated SEO Content Writer for WordPress ===
 Contributors: purposego
-Tags: ai content generator, ai writer, gpt, claude, gemini
+Tags: ai blog writer, blog automation, ai content generator, seo content, automated blog posts
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.18
+Stable tag: 2.0.19
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
-Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
+Automatically generate and publish SEO-optimized blog posts with AI. Your automated blog content engine for WordPress. Free forever, premium autopilot.
 
 == Description ==
 
-**Your AI content growth engine, right inside WordPress.** ClearPost is your automated organic growth engine: AI that researches and writes posts for you while you sleep, so you get found on Google and recommended by ChatGPT.
+**The AI blog post generator that writes and publishes SEO content for you automatically.** ClearPost is your automated blog writing engine for WordPress: AI that researches keywords, writes optimized blog posts, and publishes on autopilot — so you get found on Google while you focus on your business.
 
-= The Problem =
+= Tired of Paying for Blog Content That Doesn't Rank? =
 
 Too much time and money spent on SEO, with too little traffic to show for it:
 
@@ -23,7 +23,7 @@ Too much time and money spent on SEO, with too little traffic to show for it:
 * You spend too much time learning SEO instead of growing your business
 * Or you spend thousands on agencies or freelancers only to get minimal results
 
-= The Solution =
+= ClearPost: Your Automated AI Blog Writer for WordPress =
 
 ClearPost replaces expensive agencies and tools with a single, end-to-end workflow:
 
@@ -91,7 +91,7 @@ ClearPost will always be free to use. Our premium cloud service gives users acce
 
 5. **Relax**: ClearPost generates and schedules posts automatically. You just review and publish when ready.
 
-= Here's what ClearPost does for you, while you sleep =
+= Automated Blog Post Generation That Runs While You Sleep =
 
 **Your Dashboard shows everything at a glance.** See your content engine status, posts generated, scheduled content, and autopilot controls — all in one place.
 
@@ -122,6 +122,10 @@ With ClearPost, that future starts now. **[Start your 7-day free trial](https://
 = Is this plugin free? =
 
 Yes, the core functionality is forever free to use with your own AI provider API keys. The optional premium add-on offers the SEO Agent, content analysis, site context architecture, and scheduling features that require intensive processing on our servers. **[Try premium free for 7 days](https://clearpostplugin.com?utm_source=wordpress_org&utm_medium=plugin_readme&utm_campaign=premium_cta)**, cancel anytime.
+
+= Can ClearPost create AI blog posts for WordPress automatically? =
+
+Yes! ClearPost is built specifically for AI blog post creation in WordPress. The free version lets you generate blog posts in one click using ChatGPT (OpenAI), Claude (Anthropic), or Gemini (Google). The premium version takes it further — it automatically researches SEO keywords, plans your content calendar, and generates and publishes blog posts on autopilot while you focus on running your business.
 
 = Do I need an API key to use this plugin? =
 
@@ -228,6 +232,10 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.19 =
+* New: Backend push generation - posts pushed directly from server for reliable scheduling (Premium).
+* Fixed: Posts Scheduled metric now counts all scheduled posts, not just those in current calendar view.
 
 = 2.0.16 =
 * New: Change Date button in calendar item modal - reschedule planned posts with inline date picker (Premium).
