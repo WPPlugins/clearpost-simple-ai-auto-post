@@ -149,10 +149,21 @@ const EditorChatComponent = () => {
 			formData.append('model', selectedModel);
 			formData.append('history', JSON.stringify(history));
 
-			const response = await fetch(window.saiapEditorChat.ajaxurl, {
-				method: 'POST',
-				body: formData
-			});
+			// Use AbortController with 5-minute timeout to prevent browser's
+			// implicit ~150s timeout from firing before backend responds
+			const controller = new AbortController();
+			const timeoutId = setTimeout(() => controller.abort(), 300000);
+
+			let response;
+			try {
+				response = await fetch(window.saiapEditorChat.ajaxurl, {
+					method: 'POST',
+					body: formData,
+					signal: controller.signal
+				});
+			} finally {
+				clearTimeout(timeoutId);
+			}
 
 			const data = await response.json();
 
@@ -192,10 +203,15 @@ const EditorChatComponent = () => {
 			}
 		} catch (error) {
 			console.error('Chat error:', error);
-			
-			// Add error message
+
+			// Determine error type for better user feedback
+			let errorText = window.saiapEditorChat.i18n.errorConnection;
+			if (error.name === 'AbortError') {
+				errorText = 'Request timed out. The AI is taking longer than expected. Please try again with a simpler request.';
+			}
+
 			const errorMessage = {
-				message: window.saiapEditorChat.i18n.errorConnection,
+				message: errorText,
 				sentTime: "just now",
 				sender: "AI Assistant",
 				direction: "incoming"
