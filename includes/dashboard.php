@@ -207,6 +207,19 @@ function saiap_get_calendar_items_count() {
 }
 
 /**
+ * Get the cached count of planned/scheduled calendar items.
+ *
+ * Returns the count of calendar items in 'planned' status (not yet generated).
+ * The cache is populated when calendar items are fetched via AJAX.
+ *
+ * @return int The number of planned calendar items, or 0 if not cached.
+ */
+function saiap_get_planned_calendar_items_count() {
+	$count = get_transient( 'saiap_planned_calendar_items_count' );
+	return false !== $count ? (int) $count : 0;
+}
+
+/**
  * Render the dashboard status indicator.
  *
  * For trial_active and paid variants, shows a three-step onboarding status.
@@ -370,7 +383,7 @@ function saiap_render_dashboard_status_step( $key, $label, $state, $is_complete 
  */
 function saiap_render_dashboard_top_row( $variant ) {
 	$total_generated = saiap_get_generated_posts_count();
-	$scheduled_count = wp_count_posts( 'post' )->future;
+	$scheduled_count = saiap_get_planned_calendar_items_count();
 	$is_active       = in_array( $variant, array( 'trial_active', 'paid' ), true );
 
 	// For trial, also show trial-specific count.
@@ -1191,6 +1204,15 @@ function saiap_ajax_get_calendar_items() {
 	// Cache the calendar items count for use in dashboard widget.
 	if ( isset( $body['items'] ) && is_array( $body['items'] ) ) {
 		set_transient( 'saiap_calendar_items_count', count( $body['items'] ), HOUR_IN_SECONDS );
+
+		// Count planned items (scheduled but not yet generated).
+		$planned_count = 0;
+		foreach ( $body['items'] as $item ) {
+			if ( isset( $item['status'] ) && 'planned' === $item['status'] ) {
+				++$planned_count;
+			}
+		}
+		set_transient( 'saiap_planned_calendar_items_count', $planned_count, HOUR_IN_SECONDS );
 
 		// Enrich calendar items with local WP post IDs.
 		// Look up WP posts that have matching _saiap_calendar_item_id meta.

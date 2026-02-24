@@ -193,9 +193,6 @@
     // Update status steps to complete
     updateStatusStepsComplete();
 
-    // Update scheduled count
-    updateScheduledCount(items.length);
-
     // Clear setup flag so page refresh shows correct state
     clearSetupFlag();
 
@@ -206,6 +203,9 @@
     calendarData = items;
     currentMonth = new Date();
     renderCalendar();
+
+    // Update scheduled count (after calendarData is set)
+    updateScheduledCount();
 
     // Track setup completion
     trackSetupEvent('setup_complete', {
@@ -457,12 +457,29 @@
   /**
    * Update the "Posts Scheduled" metric count.
    *
-   * Note: This is intentionally a no-op. The PHP renders the correct total
-   * using wp_count_posts('post')->future, which counts ALL scheduled WP posts.
-   * Previously this overwrote it with calendarData.length (current view only).
+   * Counts planned calendar items (not yet generated) and updates the metric display.
+   * Called after calendar data is loaded to ensure the count reflects actual scheduled items.
    */
-  function updateScheduledCount(count) {
-    // No-op: PHP already renders the correct total count
+  function updateScheduledCount() {
+    // Count planned items (items that are scheduled but not yet generated)
+    var plannedCount = 0;
+    if (calendarData && calendarData.length) {
+      calendarData.forEach(function(item) {
+        if (item.status === 'planned') {
+          plannedCount++;
+        }
+      });
+    }
+
+    // Update the "Posts Scheduled" metric card value
+    var $metricCards = $('.saiap-metric-card');
+    $metricCards.each(function() {
+      var $card = $(this);
+      var labelText = $card.find('.saiap-metric-card__label').text().toLowerCase();
+      if (labelText.indexOf('scheduled') !== -1) {
+        $card.find('.saiap-metric-card__value').text(plannedCount);
+      }
+    });
   }
 
   /**
@@ -614,12 +631,12 @@
         if (response.success) {
           calendarData = response.data.items || [];
           renderCalendar();
-          updateScheduledCount(calendarData.length);
+          updateScheduledCount();
         } else {
           // Handle error - might be trial expired or no access
           calendarData = [];
           renderCalendar();
-          updateScheduledCount(0);
+          updateScheduledCount();
 
           if (response.data && response.data.error_code === 'trial_expired') {
             // Show upgrade prompt
@@ -875,7 +892,7 @@
           calendarData = data.items || [];
           currentMonth = new Date();
           renderCalendar();
-          updateScheduledCount(calendarData.length);
+          updateScheduledCount();
         } else {
           hideRegeneratingBanner();
           showNotice(response.data?.message || 'Failed to regenerate calendar', 'error');

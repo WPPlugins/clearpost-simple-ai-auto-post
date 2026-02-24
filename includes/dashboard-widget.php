@@ -110,7 +110,7 @@ function saiap_widget_no_trial_has_keys() {
  */
 function saiap_widget_active_trial() {
 	$total_generated = function_exists( 'saiap_get_generated_posts_count' ) ? saiap_get_generated_posts_count() : 0;
-	$scheduled       = function_exists( 'saiap_get_calendar_items_count' ) ? saiap_get_calendar_items_count() : 0;
+	$scheduled       = function_exists( 'saiap_get_planned_calendar_items_count' ) ? saiap_get_planned_calendar_items_count() : 0;
 	$dashboard_url   = admin_url( 'admin.php?page=saiap&tab=dashboard' );
 
 	?>
@@ -178,7 +178,7 @@ function saiap_widget_expired_trial() {
  */
 function saiap_widget_paid() {
 	$total_generated = function_exists( 'saiap_get_generated_posts_count' ) ? saiap_get_generated_posts_count() : 0;
-	$scheduled       = function_exists( 'saiap_get_calendar_items_count' ) ? saiap_get_calendar_items_count() : 0;
+	$scheduled       = function_exists( 'saiap_get_planned_calendar_items_count' ) ? saiap_get_planned_calendar_items_count() : 0;
 	$dashboard_url   = admin_url( 'admin.php?page=saiap&tab=dashboard' );
 
 	?>
