@@ -53,6 +53,40 @@ jQuery(document).ready(function($) {
         $(`.${provider}-settings`).show();
     });
 
+    // Save defaults button handler
+    $('#saiap-save-defaults').on('click', function() {
+        const $btn = $(this);
+        const originalText = $btn.text();
+        $btn.prop('disabled', true).text('Saving...');
+
+        $.post(saiapAdmin.ajaxurl, {
+            action: 'saiap_save_defaults',
+            nonce: saiapAdmin.formNonce,
+            post_type: $('#saiap-post-type').val(),
+            post_author: $('#saiap-post-author').val(),
+            link_field_name: $('#saiap_link_field_name').val()
+        }).done(function(response) {
+            if (response.success) {
+                $btn.text('Saved!');
+                setTimeout(function() {
+                    $btn.text(originalText);
+                }, 2000);
+            } else {
+                $btn.text('Error');
+                setTimeout(function() {
+                    $btn.text(originalText);
+                }, 2000);
+            }
+        }).fail(function() {
+            $btn.text('Error');
+            setTimeout(function() {
+                $btn.text(originalText);
+            }, 2000);
+        }).always(function() {
+            $btn.prop('disabled', false);
+        });
+    });
+
     // Populate Post Type Example selector (if present)
     if ($typeSelect.length) {
         // Keep existing default option

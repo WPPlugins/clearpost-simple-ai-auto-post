@@ -19,6 +19,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * Strip Gutenberg block comments but preserve semantic HTML.
+ *
+ * Removes <!-- wp:* --> block comments while keeping useful HTML structure
+ * like headings, paragraphs, lists, and links that help AI understand content.
+ *
+ * @param string $content The content to clean.
+ * @return string Content with block comments removed but HTML preserved.
+ */
+function saiap_strip_block_comments( $content ) {
+	// Remove Gutenberg block comments (<!-- wp:anything --> and <!-- /wp:anything -->)
+	$content = preg_replace( '/<!--\s*\/?wp:[^>]*-->/s', '', $content );
+
+	// Clean up excessive whitespace left behind
+	$content = preg_replace( '/\n{3,}/', "\n\n", $content );
+
+	return trim( $content );
+}
+
+/**
  * Render the Post Map CTA banner for licensed users with no post maps.
  * This banner encourages users to create post maps to improve content generation.
  * Hidden by default; JavaScript shows it when post types list is empty.
@@ -671,7 +690,7 @@ function saiap_get_site_context() {
 	if ( $homepage_id ) {
 		$homepage = get_post( $homepage_id );
 		if ( $homepage ) {
-			$homepage_content = wp_strip_all_tags( $homepage->post_content );
+			$homepage_content = saiap_strip_block_comments( $homepage->post_content );
 		}
 	}
 
@@ -758,7 +777,7 @@ function saiap_get_site_context() {
 			$formatted_posts[] = array(
 				'ID'           => $post->ID,
 				'title'        => $post->post_title,
-				'content'      => wp_strip_all_tags( $post->post_content ),
+				'content'      => saiap_strip_block_comments( $post->post_content ),
 				'published_at' => $post_date,
 				'modified_at'  => $post_modified,
 				'post_type'    => $post_type,

@@ -98,6 +98,7 @@ function saiap_orchestrate_post_creation( $args ) {
 		'post_content' => $prepared_content,
 		'post_status'  => $post_status,
 		'post_type'    => $args['post_type'],
+		'post_author'  => get_option( 'saiap_post_author', get_current_user_id() ),
 	);
 
 	$post_id = wp_insert_post( $post_data );
@@ -395,6 +396,28 @@ function saiap_ajax_get_custom_fields_html() {
 add_action( 'wp_ajax_saiap_get_custom_fields_html', 'saiap_ajax_get_custom_fields_html' );
 
 /**
+ * AJAX handler to save post authoring defaults.
+ */
+function saiap_save_defaults_callback() {
+	check_ajax_referer( 'saiap_generate_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ) );
+	}
+
+	$post_type   = isset( $_POST['post_type'] ) ? sanitize_text_field( wp_unslash( $_POST['post_type'] ) ) : 'post';
+	$post_author = isset( $_POST['post_author'] ) ? absint( $_POST['post_author'] ) : get_current_user_id();
+	$link_field  = isset( $_POST['link_field_name'] ) ? sanitize_text_field( wp_unslash( $_POST['link_field_name'] ) ) : '';
+
+	update_option( 'saiap_post_type', $post_type );
+	update_option( 'saiap_post_author', $post_author );
+	update_option( 'saiap_link_field_name', $link_field );
+
+	wp_send_json_success( array( 'message' => __( 'Defaults saved', 'clearpost-simple-ai-auto-post' ) ) );
+}
+add_action( 'wp_ajax_saiap_save_defaults', 'saiap_save_defaults_callback' );
+
+/**
  * Render the Generate tab
  */
 function saiap_render_generate_tab( $post_types, $models, $current_post_type, $custom_fields, $license_key ) {
@@ -501,7 +524,7 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 						</div>
 						
 						<div class="row spacing-16-row">
-							<div class="col col-6">
+							<div class="col col-4">
 								<label for="saiap-post-type" class="body-text"><?php esc_html_e( 'Post Type:', 'clearpost-simple-ai-auto-post' ); ?></label>
 								<select name="post_type" id="saiap-post-type" class="regular-text">
 									<?php foreach ( $post_types as $post_type ) : ?>
@@ -511,7 +534,21 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 									<?php endforeach; ?>
 								</select>
 							</div>
-							<div class="col col-6">
+							<div class="col col-4">
+								<label for="saiap-post-author" class="body-text"><?php esc_html_e( 'Author:', 'clearpost-simple-ai-auto-post' ); ?></label>
+								<select name="post_author" id="saiap-post-author" class="regular-text">
+									<?php
+									$authors        = get_users( array( 'capability' => 'publish_posts' ) );
+									$current_author = get_option( 'saiap_post_author', get_current_user_id() );
+									foreach ( $authors as $author ) :
+										?>
+										<option value="<?php echo esc_attr( $author->ID ); ?>" <?php selected( $current_author, $author->ID ); ?>>
+											<?php echo esc_html( $author->display_name ); ?>
+										</option>
+									<?php endforeach; ?>
+								</select>
+							</div>
+							<div class="col col-4">
 								<label for="saiap_link_field_name" class="body-text"><?php esc_html_e( 'Link Field:', 'clearpost-simple-ai-auto-post' ); ?></label>
 								<select name="saiap_link_field_name" id="saiap_link_field_name" class="regular-text">
 									<option value=""><?php esc_html_e( 'Select a field', 'clearpost-simple-ai-auto-post' ); ?></option>
@@ -543,10 +580,13 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 								<p class="small-text"><?php esc_html_e( 'Select which field to put the AI-selected link into.', 'clearpost-simple-ai-auto-post' ); ?></p>
 							</div>
 						</div>
-						
-						<div class="spacing-24 text-align-center display-grid">
+
+						<div class="spacing-24 text-align-center display-grid" style="gap: 12px;">
 							<button type="submit" id="saiap-generate-button" class="primary-button">
 								<?php esc_html_e( 'Generate Post', 'clearpost-simple-ai-auto-post' ); ?>
+							</button>
+							<button type="button" id="saiap-save-defaults" class="secondary-button">
+								<?php esc_html_e( 'Save as defaults', 'clearpost-simple-ai-auto-post' ); ?>
 							</button>
 						</div>
 					</form>

@@ -1094,11 +1094,12 @@ function saiap_render_dashboard_tab() {
  * - Calendar is regenerated, orphaning previously scheduled posts
  *
  * @param array  $existing_calendar_ids Calendar item IDs from the API response.
+ * @param array  $existing_wp_post_ids  WP post IDs already linked to calendar items.
  * @param string $start_date            Start date filter (Y-m-d format).
  * @param string $end_date              End date filter (Y-m-d format).
  * @return array Synthetic calendar entries for orphaned posts.
  */
-function saiap_get_orphaned_posts( $existing_calendar_ids, $start_date, $end_date ) {
+function saiap_get_orphaned_posts( $existing_calendar_ids, $existing_wp_post_ids, $start_date, $end_date ) {
 	// Query all ClearPost-generated posts in the date range.
 	$args = array(
 		'post_type'      => 'post',
@@ -1122,9 +1123,16 @@ function saiap_get_orphaned_posts( $existing_calendar_ids, $start_date, $end_dat
 
 	$orphaned = array();
 	foreach ( $posts as $post ) {
+		// Skip if this post is already linked to a calendar item via wp_post_id.
+		// This handles cases where calendar was regenerated with new IDs but the
+		// Supabase calendar item still tracks the correct wp_post_id.
+		if ( in_array( $post->ID, $existing_wp_post_ids, true ) ) {
+			continue;
+		}
+
 		$calendar_item_id = get_post_meta( $post->ID, '_saiap_calendar_item_id', true );
 
-		// Skip if this post is linked to an existing calendar item.
+		// Skip if this post is linked to an existing calendar item via meta.
 		if ( $calendar_item_id && in_array( $calendar_item_id, $existing_calendar_ids, true ) ) {
 			continue;
 		}
@@ -1249,7 +1257,9 @@ function saiap_ajax_get_calendar_items() {
 
 		// Find "orphaned" posts - ClearPost-generated posts that don't have matching calendar items.
 		// These can occur after reinstall, manual generation, or BYOK/free tier usage.
-		$orphaned_posts = saiap_get_orphaned_posts( $calendar_ids, $start_date, $end_date );
+		// Collect wp_post_ids already linked to calendar items (from Supabase response).
+		$linked_wp_post_ids = array_filter( array_map( 'intval', array_column( $body['items'], 'wp_post_id' ) ) );
+		$orphaned_posts     = saiap_get_orphaned_posts( $calendar_ids, $linked_wp_post_ids, $start_date, $end_date );
 		if ( ! empty( $orphaned_posts ) ) {
 			$body['items'] = array_merge( $body['items'], $orphaned_posts );
 		}

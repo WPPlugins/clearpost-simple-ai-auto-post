@@ -198,6 +198,7 @@ function saiap_handle_insert_post( $request ) {
 		'post_content' => $content,
 		'post_status'  => $status,
 		'post_type'    => 'post',
+		'post_author'  => get_option( 'saiap_post_author', 1 ),
 	);
 
 	// Set categories if provided.
