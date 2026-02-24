@@ -399,7 +399,7 @@ add_action( 'wp_ajax_saiap_get_custom_fields_html', 'saiap_ajax_get_custom_field
  * AJAX handler to save post authoring defaults.
  */
 function saiap_save_defaults_callback() {
-	check_ajax_referer( 'saiap_generate_nonce', 'nonce' );
+	check_ajax_referer( 'saiap_form_action', 'nonce' );
 
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_send_json_error( array( 'message' => 'Unauthorized' ) );
