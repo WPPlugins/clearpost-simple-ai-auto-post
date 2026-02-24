@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai blog writer, blog automation, ai content generator, seo content, automated blog posts
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.21
+Stable tag: 2.0.22
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -232,6 +232,9 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.22 =
+* Fixed: "Posts Scheduled" metric now shows total across all months, not just the current month view.
 
 = 2.0.21 =
 * Fixed: Posts scheduled count.

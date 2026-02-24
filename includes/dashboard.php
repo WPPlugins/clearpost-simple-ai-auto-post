@@ -1205,14 +1205,10 @@ function saiap_ajax_get_calendar_items() {
 	if ( isset( $body['items'] ) && is_array( $body['items'] ) ) {
 		set_transient( 'saiap_calendar_items_count', count( $body['items'] ), HOUR_IN_SECONDS );
 
-		// Count planned items (scheduled but not yet generated).
-		$planned_count = 0;
-		foreach ( $body['items'] as $item ) {
-			if ( isset( $item['status'] ) && 'planned' === $item['status'] ) {
-				++$planned_count;
-			}
+		// Use backend-provided total planned count (all planned items, not filtered by date).
+		if ( isset( $body['total_planned_count'] ) ) {
+			set_transient( 'saiap_planned_calendar_items_count', (int) $body['total_planned_count'], HOUR_IN_SECONDS );
 		}
-		set_transient( 'saiap_planned_calendar_items_count', $planned_count, HOUR_IN_SECONDS );
 
 		// Enrich calendar items with local WP post IDs.
 		// Look up WP posts that have matching _saiap_calendar_item_id meta.
@@ -1726,6 +1722,11 @@ function saiap_ajax_regenerate_calendar() {
 	// Update the calendar items count cache.
 	if ( isset( $body['items'] ) && is_array( $body['items'] ) ) {
 		set_transient( 'saiap_calendar_items_count', count( $body['items'] ), HOUR_IN_SECONDS );
+	}
+
+	// Update the planned count cache from backend response.
+	if ( isset( $body['total_planned_count'] ) ) {
+		set_transient( 'saiap_planned_calendar_items_count', (int) $body['total_planned_count'], HOUR_IN_SECONDS );
 	}
 
 	wp_send_json_success( $body );

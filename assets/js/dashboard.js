@@ -12,6 +12,7 @@
   let currentMonth = new Date();
   let calendarVariant = 'locked';
   let trialDayLimit = 7;
+  let totalPlannedCount = 0; // Total planned posts across all months (from backend)
 
   // Setup loader state
   let setupPollingInterval = null;
@@ -157,7 +158,7 @@
       success: function (response) {
         if (response.success && response.data.items && response.data.items.length > 0) {
           // Calendar items exist! Hide loader and show calendar
-          onSetupComplete(response.data.items);
+          onSetupComplete(response.data);
         }
         // If no items yet, keep polling
       },
@@ -170,7 +171,9 @@
   /**
    * Handle setup completion - hide loader, show calendar, update status.
    */
-  function onSetupComplete(items) {
+  function onSetupComplete(data) {
+    var items = data.items || [];
+
     // Stop polling and status cycling
     if (setupPollingInterval) {
       clearInterval(setupPollingInterval);
@@ -201,10 +204,14 @@
 
     // Store the items and render calendar
     calendarData = items;
+    // Update total planned count (all planned items across all months)
+    if (typeof data.total_planned_count !== 'undefined') {
+      totalPlannedCount = data.total_planned_count;
+    }
     currentMonth = new Date();
     renderCalendar();
 
-    // Update scheduled count (after calendarData is set)
+    // Update scheduled count (after totalPlannedCount is set)
     updateScheduledCount();
 
     // Track setup completion
@@ -457,27 +464,17 @@
   /**
    * Update the "Posts Scheduled" metric count.
    *
-   * Counts planned calendar items (not yet generated) and updates the metric display.
-   * Called after calendar data is loaded to ensure the count reflects actual scheduled items.
+   * Uses totalPlannedCount from the backend (all planned items across all months,
+   * not just the current month view).
    */
   function updateScheduledCount() {
-    // Count planned items (items that are scheduled but not yet generated)
-    var plannedCount = 0;
-    if (calendarData && calendarData.length) {
-      calendarData.forEach(function(item) {
-        if (item.status === 'planned') {
-          plannedCount++;
-        }
-      });
-    }
-
     // Update the "Posts Scheduled" metric card value
     var $metricCards = $('.saiap-metric-card');
     $metricCards.each(function() {
       var $card = $(this);
       var labelText = $card.find('.saiap-metric-card__label').text().toLowerCase();
       if (labelText.indexOf('scheduled') !== -1) {
-        $card.find('.saiap-metric-card__value').text(plannedCount);
+        $card.find('.saiap-metric-card__value').text(totalPlannedCount);
       }
     });
   }
@@ -630,6 +627,10 @@
 
         if (response.success) {
           calendarData = response.data.items || [];
+          // Update total planned count (all planned items across all months)
+          if (typeof response.data.total_planned_count !== 'undefined') {
+            totalPlannedCount = response.data.total_planned_count;
+          }
           renderCalendar();
           updateScheduledCount();
         } else {
@@ -890,6 +891,10 @@
 
           // Update calendar data and re-render
           calendarData = data.items || [];
+          // Update total planned count (all planned items across all months)
+          if (typeof data.total_planned_count !== 'undefined') {
+            totalPlannedCount = data.total_planned_count;
+          }
           currentMonth = new Date();
           renderCalendar();
           updateScheduledCount();
