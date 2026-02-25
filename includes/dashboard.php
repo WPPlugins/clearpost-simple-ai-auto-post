@@ -1353,6 +1353,62 @@ function saiap_ajax_update_calendar_item() {
 add_action( 'wp_ajax_saiap_update_calendar_item', 'saiap_ajax_update_calendar_item' );
 
 /**
+ * AJAX handler: Replace calendar item with a different keyword.
+ *
+ * Archives the current keyword, picks a new one (preferring different location),
+ * and creates a new calendar item for the same date.
+ */
+function saiap_ajax_replace_calendar_item() {
+	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$item_id = isset( $_POST['item_id'] ) ? sanitize_text_field( wp_unslash( $_POST['item_id'] ) ) : '';
+	if ( empty( $item_id ) ) {
+		wp_send_json_error( array( 'message' => 'Missing item ID' ) );
+	}
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$response = wp_remote_post(
+		SAIAP_PREMIUM_API_URL . '/api/seo/calendar/' . $item_id . '/replace',
+		array(
+			'timeout' => 60, // AI generation can take time
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+			'body'    => wp_json_encode(
+				array(
+					'domain'      => $domain,
+					'license_key' => $license_key,
+				)
+			),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( array( 'message' => $response->get_error_message() ) );
+	}
+
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	$code = wp_remote_retrieve_response_code( $response );
+
+	if ( 200 !== $code ) {
+		wp_send_json_error(
+			array(
+				'message' => isset( $body['error'] ) ? $body['error'] : 'Failed to replace item',
+			)
+		);
+	}
+
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_replace_calendar_item', 'saiap_ajax_replace_calendar_item' );
+
+/**
  * AJAX handler: Generate post from calendar item.
  */
 /**

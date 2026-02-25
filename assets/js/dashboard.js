@@ -86,6 +86,7 @@
     $(document).on('click', '.saiap-change-date-btn', handleChangeDateClick);
     $(document).on('click', '.saiap-change-date-save', handleChangeDateSave);
     $(document).on('click', '.saiap-change-date-cancel', handleChangeDateCancel);
+    $(document).on('click', '.saiap-skip-item-btn', handleSkipItem);
   }
 
   // ===========================================================================
@@ -1518,6 +1519,50 @@
         showNotice('Network error updating date', 'error');
         $saveBtn.prop('disabled', false).text('Save');
         $picker.find('.saiap-change-date-cancel').prop('disabled', false);
+      }
+    });
+  }
+
+  /**
+   * Handle Skip button click - replace calendar item with different keyword.
+   */
+  function handleSkipItem(e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    var $btn = $(this);
+    var itemId = $btn.data('item-id');
+
+    if (!itemId) {
+      showNotice('Missing calendar item ID', 'error');
+      return;
+    }
+
+    var originalText = $btn.text();
+    $btn.prop('disabled', true).text('Finding replacement...');
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      timeout: 90000, // AI generation can take time
+      data: {
+        action: 'saiap_replace_calendar_item',
+        nonce: saiapAdmin.trialNonce,
+        item_id: itemId
+      },
+      success: function (response) {
+        if (response.success) {
+          showNotice('Replaced with new topic: ' + (response.data?.item?.title || 'New item'), 'success');
+          closeModal();
+          loadCalendarData();
+        } else {
+          showNotice(response.data?.message || 'Failed to replace item', 'error');
+          $btn.prop('disabled', false).text(originalText);
+        }
+      },
+      error: function () {
+        showNotice('Network error replacing item', 'error');
+        $btn.prop('disabled', false).text(originalText);
       }
     });
   }
