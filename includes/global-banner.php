@@ -75,11 +75,11 @@ function saiap_render_banner_no_trial_no_keys() {
 		<div class="saiap-global-banner__content">
 			<span class="saiap-global-banner__icon dashicons dashicons-edit"></span>
 			<div class="saiap-global-banner__text">
-				<strong><?php esc_html_e( 'Try ClearPost Free for 7 Days', 'clearpost-simple-ai-auto-post' ); ?></strong>
-				<span><?php esc_html_e( 'Let AI run your content engine - SEO research, scheduling, and publishing on autopilot.', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<strong><?php esc_html_e( 'Organic Traffic on Autopilot', 'clearpost-simple-ai-auto-post' ); ?></strong>
+				<span><?php esc_html_e( 'ClearPost writes and publishes SEO content for you — every day, without you lifting a finger.', 'clearpost-simple-ai-auto-post' ); ?></span>
 			</div>
 			<button type="button" class="button button-primary saiap-start-trial-btn">
-				<?php esc_html_e( 'Start Free Trial', 'clearpost-simple-ai-auto-post' ); ?>
+				<?php esc_html_e( 'Get My Calendar', 'clearpost-simple-ai-auto-post' ); ?>
 			</button>
 		</div>
 	</div>

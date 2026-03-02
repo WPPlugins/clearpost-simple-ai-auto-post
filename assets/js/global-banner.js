@@ -60,8 +60,8 @@
             if (typeof window.saiapShowOnboardingWizard === 'function') {
               window.saiapShowOnboardingWizard();
             } else {
-              console.error('Onboarding wizard not available');
-              alert('Please refresh the page and try again.');
+              // Wizard JS not loaded on this page — redirect to plugin dashboard
+              window.location.href = 'admin.php?page=saiap&tab=dashboard&trial_started=1';
             }
             return;
           }

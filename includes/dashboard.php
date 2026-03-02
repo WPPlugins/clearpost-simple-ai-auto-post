@@ -525,7 +525,7 @@ function saiap_render_upcoming_posts( $limit = 5 ) {
  * Render the trial welcome hero for locked state.
  *
  * Shows different content based on whether user has API keys configured:
- * - no_trial_no_keys: Full trial CTA with "I'll use my own API keys" secondary option
+ * - no_trial_no_keys: Full trial CTA
  * - no_trial_has_keys: Acknowledges their setup, trial is primary, Generate tab link as secondary
  */
 function saiap_render_dashboard_trial_cta() {
@@ -557,42 +557,39 @@ function saiap_render_dashboard_trial_cta() {
 					</p>
 				<?php else : ?>
 					<h1 class="saiap-trial-welcome-hero__headline">
-						<?php esc_html_e( 'See ClearPost Run Your Content Engine', 'clearpost-simple-ai-auto-post' ); ?>
+						<?php esc_html_e( 'Organic Traffic on Autopilot', 'clearpost-simple-ai-auto-post' ); ?>
 					</h1>
 					<p class="saiap-trial-welcome-hero__subhead">
-						<?php esc_html_e( 'Start your free 7-day trial and watch AI research SEO keywords, plan your content calendar, and publish posts automatically.', 'clearpost-simple-ai-auto-post' ); ?>
+						<?php esc_html_e( 'ClearPost researches what your audience is searching for, writes SEO content, and publishes it — every day, without you lifting a finger.', 'clearpost-simple-ai-auto-post' ); ?>
 					</p>
 
 					<div class="saiap-trial-welcome-hero__features">
 						<div class="saiap-trial-welcome-hero__feature">
 							<span class="dashicons dashicons-chart-line"></span>
-							<span><?php esc_html_e( 'SEO-driven keyword research', 'clearpost-simple-ai-auto-post' ); ?></span>
+							<span><?php esc_html_e( 'Keywords picked for your niche', 'clearpost-simple-ai-auto-post' ); ?></span>
 						</div>
 						<div class="saiap-trial-welcome-hero__feature">
 							<span class="dashicons dashicons-calendar-alt"></span>
-							<span><?php esc_html_e( '30-day content calendar', 'clearpost-simple-ai-auto-post' ); ?></span>
+							<span><?php esc_html_e( '30 posts planned and scheduled', 'clearpost-simple-ai-auto-post' ); ?></span>
 						</div>
 						<div class="saiap-trial-welcome-hero__feature">
 							<span class="dashicons dashicons-superhero-alt"></span>
-							<span><?php esc_html_e( 'Autopilot publishing', 'clearpost-simple-ai-auto-post' ); ?></span>
+							<span><?php esc_html_e( 'Written and published automatically', 'clearpost-simple-ai-auto-post' ); ?></span>
 						</div>
 						<div class="saiap-trial-welcome-hero__feature">
 							<span class="dashicons dashicons-admin-site-alt3"></span>
-							<span><?php esc_html_e( 'Site context awareness', 'clearpost-simple-ai-auto-post' ); ?></span>
+							<span><?php esc_html_e( 'Sounds like you, not a robot', 'clearpost-simple-ai-auto-post' ); ?></span>
 						</div>
 					</div>
 
 					<div class="saiap-trial-welcome-hero__actions">
 						<button type="button" class="button button-primary button-hero saiap-start-trial-btn">
-							<?php esc_html_e( 'Start 7-Day Free Trial', 'clearpost-simple-ai-auto-post' ); ?>
+							<?php esc_html_e( 'Get My Calendar', 'clearpost-simple-ai-auto-post' ); ?>
 						</button>
-						<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=ai-settings' ) ); ?>" class="saiap-trial-welcome-hero__secondary-link">
-							<?php esc_html_e( 'I\'ll use my own API keys', 'clearpost-simple-ai-auto-post' ); ?>
-						</a>
 					</div>
 
 					<p class="saiap-trial-welcome-hero__footnote">
-						<?php esc_html_e( 'No credit card required. Cancel anytime.', 'clearpost-simple-ai-auto-post' ); ?>
+						<?php esc_html_e( '7-day free trial. No credit card required.', 'clearpost-simple-ai-auto-post' ); ?>
 					</p>
 				<?php endif; ?>
 			</div>
@@ -775,13 +772,91 @@ function saiap_render_license_key_input_mini() {
 }
 
 /**
- * Render a locked calendar preview for users who haven't started a trial.
+ * Get placeholder titles for the mock calendar preview.
  *
- * Shows a teaser of what the calendar looks like with a "Start trial to unlock" message.
+ * Returns cheeky, obviously-placeholder titles that show the calendar
+ * structure without pretending to be real content.
+ *
+ * @param int $count Number of titles to return.
+ * @return array Array of placeholder title strings.
+ */
+function saiap_generate_mock_calendar_titles( $count = 31 ) {
+	$placeholders = array(
+		'Your first SEO-optimized blog post',
+		'This one will bring in customers',
+		'Red-hot lead magnet right here',
+		'The post that ranks on page 1',
+		'Your competitor won\'t see this coming',
+		'SEO gold mine',
+		'Future traffic driver',
+		'The one your audience needs to read',
+		'Evergreen content that keeps working',
+		'This topic converts like crazy',
+		'Your secret ranking weapon',
+		'The post that puts you on the map',
+		'High-intent keyword content',
+		'Blog post your readers will share',
+		'Another banger, courtesy of AI',
+		'Low competition, high reward',
+		'The article your site is missing',
+		'Content that builds authority',
+		'Your next organic traffic win',
+		'A post worth writing home about',
+		'Smart content, zero effort',
+		'The one Google will love',
+		'Conversion-ready content',
+		'Your SEO flywheel starts here',
+		'Organic traffic on autopilot',
+		'The blog post that sells for you',
+		'Search-dominating content',
+		'Your audience is waiting for this one',
+		'AI-powered, human-approved',
+		'The post your inbox will thank you for',
+		'Content that works while you sleep',
+	);
+
+	return array_slice( $placeholders, 0, $count );
+}
+
+/**
+ * Distribute mock titles across every day in a month.
+ *
+ * @param array $titles Array of title strings.
+ * @param int   $year   Year.
+ * @param int   $month  Month (1-12).
+ * @return array Associative array of day_number => title string.
+ */
+function saiap_get_mock_calendar_schedule( $titles, $year, $month ) {
+	$days_in_month = (int) gmdate( 't', gmmktime( 0, 0, 0, $month, 1, $year ) );
+
+	// Place one title per day.
+	$schedule = array();
+	$limit    = min( count( $titles ), $days_in_month );
+	for ( $i = 0; $i < $limit; $i++ ) {
+		$schedule[ $i + 1 ] = $titles[ $i ];
+	}
+
+	return $schedule;
+}
+
+/**
+ * Render a mock calendar preview for users who haven't started a trial.
+ *
+ * Shows a populated calendar with personalized article titles based on
+ * the user's site data to demonstrate the plugin's value before trial.
  */
 function saiap_render_locked_calendar_preview() {
+	$year     = (int) gmdate( 'Y' );
+	$month    = (int) gmdate( 'n' );
+	$titles   = saiap_generate_mock_calendar_titles( 22 );
+	$schedule = saiap_get_mock_calendar_schedule( $titles, $year, $month );
+
+	$first_day     = new DateTime( gmdate( 'Y-m-01' ) );
+	$day_of_week   = (int) $first_day->format( 'w' ); // Sunday = 0.
+	$days_in_month = (int) gmdate( 't' );
+	$current_day   = (int) gmdate( 'j' );
 	?>
-	<div class="saiap-seo-calendar saiap-seo-calendar--locked">
+	<div class="saiap-seo-calendar saiap-seo-calendar--preview">
 		<div class="saiap-seo-calendar__header">
 			<h3><?php esc_html_e( '30-Day Content Calendar', 'clearpost-simple-ai-auto-post' ); ?></h3>
 		</div>
@@ -802,41 +877,47 @@ function saiap_render_locked_calendar_preview() {
 			<span><?php esc_html_e( 'Sat', 'clearpost-simple-ai-auto-post' ); ?></span>
 		</div>
 
-		<div class="saiap-seo-calendar__grid saiap-seo-calendar__grid--preview">
+		<div class="saiap-seo-calendar__grid">
 			<?php
-			// Generate a preview grid with empty days.
-			$today      = new DateTime();
-			$first_day  = new DateTime( $today->format( 'Y-m-01' ) );
-			$day_of_week = (int) $first_day->format( 'N' ); // 1 = Monday.
-
-			// Empty cells before first day.
-			for ( $i = 1; $i < $day_of_week; $i++ ) {
-				echo '<div class="saiap-calendar-day saiap-calendar-day--other-month saiap-calendar-day--locked"><span class="saiap-calendar-day__number"></span></div>';
+			// Empty cells before first day (Sunday-start grid).
+			for ( $i = 0; $i < $day_of_week; $i++ ) {
+				echo '<div class="saiap-calendar-day saiap-calendar-day--other-month"><span class="saiap-calendar-day__number"></span></div>';
 			}
 
-			// Days of the month.
-			$days_in_month = (int) $today->format( 't' );
-			$current_day   = (int) $today->format( 'j' );
-
 			for ( $day = 1; $day <= $days_in_month; $day++ ) {
+				$has_item = isset( $schedule[ $day ] );
 				$is_today = ( $day === $current_day );
-				$classes  = 'saiap-calendar-day saiap-calendar-day--locked';
+
+				$classes = 'saiap-calendar-day';
 				if ( $is_today ) {
 					$classes .= ' saiap-calendar-day--today';
 				}
+				if ( $has_item ) {
+					$classes .= ' saiap-calendar-day--has-item';
+				}
+
 				echo '<div class="' . esc_attr( $classes ) . '">';
 				echo '<span class="saiap-calendar-day__number">' . esc_html( $day ) . '</span>';
+
+				if ( $has_item ) {
+					echo '<div class="saiap-calendar-day__items">';
+					echo '<div class="saiap-calendar-item-card saiap-calendar-item-card--scheduled saiap-calendar-item-card--mock">';
+					echo '<span class="saiap-calendar-item-card__keyword">' . esc_html( $schedule[ $day ] ) . '</span>';
+					echo '</div>';
+					echo '</div>';
+				}
+
 				echo '</div>';
 			}
 			?>
 		</div>
 
-		<div class="saiap-seo-calendar__overlay">
-			<div class="saiap-seo-calendar__overlay-content">
-				<span class="dashicons dashicons-calendar-alt"></span>
-				<h4><?php esc_html_e( 'Your Content Calendar Awaits', 'clearpost-simple-ai-auto-post' ); ?></h4>
-				<p><?php esc_html_e( 'Start your free trial to get 30 Articles a month generated and published on autopilot.', 'clearpost-simple-ai-auto-post' ); ?></p>
-			</div>
+		<div class="saiap-seo-calendar__preview-cta">
+			<span class="dashicons dashicons-info-outline"></span>
+			<span><?php esc_html_e( 'This is a preview — start your trial to get organic traffic on autopilot.', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<button type="button" class="button button-primary button-small saiap-start-trial-btn">
+				<?php esc_html_e( 'Get My Calendar', 'clearpost-simple-ai-auto-post' ); ?>
+			</button>
 		</div>
 	</div>
 	<?php
