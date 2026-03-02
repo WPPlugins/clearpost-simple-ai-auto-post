@@ -123,7 +123,11 @@ function saiap_edit_post_content( $message, $current_content, $model = '', $prov
 	}
 
     // Premium-first: If license key exists, try premium chat endpoint before local provider
+    // Check both regular license and trial license key
     $license_key = get_option( 'saiap_license_key', '' );
+    if ( empty( $license_key ) ) {
+        $license_key = get_option( 'saiap_trial_license_key', '' );
+    }
 
     // Get site context for better AI understanding
 	$site_context = saiap_get_editor_chat_site_context();
@@ -193,7 +197,7 @@ Current content to work with:
 	$max_history_items = 40; // 20 turns = 40 messages (user + assistant each)
 	$trimmed_history   = array_slice( $history, -$max_history_items );
 
-    // Attempt premium call if license is present
+    // Attempt premium call if license is present (uses async endpoint, returns job_id)
     if ( ! empty( $license_key ) ) {
         $domain   = function_exists( 'saiap_get_server_host' ) ? saiap_get_server_host() : wp_parse_url( home_url(), PHP_URL_HOST );
         $messages = array(
@@ -206,8 +210,9 @@ Current content to work with:
         // Add current user message
         $messages[] = array( 'role' => 'user', 'content' => $user_message );
 
+        // Use async endpoint - returns job_id immediately
         $premium_response = wp_remote_post(
-            'https://saiap.gopurposego.com/api/chat/edit',
+            SAIAP_PREMIUM_API_URL . '/api/chat/edit/async',
             array(
                 'headers' => array(
                     'Content-Type' => 'application/json',
@@ -221,7 +226,7 @@ Current content to work with:
                         'messages'    => $messages,
                     )
                 ),
-                'timeout' => 360, // 6 minutes
+                'timeout' => 10, // Short timeout - just starting the job
             )
         );
 
@@ -235,13 +240,23 @@ Current content to work with:
 
         if ( $status_code === 401 || $status_code === 403 ) {
             // Auth error — fall back to local provider if possible
+        } elseif ( $status_code === 202 ) {
+            // 202 Accepted — job started, return job_id to frontend for polling
+            $data = json_decode( $body, true );
+            if ( isset( $data['job_id'] ) ) {
+                return array(
+                    'async'  => true,
+                    'job_id' => sanitize_text_field( $data['job_id'] ),
+                );
+            }
+            return new WP_Error( 'invalid_response', 'Missing job_id from async response' );
         } elseif ( $status_code !== 200 ) {
             // Other server/provider error — surface without fallback
             $data = json_decode( $body, true );
             $msg  = isset( $data['error'] ) ? sanitize_text_field( $data['error'] ) : 'Premium service error';
             return new WP_Error( 'api_error', $msg );
         } else {
-            // 200 OK — parse structured response
+            // 200 OK — parse structured response (shouldn't happen with async, but handle it)
             $data = json_decode( $body, true );
             if ( isset( $data['chat_message'] ) && isset( $data['edited_content'] ) && isset( $data['has_edit'] ) ) {
                 return array(
@@ -511,6 +526,15 @@ function saiap_handle_chat_message() {
 			return;
 		}
 
+		// Check if this is an async response with job_id
+		if ( isset( $ai_response['async'] ) && $ai_response['async'] && isset( $ai_response['job_id'] ) ) {
+			wp_send_json_success( array(
+				'async'  => true,
+				'job_id' => $ai_response['job_id'],
+			) );
+			return;
+		}
+
 		// Return success with the structured response
 		wp_send_json_success( array(
 			'chat_message' => $ai_response['chat_message'],
@@ -523,6 +547,78 @@ function saiap_handle_chat_message() {
 	}
 }
 add_action( 'wp_ajax_saiap_chat_message', 'saiap_handle_chat_message' );
+
+/**
+ * Check status of an async chat job
+ */
+function saiap_check_chat_status() {
+	// Verify nonce
+	if ( ! isset( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['nonce'] ) ), 'saiap_editor_chat' ) ) {
+		wp_send_json_error( array( 'message' => 'Security check failed.' ) );
+		return;
+	}
+
+	// Check user capabilities
+	if ( ! current_user_can( 'edit_posts' ) ) {
+		wp_send_json_error( array( 'message' => 'Insufficient permissions.' ) );
+		return;
+	}
+
+	// Get job_id
+	$job_id = isset( $_POST['job_id'] ) ? sanitize_text_field( wp_unslash( $_POST['job_id'] ) ) : '';
+	if ( empty( $job_id ) ) {
+		wp_send_json_error( array( 'message' => 'Missing job_id.' ) );
+		return;
+	}
+
+	// Call the status endpoint
+	$response = wp_remote_get(
+		SAIAP_PREMIUM_API_URL . '/api/chat/edit/status/' . $job_id,
+		array(
+			'timeout' => 10,
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( array( 'message' => 'Failed to check job status.' ) );
+		return;
+	}
+
+	$status_code = wp_remote_retrieve_response_code( $response );
+	$body        = wp_remote_retrieve_body( $response );
+	$data        = json_decode( $body, true );
+
+	if ( $status_code === 404 ) {
+		wp_send_json_error( array( 'message' => 'Job not found or expired.' ) );
+		return;
+	}
+
+	if ( ! is_array( $data ) || ! isset( $data['status'] ) ) {
+		wp_send_json_error( array( 'message' => 'Invalid response from server.' ) );
+		return;
+	}
+
+	// Return the status
+	if ( $data['status'] === 'completed' && isset( $data['result'] ) ) {
+		wp_send_json_success( array(
+			'status'         => 'completed',
+			'chat_message'   => isset( $data['result']['chat_message'] ) ? sanitize_textarea_field( $data['result']['chat_message'] ) : '',
+			'has_edit'       => isset( $data['result']['has_edit'] ) ? (bool) $data['result']['has_edit'] : false,
+			'edited_content' => isset( $data['result']['edited_content'] ) ? wp_kses_post( $data['result']['edited_content'] ) : '',
+		) );
+	} elseif ( $data['status'] === 'error' ) {
+		wp_send_json_error( array(
+			'status'  => 'error',
+			'message' => isset( $data['error'] ) ? sanitize_text_field( $data['error'] ) : 'Unknown error',
+		) );
+	} else {
+		// Still pending
+		wp_send_json_success( array(
+			'status' => 'pending',
+		) );
+	}
+}
+add_action( 'wp_ajax_saiap_chat_status', 'saiap_check_chat_status' );
 
 /**
  * Render the Edit with AI tab

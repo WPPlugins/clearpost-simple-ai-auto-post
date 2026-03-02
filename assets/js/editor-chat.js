@@ -108,6 +108,50 @@ const EditorChatComponent = () => {
 	};
 
 	/**
+	 * Check status of an async chat job
+	 */
+	const checkChatStatus = async (jobId) => {
+		const formData = new FormData();
+		formData.append('action', 'saiap_chat_status');
+		formData.append('nonce', window.saiapEditorChat.nonce);
+		formData.append('job_id', jobId);
+
+		const response = await fetch(window.saiapEditorChat.ajaxurl, {
+			method: 'POST',
+			body: formData
+		});
+		return response.json();
+	};
+
+	/**
+	 * Handle the result of a completed chat job
+	 */
+	const handleChatResult = (data) => {
+		const aiMessage = {
+			message: data.chat_message,
+			sentTime: "just now",
+			sender: "AI Assistant",
+			direction: "incoming"
+		};
+		setMessages(prevMessages => [...prevMessages, aiMessage]);
+
+		// Check if the AI made any edits
+		if (data.has_edit && data.edited_content) {
+			// Update post content with AI edits
+			updatePost({ content: data.edited_content });
+
+			// Show a separate "Post edited" message
+			const editConfirmation = {
+				message: "Post edited.",
+				sentTime: "just now",
+				sender: "System",
+				direction: "incoming"
+			};
+			setMessages(prevMessages => [...prevMessages, editConfirmation]);
+		}
+	};
+
+	/**
 	 * Handle sending a message
 	 */
 	const handleSend = async (message) => {
@@ -149,49 +193,73 @@ const EditorChatComponent = () => {
 			formData.append('model', selectedModel);
 			formData.append('history', JSON.stringify(history));
 
-			// Use AbortController with 5-minute timeout to prevent browser's
-			// implicit ~150s timeout from firing before backend responds
-			const controller = new AbortController();
-			const timeoutId = setTimeout(() => controller.abort(), 300000);
-
-			let response;
-			try {
-				response = await fetch(window.saiapEditorChat.ajaxurl, {
-					method: 'POST',
-					body: formData,
-					signal: controller.signal
-				});
-			} finally {
-				clearTimeout(timeoutId);
-			}
+			const response = await fetch(window.saiapEditorChat.ajaxurl, {
+				method: 'POST',
+				body: formData
+			});
 
 			const data = await response.json();
 
 			if (data.success) {
-				const aiMessage = {
-					message: data.data.chat_message,
-					sentTime: "just now",
-					sender: "AI Assistant",
-					direction: "incoming"
-				};
-				setMessages(prevMessages => [...prevMessages, aiMessage]);
+				// Check if this is an async response with job_id
+				if (data.data.async && data.data.job_id) {
+					// Start polling for job completion
+					const POLL_INTERVAL = 3000; // 3 seconds
+					const MAX_POLLS = 60; // 3 minutes max
+					let pollCount = 0;
 
-				// Check if the AI made any edits
-				if (data.data.has_edit && data.data.edited_content) {
-					// Update post content with AI edits
-					updatePost({ content: data.data.edited_content });
+					const pollId = setInterval(async () => {
+						pollCount++;
+						try {
+							const statusResult = await checkChatStatus(data.data.job_id);
 
-					// Show a separate "Post edited" message
-					const editConfirmation = {
-						message: "Post edited.",
-						sentTime: "just now",
-						sender: "System",
-						direction: "incoming"
-					};
-					setMessages(prevMessages => [...prevMessages, editConfirmation]);
+							if (statusResult.success && statusResult.data.status === 'completed') {
+								clearInterval(pollId);
+								setIsTyping(false);
+								handleChatResult(statusResult.data);
+							} else if (!statusResult.success || statusResult.data.status === 'error') {
+								clearInterval(pollId);
+								setIsTyping(false);
+								const errorMessage = {
+									message: statusResult.data?.message || window.saiapEditorChat.i18n.errorGeneral,
+									sentTime: "just now",
+									sender: "AI Assistant",
+									direction: "incoming"
+								};
+								setMessages(prevMessages => [...prevMessages, errorMessage]);
+							} else if (pollCount >= MAX_POLLS) {
+								clearInterval(pollId);
+								setIsTyping(false);
+								const errorMessage = {
+									message: 'Request timed out. The AI is taking longer than expected. Please try again.',
+									sentTime: "just now",
+									sender: "AI Assistant",
+									direction: "incoming"
+								};
+								setMessages(prevMessages => [...prevMessages, errorMessage]);
+							}
+							// else: still pending, keep polling
+						} catch (pollError) {
+							console.error('Polling error:', pollError);
+							clearInterval(pollId);
+							setIsTyping(false);
+							const errorMessage = {
+								message: window.saiapEditorChat.i18n.errorConnection,
+								sentTime: "just now",
+								sender: "AI Assistant",
+								direction: "incoming"
+							};
+							setMessages(prevMessages => [...prevMessages, errorMessage]);
+						}
+					}, POLL_INTERVAL);
+				} else {
+					// Synchronous response (fallback for local provider)
+					setIsTyping(false);
+					handleChatResult(data.data);
 				}
 			} else {
 				// Add error message
+				setIsTyping(false);
 				const errorMessage = {
 					message: data.data?.message || window.saiapEditorChat.i18n.errorGeneral,
 					sentTime: "just now",
@@ -204,21 +272,14 @@ const EditorChatComponent = () => {
 		} catch (error) {
 			console.error('Chat error:', error);
 
-			// Determine error type for better user feedback
-			let errorText = window.saiapEditorChat.i18n.errorConnection;
-			if (error.name === 'AbortError') {
-				errorText = 'Request timed out. The AI is taking longer than expected. Please try again with a simpler request.';
-			}
-
 			const errorMessage = {
-				message: errorText,
+				message: window.saiapEditorChat.i18n.errorConnection,
 				sentTime: "just now",
 				sender: "AI Assistant",
 				direction: "incoming"
 			};
 
 			setMessages(prevMessages => [...prevMessages, errorMessage]);
-		} finally {
 			setIsTyping(false);
 		}
 	};
