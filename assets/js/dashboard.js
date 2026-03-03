@@ -1830,6 +1830,429 @@
     }, 5000);
   }
 
+  // ===========================================================================
+  // Rank Tracker Functions
+  // ===========================================================================
+
+  /**
+   * Initialize the rank tracker section.
+   */
+  function initRankTracker() {
+    var $tracker = $('.saiap-rank-tracker');
+    if (!$tracker.length) return;
+
+    // Load tracked keywords
+    loadTrackedKeywords();
+
+    // Event handlers
+    $(document).on('change', '.saiap-rank-keyword__track-toggle input', handleTrackingToggle);
+
+    // Add Keyword modal handlers
+    $(document).on('click', '.saiap-add-keyword-btn', openAddKeywordModal);
+    $(document).on('click', '.saiap-add-keyword-modal__close, .saiap-add-keyword-modal__backdrop, .saiap-add-keyword-cancel', closeAddKeywordModal);
+    $(document).on('click', '.saiap-add-keyword-tab', handleAddKeywordTabSwitch);
+    $(document).on('click', '.saiap-add-keyword-submit', handleAddKeywordSubmit);
+  }
+
+  /**
+   * Load tracked keywords from API.
+   */
+  function loadTrackedKeywords() {
+    var $list = $('.saiap-rank-tracker__list');
+    var $loading = $list.find('.saiap-rank-tracker__loading');
+    var $empty = $('.saiap-rank-tracker__empty');
+
+    $loading.show();
+    $empty.hide();
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_get_tracked_keywords',
+        nonce: saiapAdmin.trialNonce
+      },
+      success: function (response) {
+        $loading.hide();
+
+        if (response.success && response.data) {
+          var keywords = response.data.keywords || [];
+          var trackedCount = response.data.tracked_count || 0;
+
+          // Update tracked count
+          $('#saiap-tracked-count').text(trackedCount);
+
+          if (keywords.length === 0) {
+            $empty.show();
+            $list.find('.saiap-rank-keyword').remove();
+          } else {
+            $empty.hide();
+            renderTrackedKeywords(keywords);
+          }
+        } else {
+          $empty.show();
+        }
+      },
+      error: function () {
+        $loading.hide();
+        $empty.show();
+      }
+    });
+  }
+
+  /**
+   * Render tracked keywords list.
+   */
+  function renderTrackedKeywords(keywords) {
+    var $list = $('.saiap-rank-tracker__list');
+    $list.find('.saiap-rank-keyword').remove();
+
+    keywords.forEach(function (kw) {
+      var html = buildTrackedKeywordHtml(kw);
+      $list.append(html);
+
+      // Load sparkline for this keyword if it has history
+      if (kw.last_rank_check) {
+        loadSparkline(kw.id);
+      }
+    });
+  }
+
+  /**
+   * Build HTML for a single tracked keyword row.
+   */
+  function buildTrackedKeywordHtml(kw) {
+    var rankBadge = getRankBadgeHtml(kw.current_rank, kw.last_rank_check);
+    var changeHtml = getRankChangeHtml(kw.rank_change, kw.last_rank_check);
+    var hasHistory = kw.history && kw.history.length > 1;
+
+    // Format volume and difficulty
+    var volumeStr = kw.search_volume ? formatNumber(kw.search_volume) : '—';
+    var difficultyStr = kw.keyword_difficulty !== null && kw.keyword_difficulty !== undefined
+      ? Math.round(kw.keyword_difficulty)
+      : '—';
+    var difficultyClass = kw.keyword_difficulty !== null && kw.keyword_difficulty !== undefined
+      ? getDifficultyClass(kw.keyword_difficulty)
+      : '';
+
+    var html = '<div class="saiap-rank-keyword" data-keyword-id="' + kw.id + '">';
+    html += '<span class="saiap-rank-keyword__name" title="' + escapeHtml(kw.keyword) + '">' + escapeHtml(kw.keyword) + '</span>';
+    html += '<span class="saiap-rank-keyword__volume">' + volumeStr + '</span>';
+    html += '<span class="saiap-rank-keyword__difficulty' + (difficultyClass ? ' saiap-rank-keyword__difficulty--' + difficultyClass : '') + '">' + difficultyStr + '</span>';
+    html += rankBadge;
+    html += changeHtml;
+
+    // Sparkline or "no data" placeholder
+    html += '<div class="saiap-rank-keyword__sparkline-wrap">';
+    if (hasHistory) {
+      html += '<canvas class="saiap-rank-keyword__sparkline" id="sparkline-' + kw.id + '"></canvas>';
+    } else {
+      html += '<span class="saiap-rank-keyword__no-data">No data yet</span>';
+    }
+    html += '</div>';
+
+    // Styled checkbox toggle (reuses saiap-toggle-label from autopilot section)
+    html += '<label class="saiap-rank-keyword__track-toggle saiap-toggle-label">';
+    html += '<input type="checkbox" checked data-keyword-id="' + kw.id + '">';
+    html += '</label>';
+    html += '</div>';
+
+    return html;
+  }
+
+  /**
+   * Get rank badge HTML with appropriate styling.
+   */
+  function getRankBadgeHtml(rank, lastRankCheck) {
+    if (rank === null || rank === undefined) {
+      // Show different message based on whether we've checked yet
+      var message = lastRankCheck ? '>100' : 'Pending';
+      return '<span class="saiap-rank-keyword__badge saiap-rank-keyword__badge--unranked">' + message + '</span>';
+    }
+
+    var badgeClass = 'other';
+    if (rank <= 10) {
+      badgeClass = 'top10';
+    } else if (rank <= 20) {
+      badgeClass = 'top20';
+    }
+
+    return '<span class="saiap-rank-keyword__badge saiap-rank-keyword__badge--' + badgeClass + '">#' + rank + '</span>';
+  }
+
+  /**
+   * Get rank change HTML with arrow and color.
+   */
+  function getRankChangeHtml(change, lastRankCheck) {
+    if (change === null || change === undefined || change === 0) {
+      // Show "—" only if we've checked, otherwise empty for pending state
+      var display = lastRankCheck ? '—' : '';
+      return '<span class="saiap-rank-keyword__change saiap-rank-keyword__change--none">' + display + '</span>';
+    }
+
+    if (change > 0) {
+      return '<span class="saiap-rank-keyword__change saiap-rank-keyword__change--up">↑' + change + '</span>';
+    } else {
+      return '<span class="saiap-rank-keyword__change saiap-rank-keyword__change--down">↓' + Math.abs(change) + '</span>';
+    }
+  }
+
+  /**
+   * Load and render sparkline for a keyword.
+   */
+  function loadSparkline(keywordId) {
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_get_rank_history',
+        nonce: saiapAdmin.trialNonce,
+        keyword_id: keywordId,
+        days: 30
+      },
+      success: function (response) {
+        if (response.success && response.data && response.data.history) {
+          renderSparkline(keywordId, response.data.history);
+        }
+      }
+    });
+  }
+
+  /**
+   * Render sparkline using Canvas API (lightweight, no dependencies).
+   */
+  function renderSparkline(keywordId, history) {
+    var canvas = document.getElementById('sparkline-' + keywordId);
+    if (!canvas || !history || history.length < 2) return;
+
+    var ctx = canvas.getContext('2d');
+    var width = canvas.width;
+    var height = canvas.height;
+
+    // Extract rank positions (invert so lower rank = higher on chart)
+    var values = history.map(function (h) {
+      return h.rank_position !== null ? h.rank_position : 100;
+    });
+
+    // Find min/max for scaling
+    var minVal = Math.min.apply(null, values);
+    var maxVal = Math.max.apply(null, values);
+    var range = maxVal - minVal || 1;
+
+    // Calculate points
+    var stepX = width / (values.length - 1);
+    var points = values.map(function (val, i) {
+      // Invert: lower rank = higher Y position
+      var y = height - ((val - minVal) / range) * (height - 4) - 2;
+      return { x: i * stepX, y: y };
+    });
+
+    // Clear canvas
+    ctx.clearRect(0, 0, width, height);
+
+    // Determine line color based on trend
+    var firstRank = values[0];
+    var lastRank = values[values.length - 1];
+    var trendUp = lastRank < firstRank; // Lower rank is better
+
+    ctx.strokeStyle = trendUp ? '#16a34a' : (lastRank > firstRank ? '#dc2626' : '#9ca3af');
+    ctx.lineWidth = 1.5;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    // Draw line
+    ctx.beginPath();
+    ctx.moveTo(points[0].x, points[0].y);
+    for (var i = 1; i < points.length; i++) {
+      ctx.lineTo(points[i].x, points[i].y);
+    }
+    ctx.stroke();
+
+    // Draw end dot
+    ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath();
+    ctx.arc(points[points.length - 1].x, points[points.length - 1].y, 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /**
+   * Handle manual rank check button click.
+   */
+  /**
+   * Handle tracking toggle checkbox change (in rank tracker list).
+   */
+  function handleTrackingToggle(e) {
+    var $checkbox = $(this);
+    var keywordId = $checkbox.data('keyword-id');
+    var enabled = $checkbox.is(':checked');
+
+    $checkbox.prop('disabled', true);
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_toggle_keyword_tracking',
+        nonce: saiapAdmin.trialNonce,
+        keyword_id: keywordId,
+        enabled: enabled ? 'true' : 'false'
+      },
+      success: function (response) {
+        $checkbox.prop('disabled', false);
+
+        if (response.success) {
+          // Reload the list to update counts and potentially remove the row
+          loadTrackedKeywords();
+        } else {
+          // Revert checkbox
+          $checkbox.prop('checked', !enabled);
+          showNotice(response.data?.message || 'Failed to update tracking', 'error');
+        }
+      },
+      error: function () {
+        $checkbox.prop('disabled', false);
+        $checkbox.prop('checked', !enabled);
+        showNotice('Network error updating tracking', 'error');
+      }
+    });
+  }
+
+  // ===========================================================================
+  // Add Keyword Modal Functions
+  // ===========================================================================
+
+  /**
+   * Open the Add Keyword modal.
+   */
+  function openAddKeywordModal() {
+    var $modal = $('.saiap-add-keyword-modal');
+    $modal.show();
+
+    // Load untracked keywords for the dropdown
+    loadUntrackedKeywords();
+
+    // Reset to first tab
+    $('.saiap-add-keyword-tab').removeClass('active').first().addClass('active');
+    $('.saiap-add-keyword-panel').hide().first().show();
+    $('#saiap-new-keyword-input').val('');
+  }
+
+  /**
+   * Close the Add Keyword modal.
+   */
+  function closeAddKeywordModal() {
+    $('.saiap-add-keyword-modal').hide();
+  }
+
+  /**
+   * Handle tab switching in Add Keyword modal.
+   */
+  function handleAddKeywordTabSwitch(e) {
+    var $tab = $(e.currentTarget);
+    var tabName = $tab.data('tab');
+
+    $('.saiap-add-keyword-tab').removeClass('active');
+    $tab.addClass('active');
+
+    $('.saiap-add-keyword-panel').hide();
+    $('.saiap-add-keyword-panel[data-panel="' + tabName + '"]').show();
+  }
+
+  /**
+   * Load untracked keywords for the dropdown.
+   */
+  function loadUntrackedKeywords() {
+    var $select = $('#saiap-existing-keyword-select');
+    $select.html('<option value="">Loading...</option>');
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_get_untracked_keywords',
+        nonce: saiapAdmin.trialNonce
+      },
+      success: function (response) {
+        if (response.success && response.data && response.data.keywords) {
+          var keywords = response.data.keywords;
+
+          if (keywords.length === 0) {
+            $select.html('<option value="">No untracked keywords available</option>');
+          } else {
+            var options = '<option value="">Select a keyword...</option>';
+            keywords.forEach(function (kw) {
+              var volumeStr = kw.search_volume ? ' (' + formatNumber(kw.search_volume) + ' vol)' : '';
+              options += '<option value="' + kw.id + '">' + escapeHtml(kw.keyword) + volumeStr + '</option>';
+            });
+            $select.html(options);
+          }
+        } else {
+          $select.html('<option value="">Failed to load keywords</option>');
+        }
+      },
+      error: function () {
+        $select.html('<option value="">Error loading keywords</option>');
+      }
+    });
+  }
+
+  /**
+   * Handle Add Keyword form submission.
+   */
+  function handleAddKeywordSubmit() {
+    var $btn = $('.saiap-add-keyword-submit');
+    var activeTab = $('.saiap-add-keyword-tab.active').data('tab');
+    var isNew = activeTab === 'new';
+    var keywordId = null;
+    var keywordText = null;
+
+    if (isNew) {
+      keywordText = $('#saiap-new-keyword-input').val().trim();
+      if (!keywordText) {
+        showNotice('Please enter a keyword', 'error');
+        return;
+      }
+    } else {
+      keywordId = $('#saiap-existing-keyword-select').val();
+      if (!keywordId) {
+        showNotice('Please select a keyword', 'error');
+        return;
+      }
+    }
+
+    $btn.prop('disabled', true).text('Adding...');
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_add_tracked_keyword',
+        nonce: saiapAdmin.trialNonce,
+        is_new: isNew ? 'true' : 'false',
+        keyword_id: keywordId,
+        keyword_text: keywordText
+      },
+      success: function (response) {
+        $btn.prop('disabled', false).text('Add & Track');
+
+        if (response.success) {
+          closeAddKeywordModal();
+          loadTrackedKeywords();
+          showNotice('Keyword added to tracking', 'success');
+        } else {
+          showNotice(response.data?.message || 'Failed to add keyword', 'error');
+        }
+      },
+      error: function () {
+        $btn.prop('disabled', false).text('Add & Track');
+        showNotice('Network error adding keyword', 'error');
+      }
+    });
+  }
+
   // Initialize when DOM is ready
-  $(document).ready(initDashboard);
+  $(document).ready(function () {
+    initDashboard();
+    initRankTracker();
+  });
 })(jQuery);

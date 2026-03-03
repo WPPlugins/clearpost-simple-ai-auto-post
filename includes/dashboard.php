@@ -1161,8 +1161,376 @@ function saiap_render_dashboard_tab() {
 			<?php if ( 'trial_active' === $variant ) : ?>
 				<?php saiap_render_trial_subscribe_cta(); ?>
 			<?php endif; ?>
+
+			<?php saiap_render_rank_tracker( $variant ); ?>
 		<?php endif; ?>
 	</div>
+	<?php
+}
+
+/**
+ * Render the Keyword Rank Tracker section.
+ *
+ * Shows tracked keywords with rank badges, changes, and sparklines.
+ *
+ * @param string $variant The dashboard content variant.
+ */
+function saiap_render_rank_tracker( $variant ) {
+	$is_active = in_array( $variant, array( 'trial_active', 'paid' ), true );
+
+	if ( ! $is_active ) {
+		return;
+	}
+	?>
+	<div class="saiap-rank-tracker">
+		<div class="saiap-rank-tracker__header">
+			<h3><?php esc_html_e( 'Keyword Rank Tracker', 'clearpost-simple-ai-auto-post' ); ?></h3>
+			<button type="button" class="button saiap-add-keyword-btn">
+				<span class="dashicons dashicons-plus-alt2"></span>
+				<?php esc_html_e( 'Add Keyword', 'clearpost-simple-ai-auto-post' ); ?>
+			</button>
+		</div>
+
+		<p class="saiap-rank-tracker__desc">
+			<?php esc_html_e( 'Track up to 10 keywords to monitor your SERP positions daily.', 'clearpost-simple-ai-auto-post' ); ?>
+			<span class="saiap-rank-tracker__count">
+				<span id="saiap-tracked-count">0</span>/10 <?php esc_html_e( 'tracked', 'clearpost-simple-ai-auto-post' ); ?>
+			</span>
+		</p>
+
+		<div class="saiap-rank-tracker__table">
+			<div class="saiap-rank-tracker__thead">
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--keyword"><?php esc_html_e( 'Keyword', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--volume"><?php esc_html_e( 'Volume', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--difficulty"><?php esc_html_e( 'Difficulty', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--rank"><?php esc_html_e( 'Rank', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--change"><?php esc_html_e( 'Change', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--trend"><?php esc_html_e( '30d Trend', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--track"><?php esc_html_e( 'Track', 'clearpost-simple-ai-auto-post' ); ?></span>
+			</div>
+			<div class="saiap-rank-tracker__list">
+				<div class="saiap-rank-tracker__loading">
+					<span class="spinner is-active"></span>
+					<span><?php esc_html_e( 'Loading tracked keywords...', 'clearpost-simple-ai-auto-post' ); ?></span>
+				</div>
+			</div>
+		</div>
+
+		<div class="saiap-rank-tracker__empty" style="display: none;">
+			<p><?php esc_html_e( 'No keywords being tracked yet. Click "Add Keyword" to start monitoring your SERP positions.', 'clearpost-simple-ai-auto-post' ); ?></p>
+		</div>
+	</div>
+
+	<!-- Add Keyword Modal -->
+	<div class="saiap-add-keyword-modal" style="display: none;">
+		<div class="saiap-add-keyword-modal__backdrop"></div>
+		<div class="saiap-add-keyword-modal__content">
+			<div class="saiap-add-keyword-modal__header">
+				<h3><?php esc_html_e( 'Add Keyword to Track', 'clearpost-simple-ai-auto-post' ); ?></h3>
+				<button type="button" class="saiap-add-keyword-modal__close" aria-label="<?php esc_attr_e( 'Close', 'clearpost-simple-ai-auto-post' ); ?>">
+					<span class="dashicons dashicons-no-alt"></span>
+				</button>
+			</div>
+			<div class="saiap-add-keyword-modal__body">
+				<div class="saiap-add-keyword-modal__tabs">
+					<button type="button" class="saiap-add-keyword-tab active" data-tab="existing">
+						<?php esc_html_e( 'Select Existing', 'clearpost-simple-ai-auto-post' ); ?>
+					</button>
+					<button type="button" class="saiap-add-keyword-tab" data-tab="new">
+						<?php esc_html_e( 'Add New', 'clearpost-simple-ai-auto-post' ); ?>
+					</button>
+				</div>
+				<div class="saiap-add-keyword-panel" data-panel="existing">
+					<p class="description"><?php esc_html_e( 'Select from keywords we discovered during your site analysis:', 'clearpost-simple-ai-auto-post' ); ?></p>
+					<select id="saiap-existing-keyword-select" class="saiap-add-keyword-select">
+						<option value=""><?php esc_html_e( 'Loading keywords...', 'clearpost-simple-ai-auto-post' ); ?></option>
+					</select>
+				</div>
+				<div class="saiap-add-keyword-panel" data-panel="new" style="display: none;">
+					<p class="description"><?php esc_html_e( 'Enter a keyword you want to track:', 'clearpost-simple-ai-auto-post' ); ?></p>
+					<input type="text" id="saiap-new-keyword-input" class="regular-text" placeholder="<?php esc_attr_e( 'e.g., orthopedic surgeon atlanta', 'clearpost-simple-ai-auto-post' ); ?>">
+				</div>
+			</div>
+			<div class="saiap-add-keyword-modal__footer">
+				<button type="button" class="button saiap-add-keyword-cancel"><?php esc_html_e( 'Cancel', 'clearpost-simple-ai-auto-post' ); ?></button>
+				<button type="button" class="button button-primary saiap-add-keyword-submit"><?php esc_html_e( 'Add & Track', 'clearpost-simple-ai-auto-post' ); ?></button>
+			</div>
+		</div>
+	</div>
+
+	<style>
+		.saiap-rank-tracker {
+			margin-top: 2rem;
+			background: var(--surface-primary, #fff);
+			border: 1px solid var(--border-color, #e5e7eb);
+			border-radius: 0.5rem;
+			padding: 1.5rem;
+		}
+		.saiap-rank-tracker__header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 0.5rem;
+		}
+		.saiap-rank-tracker__header h3 {
+			margin: 0;
+			font-size: 1.125rem;
+			font-weight: 600;
+		}
+		.saiap-rank-tracker__desc {
+			color: var(--text-secondary, #6b7280);
+			font-size: 0.875rem;
+			margin: 0 0 1rem;
+		}
+		.saiap-rank-tracker__count {
+			font-weight: 500;
+			color: var(--text-primary, #1f2937);
+		}
+		.saiap-rank-tracker__loading {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+			padding: 1rem;
+			color: var(--text-secondary, #6b7280);
+		}
+		.saiap-rank-tracker__empty {
+			padding: 2rem;
+			text-align: center;
+			color: var(--text-secondary, #6b7280);
+		}
+		.saiap-rank-tracker__table {
+			border: 1px solid var(--border-color, #e5e7eb);
+			border-radius: 0.375rem;
+			overflow: hidden;
+		}
+		.saiap-rank-tracker__thead {
+			display: grid;
+			grid-template-columns: 1fr 55px 65px 80px 55px 80px 50px;
+			gap: 0.5rem;
+			padding: 0.625rem 1rem;
+			background: var(--surface-secondary, #f9fafb);
+			border-bottom: 1px solid var(--border-color, #e5e7eb);
+		}
+		.saiap-rank-tracker__th {
+			font-size: 0.6875rem;
+			font-weight: 600;
+			color: var(--text-secondary, #6b7280);
+			text-transform: uppercase;
+			letter-spacing: 0.025em;
+		}
+		.saiap-rank-tracker__th--volume,
+		.saiap-rank-tracker__th--difficulty,
+		.saiap-rank-tracker__th--rank,
+		.saiap-rank-tracker__th--change,
+		.saiap-rank-tracker__th--trend,
+		.saiap-rank-tracker__th--track {
+			text-align: center;
+		}
+		.saiap-rank-tracker__list {
+			display: flex;
+			flex-direction: column;
+		}
+		.saiap-rank-keyword {
+			display: grid;
+			grid-template-columns: 1fr 55px 65px 80px 55px 80px 50px;
+			gap: 0.5rem;
+			align-items: center;
+			padding: 0.75rem 1rem;
+			border-bottom: 1px solid var(--border-color, #e5e7eb);
+			transition: background 0.15s;
+		}
+		.saiap-rank-keyword:last-child {
+			border-bottom: none;
+		}
+		.saiap-rank-keyword:hover {
+			background: var(--surface-secondary, #f9fafb);
+		}
+		.saiap-rank-keyword__name {
+			font-weight: 500;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			min-width: 0;
+		}
+		.saiap-rank-keyword__badge {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			padding: 0.25rem 0.5rem;
+			font-size: 0.8125rem;
+			font-weight: 600;
+			border-radius: 0.25rem;
+		}
+		.saiap-rank-keyword__badge--top10 {
+			background: #dcfce7;
+			color: #166534;
+		}
+		.saiap-rank-keyword__badge--top20 {
+			background: #fef9c3;
+			color: #854d0e;
+		}
+		.saiap-rank-keyword__badge--other {
+			background: #fee2e2;
+			color: #991b1b;
+		}
+		.saiap-rank-keyword__badge--unranked {
+			background: transparent;
+			color: #9ca3af;
+			font-size: 0.6875rem;
+			font-weight: 400;
+			padding: 0;
+			white-space: nowrap;
+		}
+		.saiap-rank-keyword__change {
+			font-size: 0.8125rem;
+			font-weight: 600;
+			text-align: center;
+		}
+		.saiap-rank-keyword__change--up {
+			color: #16a34a;
+		}
+		.saiap-rank-keyword__change--down {
+			color: #dc2626;
+		}
+		.saiap-rank-keyword__change--none {
+			color: #d1d5db;
+		}
+		.saiap-rank-keyword__sparkline-wrap {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.saiap-rank-keyword__sparkline {
+			width: 80px;
+			height: 24px;
+			flex-shrink: 0;
+		}
+		.saiap-rank-keyword__sparkline--empty {
+			background: #f3f4f6;
+			border-radius: 0.125rem;
+		}
+		.saiap-rank-keyword__no-data {
+			font-size: 0.6875rem;
+			color: #9ca3af;
+			text-align: center;
+		}
+		.saiap-rank-keyword__track-toggle {
+			display: flex;
+			justify-content: center;
+		}
+		/* Volume and KD column styles */
+		.saiap-rank-keyword__volume,
+		.saiap-rank-keyword__difficulty {
+			font-size: 0.8125rem;
+			text-align: center;
+			color: #6b7280;
+		}
+		.saiap-rank-keyword__difficulty--easy {
+			color: #16a34a;
+		}
+		.saiap-rank-keyword__difficulty--medium {
+			color: #d97706;
+		}
+		.saiap-rank-keyword__difficulty--hard {
+			color: #dc2626;
+		}
+		/* Add Keyword Modal */
+		.saiap-add-keyword-modal {
+			position: fixed;
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			z-index: 100000;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.saiap-add-keyword-modal__backdrop {
+			position: absolute;
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			background: rgba(0, 0, 0, 0.5);
+		}
+		.saiap-add-keyword-modal__content {
+			position: relative;
+			background: #fff;
+			border-radius: 0.5rem;
+			box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+			width: 100%;
+			max-width: 28rem;
+			max-height: 90vh;
+			overflow: auto;
+		}
+		.saiap-add-keyword-modal__header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			padding: 1rem 1.5rem;
+			border-bottom: 1px solid #e5e7eb;
+		}
+		.saiap-add-keyword-modal__header h3 {
+			margin: 0;
+			font-size: 1.125rem;
+		}
+		.saiap-add-keyword-modal__close {
+			background: none;
+			border: none;
+			cursor: pointer;
+			padding: 0.25rem;
+			color: #6b7280;
+		}
+		.saiap-add-keyword-modal__close:hover {
+			color: #111827;
+		}
+		.saiap-add-keyword-modal__body {
+			padding: 1.5rem;
+		}
+		.saiap-add-keyword-modal__tabs {
+			display: flex;
+			gap: 0.5rem;
+			margin-bottom: 1rem;
+		}
+		.saiap-add-keyword-tab {
+			flex: 1;
+			padding: 0.5rem 1rem;
+			border: 1px solid #d1d5db;
+			background: #f9fafb;
+			border-radius: 0.375rem;
+			cursor: pointer;
+			font-size: 0.875rem;
+			transition: all 0.15s;
+		}
+		.saiap-add-keyword-tab:hover {
+			background: #f3f4f6;
+		}
+		.saiap-add-keyword-tab.active {
+			background: #2271b1;
+			border-color: #2271b1;
+			color: #fff;
+		}
+		.saiap-add-keyword-panel .description {
+			margin-bottom: 0.75rem;
+			color: #6b7280;
+		}
+		.saiap-add-keyword-select {
+			width: 100%;
+			padding: 0.5rem;
+			border: 1px solid #d1d5db;
+			border-radius: 0.375rem;
+			font-size: 0.875rem;
+		}
+		.saiap-add-keyword-modal__footer {
+			display: flex;
+			justify-content: flex-end;
+			gap: 0.5rem;
+			padding: 1rem 1.5rem;
+			border-top: 1px solid #e5e7eb;
+			background: #f9fafb;
+		}
+	</style>
 	<?php
 }
 
@@ -1804,6 +2172,332 @@ function saiap_ajax_save_autopilot_settings() {
 	wp_send_json_success( $body );
 }
 add_action( 'wp_ajax_saiap_save_autopilot_settings', 'saiap_ajax_save_autopilot_settings' );
+
+// =============================================================================
+// Rank Tracking AJAX Handlers
+// =============================================================================
+
+/**
+ * AJAX handler: Get tracked keywords with rank data.
+ */
+function saiap_ajax_get_tracked_keywords() {
+	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$response = wp_remote_get(
+		SAIAP_PREMIUM_API_URL . '/api/seo/ranks?' . http_build_query(
+			array(
+				'domain'      => $domain,
+				'license_key' => $license_key,
+			)
+		),
+		array(
+			'timeout' => 30,
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( array( 'message' => $response->get_error_message() ) );
+	}
+
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	$code = wp_remote_retrieve_response_code( $response );
+
+	if ( 200 !== $code ) {
+		wp_send_json_error(
+			array(
+				'message' => isset( $body['error'] ) ? $body['error'] : 'Failed to fetch tracked keywords',
+			)
+		);
+	}
+
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_get_tracked_keywords', 'saiap_ajax_get_tracked_keywords' );
+
+/**
+ * AJAX handler: Toggle keyword tracking.
+ */
+function saiap_ajax_toggle_keyword_tracking() {
+	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$keyword_id = isset( $_POST['keyword_id'] ) ? sanitize_text_field( wp_unslash( $_POST['keyword_id'] ) ) : '';
+	$enabled    = isset( $_POST['enabled'] ) && ( 'true' === $_POST['enabled'] || '1' === $_POST['enabled'] );
+
+	if ( empty( $keyword_id ) ) {
+		wp_send_json_error( array( 'message' => 'Missing keyword ID' ) );
+	}
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$response = wp_remote_request(
+		SAIAP_PREMIUM_API_URL . '/api/seo/keywords/' . $keyword_id . '/tracking',
+		array(
+			'method'  => 'PUT',
+			'timeout' => 30,
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+			'body'    => wp_json_encode(
+				array(
+					'domain'      => $domain,
+					'license_key' => $license_key,
+					'enabled'     => $enabled,
+				)
+			),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( array( 'message' => $response->get_error_message() ) );
+	}
+
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	$code = wp_remote_retrieve_response_code( $response );
+
+	if ( 200 !== $code ) {
+		wp_send_json_error(
+			array(
+				'message' => isset( $body['error'] ) ? $body['error'] : 'Failed to update tracking',
+			)
+		);
+	}
+
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_toggle_keyword_tracking', 'saiap_ajax_toggle_keyword_tracking' );
+
+/**
+ * AJAX handler: Get rank history for sparkline.
+ */
+function saiap_ajax_get_rank_history() {
+	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$keyword_id = isset( $_POST['keyword_id'] ) ? sanitize_text_field( wp_unslash( $_POST['keyword_id'] ) ) : '';
+	$days       = isset( $_POST['days'] ) ? absint( $_POST['days'] ) : 30;
+
+	if ( empty( $keyword_id ) ) {
+		wp_send_json_error( array( 'message' => 'Missing keyword ID' ) );
+	}
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$response = wp_remote_get(
+		SAIAP_PREMIUM_API_URL . '/api/seo/ranks/' . $keyword_id . '/history?' . http_build_query(
+			array(
+				'domain'      => $domain,
+				'license_key' => $license_key,
+				'days'        => $days,
+			)
+		),
+		array(
+			'timeout' => 30,
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( array( 'message' => $response->get_error_message() ) );
+	}
+
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	$code = wp_remote_retrieve_response_code( $response );
+
+	if ( 200 !== $code ) {
+		wp_send_json_error(
+			array(
+				'message' => isset( $body['error'] ) ? $body['error'] : 'Failed to fetch rank history',
+			)
+		);
+	}
+
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_get_rank_history', 'saiap_ajax_get_rank_history' );
+
+/**
+ * AJAX handler: Manual rank check.
+ */
+function saiap_ajax_manual_rank_check() {
+	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$response = wp_remote_post(
+		SAIAP_PREMIUM_API_URL . '/api/seo/ranks/check',
+		array(
+			'timeout' => 120, // Rank checking can take time.
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+			'body'    => wp_json_encode(
+				array(
+					'domain'      => $domain,
+					'license_key' => $license_key,
+				)
+			),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( array( 'message' => $response->get_error_message() ) );
+	}
+
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	$code = wp_remote_retrieve_response_code( $response );
+
+	if ( 200 !== $code ) {
+		wp_send_json_error(
+			array(
+				'message' => isset( $body['error'] ) ? $body['error'] : 'Failed to check ranks',
+			)
+		);
+	}
+
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_manual_rank_check', 'saiap_ajax_manual_rank_check' );
+
+/**
+ * AJAX handler: Get untracked keywords for the Add Keyword modal.
+ */
+function saiap_ajax_get_untracked_keywords() {
+	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$response = wp_remote_get(
+		add_query_arg(
+			array(
+				'domain'      => $domain,
+				'license_key' => $license_key,
+				'tracked'     => 'false',
+			),
+			SAIAP_PREMIUM_API_URL . '/api/seo/keywords'
+		),
+		array(
+			'timeout' => 30,
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( array( 'message' => $response->get_error_message() ) );
+	}
+
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	$code = wp_remote_retrieve_response_code( $response );
+
+	if ( 200 !== $code ) {
+		wp_send_json_error(
+			array(
+				'message' => isset( $body['error'] ) ? $body['error'] : 'Failed to fetch keywords',
+			)
+		);
+	}
+
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_get_untracked_keywords', 'saiap_ajax_get_untracked_keywords' );
+
+/**
+ * AJAX handler: Add a keyword to tracking.
+ *
+ * Handles both existing keywords (set is_tracked=true) and new keywords (insert + track).
+ */
+function saiap_ajax_add_tracked_keyword() {
+	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+	$is_new      = isset( $_POST['is_new'] ) && 'true' === $_POST['is_new'];
+
+	$request_body = array(
+		'domain'      => $domain,
+		'license_key' => $license_key,
+		'is_new'      => $is_new,
+	);
+
+	if ( $is_new ) {
+		$keyword_text = isset( $_POST['keyword_text'] ) ? sanitize_text_field( wp_unslash( $_POST['keyword_text'] ) ) : '';
+		if ( empty( $keyword_text ) ) {
+			wp_send_json_error( array( 'message' => 'Keyword text is required' ) );
+		}
+		$request_body['keyword'] = $keyword_text;
+	} else {
+		$keyword_id = isset( $_POST['keyword_id'] ) ? sanitize_text_field( wp_unslash( $_POST['keyword_id'] ) ) : '';
+		if ( empty( $keyword_id ) ) {
+			wp_send_json_error( array( 'message' => 'Keyword ID is required' ) );
+		}
+		$request_body['keyword_id'] = $keyword_id;
+	}
+
+	$response = wp_remote_post(
+		SAIAP_PREMIUM_API_URL . '/api/seo/keywords/track',
+		array(
+			'timeout' => 30,
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+			'body'    => wp_json_encode( $request_body ),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( array( 'message' => $response->get_error_message() ) );
+	}
+
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	$code = wp_remote_retrieve_response_code( $response );
+
+	if ( 200 !== $code && 201 !== $code ) {
+		wp_send_json_error(
+			array(
+				'message' => isset( $body['error'] ) ? $body['error'] : 'Failed to add keyword',
+			)
+		);
+	}
+
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_add_tracked_keyword', 'saiap_ajax_add_tracked_keyword' );
 
 /**
  * AJAX handler: Regenerate calendar.
