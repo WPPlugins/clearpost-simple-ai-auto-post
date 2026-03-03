@@ -232,8 +232,12 @@ function saiap_maybe_sync_trial_state() {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$force_refresh = isset( $_GET['refresh_trial'] ) && '1' === $_GET['refresh_trial'];
 
-	// Throttle to once per hour (unless forced).
-	if ( ! $force_refresh ) {
+	// Expired trial with license key = possible conversion. Always sync immediately.
+	// This detects when user paid and their license is now valid.
+	$is_possible_conversion = 'expired' === $trial_status && ! empty( $license_key );
+
+	// Throttle to once per hour (unless forced or possible conversion).
+	if ( ! $force_refresh && ! $is_possible_conversion ) {
 		$last_sync = get_transient( 'saiap_trial_last_sync' );
 		if ( $last_sync ) {
 			return;
