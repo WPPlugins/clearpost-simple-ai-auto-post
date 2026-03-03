@@ -1277,6 +1277,19 @@ function saiap_render_rank_tracker( $variant ) {
 			font-size: 1.125rem;
 			font-weight: 600;
 		}
+		.saiap-add-keyword-btn {
+			display: flex !important;
+			align-items: center !important;
+			justify-content: center;
+			gap: 4px;
+			height: 32px;
+			padding: 0 12px !important;
+		}
+		.saiap-add-keyword-btn .dashicons {
+			font-size: 16px;
+			width: 16px;
+			height: 16px;
+		}
 		.saiap-rank-tracker__desc {
 			color: var(--text-secondary, #6b7280);
 			font-size: 0.875rem;
