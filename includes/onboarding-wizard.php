@@ -194,6 +194,33 @@ function saiap_render_onboarding_wizard_modal() {
 								<?php esc_html_e( 'Add another URL', 'clearpost-simple-ai-auto-post' ); ?>
 							</button>
 						</div>
+
+						<div class="saiap-wizard__field">
+							<label class="saiap-wizard__label">
+								<?php esc_html_e( 'Example Posts', 'clearpost-simple-ai-auto-post' ); ?>
+								<span class="saiap-wizard__optional"><?php esc_html_e( '(optional)', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</label>
+							<p class="saiap-wizard__field-description">
+								<?php esc_html_e( 'Paste URLs of blog posts you like — we\'ll match the style.', 'clearpost-simple-ai-auto-post' ); ?>
+							</p>
+							<div id="saiap-wizard-example-posts" class="saiap-wizard__repeater">
+								<div class="saiap-wizard__repeater-item">
+									<input
+										type="url"
+										name="example_posts[]"
+										class="saiap-wizard__input saiap-wizard__repeater-input"
+										placeholder="<?php esc_attr_e( 'https://yourblog.com/best-post', 'clearpost-simple-ai-auto-post' ); ?>"
+									/>
+									<button type="button" class="saiap-wizard__repeater-remove" aria-label="<?php esc_attr_e( 'Remove', 'clearpost-simple-ai-auto-post' ); ?>" style="display: none;">
+										<span class="dashicons dashicons-no-alt"></span>
+									</button>
+								</div>
+							</div>
+							<button type="button" id="saiap-wizard-add-example-post" class="saiap-wizard__add-btn">
+								<span class="dashicons dashicons-plus-alt2"></span>
+								<?php esc_html_e( 'Add another URL', 'clearpost-simple-ai-auto-post' ); ?>
+							</button>
+						</div>
 					</div>
 
 					<!-- Submit -->

@@ -75,6 +75,11 @@ function saiap_register_insert_post_route() {
 					'type'     => 'string',
 					'default'  => '',
 				),
+				'faq_schema' => array(
+					'required' => false,
+					'type'     => 'string',
+					'default'  => '',
+				),
 			),
 		)
 	);
@@ -139,6 +144,7 @@ function saiap_handle_insert_post( $request ) {
 	$link       = $request->get_param( 'link' );
 	$link_title = $request->get_param( 'link_title' );
 	$session_id = $request->get_param( 'session_id' );
+	$faq_schema = $request->get_param( 'faq_schema' );
 
 	// Respect review_before_publish setting.
 	$review_first = get_option( 'saiap_review_before_publish', false );
@@ -251,6 +257,11 @@ function saiap_handle_insert_post( $request ) {
 	// Mark post as AI-generated (same as old flow).
 	update_post_meta( $post_id, '_saiap_generated', true );
 
+	// Store FAQ schema for JSON-LD output.
+	if ( ! empty( $faq_schema ) ) {
+		update_post_meta( $post_id, '_clearpost_faq_schema', $faq_schema );
+	}
+
 	// Handle ACF link field if link provided.
 	if ( ! empty( $link ) ) {
 		$link_field_name = get_option( 'saiap_link_field_name', '' );
@@ -337,3 +348,26 @@ function saiap_get_term_by_name_case_insensitive( $name, $taxonomy ) {
 
 	return false;
 }
+
+/**
+ * Output FAQ schema JSON-LD in the page head for posts that have it.
+ */
+function saiap_output_faq_schema() {
+	if ( ! is_singular( 'post' ) ) {
+		return;
+	}
+
+	$faq_schema = get_post_meta( get_the_ID(), '_clearpost_faq_schema', true );
+	if ( empty( $faq_schema ) ) {
+		return;
+	}
+
+	// Validate it's proper JSON before outputting.
+	$decoded = json_decode( $faq_schema );
+	if ( json_last_error() !== JSON_ERROR_NONE ) {
+		return;
+	}
+
+	echo '<script type="application/ld+json">' . wp_json_encode( $decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
+}
+add_action( 'wp_head', 'saiap_output_faq_schema' );

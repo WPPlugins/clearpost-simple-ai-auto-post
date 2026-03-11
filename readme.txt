@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai blog writer, blog automation, ai content generator, seo content, automated blog posts
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.33
+Stable tag: 2.0.35
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -178,7 +178,7 @@ The SEO Agent scans and indexes your existing posts to deeply understand your un
 == Screenshots ==
 
 1. The ClearPost Dashboard showing your content engine status, posts generated, and the 30-day SEO content calendar with scheduled posts.
-2. Content Calendar view with daily post topics, SEO keywords, and one-click generation for each scheduled item.
+2. AI agent-created SEO strategy description in the Site Context tab, showing your unique positioning and content approach.
 3. AI Editor Agent in action: just tell it what you want changed and watch it edit your post in real time.
 
 == Third Party Services ==
@@ -232,6 +232,17 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.35 =
+* New: FAQPage JSON-LD schema for Google rich results — FAQ sections now eligible for expandable Q&A in search (Premium).
+* Improved: Anti-AI writing patterns for more natural, differentiated content (Premium).
+* Improved: Featured snippet optimization with inverted pyramid structure (Premium).
+* Fixed: Screenshot description in readme.
+
+= 2.0.34 =
+* New: "Example Posts" field in onboarding wizard — paste URLs of posts you like and ClearPost will match the style.
+* Improved: Smarter content briefs with topical cluster awareness — posts now know their role in your content architecture (Premium).
+* Improved: Better prompt engineering for higher quality AI-generated content (Premium).
 
 = 2.0.33 =
 * Fixed: "Add Keyword" button icon alignment.

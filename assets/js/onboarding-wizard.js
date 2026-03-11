@@ -207,35 +207,39 @@
         },
 
         /**
-         * Initialize the competitor URL repeater.
+         * Initialize URL repeater fields.
          */
         initRepeater: function() {
             var self = this;
-            var $container = $('#saiap-wizard-competitor-urls');
-            var $addBtn = $('#saiap-wizard-add-competitor');
+            var repeaters = [
+                { container: '#saiap-wizard-competitor-urls', addBtn: '#saiap-wizard-add-competitor', name: 'competitor_urls[]', placeholder: 'https://example.com' },
+                { container: '#saiap-wizard-example-posts', addBtn: '#saiap-wizard-add-example-post', name: 'example_posts[]', placeholder: 'https://yourblog.com/best-post' }
+            ];
             var maxItems = 10;
 
-            // Add new URL field
-            $addBtn.on('click', function() {
-                var itemCount = $container.find('.saiap-wizard__repeater-item').length;
-                if (itemCount >= maxItems) {
-                    return;
-                }
+            repeaters.forEach(function(cfg) {
+                var $container = $(cfg.container);
+                var $addBtn = $(cfg.addBtn);
+                if (!$container.length) return;
 
-                var $newItem = $('<div class="saiap-wizard__repeater-item">' +
-                    '<input type="url" name="competitor_urls[]" class="saiap-wizard__input saiap-wizard__repeater-input" placeholder="https://example.com" />' +
-                    '<button type="button" class="saiap-wizard__repeater-remove" aria-label="Remove">' +
-                    '<span class="dashicons dashicons-no-alt"></span>' +
-                    '</button>' +
-                    '</div>');
-                $container.append($newItem);
-                self.updateRepeaterState($container, $addBtn, maxItems);
-            });
+                $addBtn.on('click', function() {
+                    var itemCount = $container.find('.saiap-wizard__repeater-item').length;
+                    if (itemCount >= maxItems) return;
 
-            // Remove URL field
-            $container.on('click', '.saiap-wizard__repeater-remove', function() {
-                $(this).closest('.saiap-wizard__repeater-item').remove();
-                self.updateRepeaterState($container, $addBtn, maxItems);
+                    var $newItem = $('<div class="saiap-wizard__repeater-item">' +
+                        '<input type="url" name="' + cfg.name + '" class="saiap-wizard__input saiap-wizard__repeater-input" placeholder="' + cfg.placeholder + '" />' +
+                        '<button type="button" class="saiap-wizard__repeater-remove" aria-label="Remove">' +
+                        '<span class="dashicons dashicons-no-alt"></span>' +
+                        '</button>' +
+                        '</div>');
+                    $container.append($newItem);
+                    self.updateRepeaterState($container, $addBtn, maxItems);
+                });
+
+                $container.on('click', '.saiap-wizard__repeater-remove', function() {
+                    $(this).closest('.saiap-wizard__repeater-item').remove();
+                    self.updateRepeaterState($container, $addBtn, maxItems);
+                });
             });
         },
 
@@ -277,6 +281,11 @@
             var $container = $('#saiap-wizard-competitor-urls');
             $container.find('.saiap-wizard__repeater-item').not(':first').remove();
             $container.find('input[name="competitor_urls[]"]').val('');
+
+            // Clear example posts - reset to single empty input
+            var $exContainer = $('#saiap-wizard-example-posts');
+            $exContainer.find('.saiap-wizard__repeater-item').not(':first').remove();
+            $exContainer.find('input[name="example_posts[]"]').val('');
         },
 
         /**
@@ -395,6 +404,28 @@
                 }
             }
 
+            // Example posts
+            if (prefillData.example_posts && Array.isArray(prefillData.example_posts) && prefillData.example_posts.length > 0) {
+                var $exContainer = $('#saiap-wizard-example-posts');
+                var $exInputs = $exContainer.find('input[name="example_posts[]"]');
+
+                if ($exInputs.length > 0 && !$exInputs.first().val()) {
+                    prefillData.example_posts.forEach(function(url, index) {
+                        if (index === 0) {
+                            $exInputs.first().val(url);
+                        } else if (index < 10) {
+                            var $newItem = $('<div class="saiap-wizard__repeater-item">' +
+                                '<input type="url" name="example_posts[]" class="saiap-wizard__input saiap-wizard__repeater-input" value="' + url + '" />' +
+                                '<button type="button" class="saiap-wizard__repeater-remove" aria-label="Remove">' +
+                                '<span class="dashicons dashicons-no-alt"></span>' +
+                                '</button>' +
+                                '</div>');
+                            $exContainer.append($newItem);
+                        }
+                    });
+                }
+            }
+
             // Locations (add as tags)
             if (prefillData.locations && Array.isArray(prefillData.locations)) {
                 var $locationsList = $('#saiap-wizard-locations-list');
@@ -447,7 +478,8 @@
                 target_audience: $('#saiap-wizard-target-audience').val(),
                 seed_topics: this.seedTopics,
                 locations: this.locations,
-                competitor_urls: []
+                competitor_urls: [],
+                example_posts: []
             };
 
             // Collect competitor URLs
@@ -455,6 +487,14 @@
                 var url = $.trim($(this).val());
                 if (url) {
                     formData.competitor_urls.push(url);
+                }
+            });
+
+            // Collect example post URLs
+            $('input[name="example_posts[]"]').each(function() {
+                var url = $.trim($(this).val());
+                if (url) {
+                    formData.example_posts.push(url);
                 }
             });
 

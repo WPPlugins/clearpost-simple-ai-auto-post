@@ -805,11 +805,13 @@ function saiap_ajax_submit_onboarding_wizard() {
 	$seed_topics      = isset( $_POST['seed_topics'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['seed_topics'] ) ) : array();
 	$locations        = isset( $_POST['locations'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['locations'] ) ) : array();
 	$competitor_urls  = isset( $_POST['competitor_urls'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['competitor_urls'] ) ) : array();
+	$example_posts    = isset( $_POST['example_posts'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['example_posts'] ) ) : array();
 
 	// Filter empty values.
 	$seed_topics     = array_filter( $seed_topics );
 	$locations       = array_filter( $locations );
 	$competitor_urls = array_filter( $competitor_urls );
+	$example_posts   = array_filter( $example_posts );
 
 	// Validate minimum requirements.
 	if ( empty( $site_description ) ) {
@@ -833,6 +835,7 @@ function saiap_ajax_submit_onboarding_wizard() {
 		'seed_topics'      => array_values( $seed_topics ),
 		'locations'        => array_values( $locations ),
 		'competitor_urls'  => array_values( $competitor_urls ),
+		'example_posts'    => array_values( $example_posts ),
 	);
 
 	// Store wizard data in options for reference.
@@ -907,11 +910,13 @@ function saiap_ajax_submit_wizard_with_license() {
 	$seed_topics      = isset( $_POST['seed_topics'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['seed_topics'] ) ) : array();
 	$locations        = isset( $_POST['locations'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['locations'] ) ) : array();
 	$competitor_urls  = isset( $_POST['competitor_urls'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['competitor_urls'] ) ) : array();
+	$example_posts    = isset( $_POST['example_posts'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['example_posts'] ) ) : array();
 
 	// Filter empty values.
 	$seed_topics     = array_filter( $seed_topics );
 	$locations       = array_filter( $locations );
 	$competitor_urls = array_filter( $competitor_urls );
+	$example_posts   = array_filter( $example_posts );
 
 	// Validate minimum requirements.
 	if ( empty( $site_description ) ) {
@@ -935,6 +940,7 @@ function saiap_ajax_submit_wizard_with_license() {
 		'seed_topics'      => array_values( $seed_topics ),
 		'locations'        => array_values( $locations ),
 		'competitor_urls'  => array_values( $competitor_urls ),
+		'example_posts'    => array_values( $example_posts ),
 	);
 
 	// Store wizard data in options.
