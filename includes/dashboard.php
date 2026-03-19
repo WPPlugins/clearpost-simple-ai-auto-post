@@ -1051,7 +1051,7 @@ function saiap_render_seo_calendar( $variant ) {
 			
 			<?php if ( ! $is_locked ) : ?>
 				<div class="saiap-seo-calendar__actions">
-					<button type="button" class="button saiap-calendar-regenerate" title="<?php esc_attr_e( 'Regenerate calendar with latest features', 'clearpost-simple-ai-auto-post' ); ?>">
+					<button type="button" class="button saiap-pipeline-rerun" title="<?php esc_attr_e( 'Re-run keyword research and rebuild calendar from scratch', 'clearpost-simple-ai-auto-post' ); ?>">
 						<span class="dashicons dashicons-image-rotate"></span>
 						<?php esc_html_e( 'Regenerate', 'clearpost-simple-ai-auto-post' ); ?>
 					</button>
@@ -2586,4 +2586,68 @@ function saiap_ajax_regenerate_calendar() {
 	wp_send_json_success( $body );
 }
 add_action( 'wp_ajax_saiap_regenerate_calendar', 'saiap_ajax_regenerate_calendar' );
+
+/**
+ * AJAX handler: Re-run SEO pipeline from scratch.
+ *
+ * Archives all keywords, deletes planned calendar items, and re-runs the full
+ * strategy session → keyword research → classification → calendar pipeline.
+ */
+function saiap_ajax_rerun_pipeline() {
+	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$request_data = array(
+		'domain'      => $domain,
+		'license_key' => $license_key,
+	);
+
+	$response = wp_remote_post(
+		SAIAP_PREMIUM_API_URL . '/api/seo/pipeline/rerun',
+		array(
+			'timeout' => 600, // 10 minute timeout — full pipeline takes a while.
+			'headers' => array(
+				'Content-Type' => 'application/json',
+			),
+			'body'    => wp_json_encode( $request_data ),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error(
+			array(
+				'message' => 'Failed to re-run pipeline: ' . $response->get_error_message(),
+			)
+		);
+	}
+
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+	$code = wp_remote_retrieve_response_code( $response );
+
+	if ( 200 !== $code ) {
+		wp_send_json_error(
+			array(
+				'message'    => isset( $body['error'] ) ? $body['error'] : 'Failed to re-run pipeline',
+				'error_code' => isset( $body['error_code'] ) ? $body['error_code'] : 'unknown',
+			)
+		);
+	}
+
+	// Update caches.
+	if ( isset( $body['items'] ) && is_array( $body['items'] ) ) {
+		set_transient( 'saiap_calendar_items_count', count( $body['items'] ), HOUR_IN_SECONDS );
+	}
+	if ( isset( $body['total_planned_count'] ) ) {
+		set_transient( 'saiap_planned_calendar_items_count', (int) $body['total_planned_count'], HOUR_IN_SECONDS );
+	}
+
+	wp_send_json_success( $body );
+}
+add_action( 'wp_ajax_saiap_rerun_pipeline', 'saiap_ajax_rerun_pipeline' );
 

@@ -698,19 +698,19 @@
 	height: 32px;
 }
 
-.saiap-seo-calendar__actions .saiap-calendar-regenerate {
+.saiap-seo-calendar__actions .saiap-pipeline-rerun {
 	width: auto;
 	padding: 0 12px;
 	gap: 4px;
 }
 
-.saiap-seo-calendar__actions .saiap-calendar-regenerate .dashicons {
+.saiap-seo-calendar__actions .saiap-pipeline-rerun .dashicons {
 	font-size: 16px;
 	width: 16px;
 	height: 16px;
 }
 
-.saiap-seo-calendar__actions .saiap-calendar-regenerate .spinner {
+.saiap-seo-calendar__actions .saiap-pipeline-rerun .spinner {
 	margin: 0;
 }
 

@@ -68,7 +68,7 @@
     // Calendar navigation
     $(document).on('click', '.saiap-calendar-prev', navigatePrevMonth);
     $(document).on('click', '.saiap-calendar-next', navigateNextMonth);
-    $(document).on('click', '.saiap-calendar-regenerate', handleRegenerateCalendar);
+    $(document).on('click', '.saiap-pipeline-rerun', handleRerunPipeline);
 
     // Calendar item interactions - clicking a card opens modal, locked items redirect to checkout
     $(document).on('click', '.saiap-calendar-item-card', handleCardClick);
@@ -822,58 +822,56 @@
   const REGENERATE_POLL_INTERVAL_MS = 15 * 1000; // 15 seconds
   const REGENERATE_MAX_POLLS = 40; // 10 minutes max (40 * 15s)
 
-  // Status phrases for regenerate loader (similar to setup)
-  const regenerateStatusPhrases = [
-    'Analyzing your SEO strategy...',
-    'Researching new keywords...',
-    'Finding content opportunities...',
+  // Status phrases for the regenerate pipeline
+  const pipelineStatusPhrases = [
+    'Archiving old keywords...',
+    'Starting strategy session...',
+    'Generating seed keywords...',
+    'Expanding keywords via API...',
+    'Classifying keywords...',
+    'Analyzing content gaps...',
+    'Balancing location coverage...',
+    'Selecting calendar keywords...',
     'Building your new calendar...',
-    'Prioritizing topics...',
-    'Creating content briefs...',
-    'Optimizing post schedule...',
     'Almost done...'
   ];
 
   /**
-   * Handle regenerate calendar button click.
-   * Shows confirmation dialog, then regenerates calendar with latest pipeline.
+   * Handle re-run pipeline button click.
+   * Archives keywords, re-runs full strategy session + research + calendar.
    */
-  function handleRegenerateCalendar(e) {
+  function handleRerunPipeline(e) {
     e.preventDefault();
 
-    // Show confirmation dialog
     var confirmMessage = 'Regenerate your content calendar?\n\n' +
       'This will:\n' +
-      '• Delete all planned posts that haven\'t started generating\n' +
-      '• Create new posts using the latest SEO features\n' +
+      '• Re-run keyword research from scratch\n' +
+      '• Rebuild your content calendar with fresh keywords\n' +
       '• Keep any posts that are already published or in progress\n\n' +
-      'Continue?';
+      'This takes 3-5 minutes. Continue?';
 
     if (!confirm(confirmMessage)) {
       return;
     }
 
     var $btn = $(e.currentTarget);
-
-    // Disable button with minimal change
     $btn.prop('disabled', true).addClass('saiap-btn-disabled');
 
-    // Show the regenerating banner
-    showRegeneratingBanner();
+    // Show banner with pipeline-specific phrases
+    showRegeneratingBanner(pipelineStatusPhrases[0]);
 
-    // Start status cycling
     let statusIndex = 0;
     const statusCycleInterval = setInterval(function () {
-      statusIndex = (statusIndex + 1) % regenerateStatusPhrases.length;
-      updateRegeneratingStatus(regenerateStatusPhrases[statusIndex]);
-    }, 4000);
+      statusIndex = (statusIndex + 1) % pipelineStatusPhrases.length;
+      updateRegeneratingStatus(pipelineStatusPhrases[statusIndex]);
+    }, 6000); // Slower cycling since pipeline takes longer
 
     $.ajax({
       url: saiapAdmin.ajaxurl,
       type: 'POST',
       timeout: 600000, // 10 minute timeout
       data: {
-        action: 'saiap_regenerate_calendar',
+        action: 'saiap_rerun_pipeline',
         nonce: saiapAdmin.trialNonce
       },
       success: function (response) {
@@ -882,26 +880,17 @@
 
         if (response.success) {
           var data = response.data;
-          var message = data.total + ' posts created';
-          if (data.deleted_count > 0) {
-            message += ' (' + data.deleted_count + ' old planned posts replaced)';
-          }
+          var message = data.total + ' posts created, ' + data.keywords_discovered + ' keywords discovered';
 
-          // Show success state in banner
           showRegeneratingSuccess(message);
 
-          // Update calendar data and re-render
-          calendarData = data.items || [];
-          // Update total planned count (all planned items across all months)
-          if (typeof data.total_planned_count !== 'undefined') {
-            totalPlannedCount = data.total_planned_count;
-          }
+          // Refresh calendar from the GET endpoint which includes keyword join data
+          // (the pipeline response items don't include nested keyword objects)
           currentMonth = new Date();
-          renderCalendar();
-          updateScheduledCount();
+          loadCalendarData();
         } else {
           hideRegeneratingBanner();
-          showNotice(response.data?.message || 'Failed to regenerate calendar', 'error');
+          showNotice(response.data?.message || 'Failed to re-run pipeline', 'error');
         }
       },
       error: function (xhr, status) {
@@ -910,7 +899,7 @@
         hideRegeneratingBanner();
 
         if (status === 'timeout') {
-          showNotice('Regeneration is taking longer than expected. Please refresh the page to check status.', 'warning');
+          showNotice('Pipeline re-run is taking longer than expected. Please refresh the page to check status.', 'warning');
         } else {
           showNotice('Network error. Please try again.', 'error');
         }
@@ -921,14 +910,15 @@
   /**
    * Show the regenerating banner with spinner.
    */
-  function showRegeneratingBanner() {
+  function showRegeneratingBanner(initialText) {
     // Remove any existing banner
     $('.saiap-regenerating-banner').remove();
 
+    var text = initialText || 'Starting...';
     var $banner = $('<div class="saiap-regenerating-banner">' +
       '<div class="saiap-regenerating-banner__content">' +
         '<span class="saiap-regenerating-banner__spinner"></span>' +
-        '<span class="saiap-regenerating-banner__text">' + regenerateStatusPhrases[0] + '</span>' +
+        '<span class="saiap-regenerating-banner__text">' + text + '</span>' +
       '</div>' +
     '</div>');
 
@@ -964,7 +954,7 @@
     $banner.html(
       '<div class="saiap-regenerating-banner__content">' +
         '<span class="saiap-regenerating-banner__checkmark">&#10003;</span>' +
-        '<span class="saiap-regenerating-banner__text">Calendar regenerated! ' + escapeHtml(message) + '</span>' +
+        '<span class="saiap-regenerating-banner__text">Done! ' + escapeHtml(message) + '</span>' +
       '</div>'
     );
 
