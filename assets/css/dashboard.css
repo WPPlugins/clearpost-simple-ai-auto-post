@@ -239,6 +239,144 @@
 	margin-top: 4px;
 }
 
+/* Toggleable Panel (GSC Chart / Autopilot Settings) */
+.saiap-panel-toggle {
+	flex: 1 1 auto;
+	background: #fff;
+	border: 1px solid var(--saiap-border, #e5e7eb);
+	border-radius: 12px;
+	padding: 16px 20px;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	position: relative;
+}
+
+.saiap-panel-toggle__icons {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	display: flex;
+	gap: 2px;
+	z-index: 1;
+}
+
+.saiap-panel-toggle__icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 28px;
+	height: 28px;
+	border: none;
+	background: transparent;
+	border-radius: 6px;
+	cursor: pointer;
+	color: var(--saiap-text-muted, #9ca3af);
+	transition: color 0.15s, background 0.15s;
+	padding: 0;
+}
+
+.saiap-panel-toggle__icon:hover {
+	color: var(--saiap-text-primary, #1e1e1e);
+	background: rgba(0, 0, 0, 0.05);
+}
+
+.saiap-panel-toggle__icon--active {
+	color: var(--saiap-primary, #6366f1);
+}
+
+.saiap-panel-toggle__icon .dashicons {
+	font-size: 18px;
+	width: 18px;
+	height: 18px;
+	line-height: 18px;
+}
+
+.saiap-panel-toggle__content {
+	display: none;
+	flex: 1;
+	min-height: 0;
+	position: relative;
+}
+
+.saiap-panel-toggle__content--active {
+	display: block;
+}
+
+.saiap-panel-toggle__content[data-panel="settings"].saiap-panel-toggle__content--active {
+	display: flex;
+	align-items: center;
+}
+
+/* GSC Chart Area — positioned to fill panel content */
+#saiap-gsc-chart-area {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	bottom: 0;
+}
+
+#saiap-gsc-chart-canvas {
+	width: 100%;
+	display: block;
+}
+
+/* GSC chart tagline — pinned to bottom edge of panel card */
+.saiap-gsc-chart-tagline {
+	position: absolute;
+	bottom: -19px;
+	left: -20px;
+	right: -20px;
+	font-size: 11px;
+	color: var(--saiap-text-muted, #9ca3af);
+	margin: 0;
+	padding: 4px 0;
+	text-align: center;
+	background: transparent;
+	pointer-events: none;
+}
+
+/* GSC CTA container — vertically centered in chart area */
+#saiap-gsc-chart-cta {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: 100%;
+}
+
+/* GSC CTA (connect prompt / empty state) */
+.saiap-gsc-cta {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 8px 0;
+	color: var(--saiap-text-muted, #6b7280);
+	font-size: 13px;
+}
+
+.saiap-gsc-cta__icon {
+	font-size: 24px;
+	width: 24px;
+	height: 24px;
+	color: var(--saiap-primary, #6366f1);
+	opacity: 0.6;
+	flex-shrink: 0;
+}
+
+.saiap-gsc-cta__text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	flex: 1;
+}
+
+.saiap-gsc-cta__text strong {
+	color: var(--saiap-text-primary, #1e1e1e);
+	font-size: 14px;
+}
+
 /* Inline Autopilot Settings */
 .saiap-autopilot-inline {
 	display: flex;
@@ -256,6 +394,15 @@
 	box-sizing: border-box;
 	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
 	position: relative;
+}
+
+/* When inside toggle panel, remove redundant styling */
+.saiap-panel-toggle .saiap-autopilot-inline {
+	border: none;
+	border-radius: 0;
+	padding: 0;
+	box-shadow: none;
+	background: transparent;
 }
 
 .saiap-autopilot-inline--disabled {

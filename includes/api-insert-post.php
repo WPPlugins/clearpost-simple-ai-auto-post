@@ -75,6 +75,10 @@ function saiap_register_insert_post_route() {
 					'type'     => 'string',
 					'default'  => '',
 				),
+				'post_id'    => array(
+					'required' => false,
+					'type'     => 'integer',
+				),
 				'faq_schema' => array(
 					'required' => false,
 					'type'     => 'string',
@@ -212,13 +216,29 @@ function saiap_handle_insert_post( $request ) {
 		$post_data['post_category'] = $category_ids;
 	}
 
-	// Insert the post.
-	$post_id = wp_insert_post( $post_data, true );
+	// If post_id provided, update existing post instead of inserting.
+	$existing_post_id = $request->get_param( 'post_id' );
+	if ( $existing_post_id ) {
+		$existing = get_post( $existing_post_id );
+		if ( ! $existing ) {
+			return new WP_Error(
+				'POST_NOT_FOUND',
+				'Post not found',
+				array( 'status' => 404 )
+			);
+		}
+		$post_data['ID'] = $existing_post_id;
+		unset( $post_data['post_author'] );
+		unset( $post_data['post_type'] );
+		$post_id = wp_update_post( $post_data, true );
+	} else {
+		$post_id = wp_insert_post( $post_data, true );
+	}
 
 	if ( is_wp_error( $post_id ) ) {
 		return new WP_Error(
 			'POST_INSERT_FAILED',
-			'Failed to insert post: ' . $post_id->get_error_message(),
+			'Failed to insert/update post: ' . $post_id->get_error_message(),
 			array( 'status' => 500 )
 		);
 	}

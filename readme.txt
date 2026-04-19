@@ -1,17 +1,17 @@
 === ClearPost – AI Blog Post Generator & Automated SEO Content Writer for WordPress ===
 Contributors: purposego
-Tags: ai blog writer, blog automation, ai content generator, seo content, automated blog posts
+Tags: ai, ai content generator, ai blog writer, auto blogging, chatgpt
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.36
+Stable tag: 2.0.39
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
-Automatically generate and publish SEO-optimized blog posts with AI. Your automated blog content engine for WordPress. Free forever, premium autopilot.
+AI blog post generator that automatically writes and publishes SEO content for WordPress. Works with ChatGPT, Claude, and Gemini. Auto blogging on autopilot in 150+ languages. Free forever.
 
 == Description ==
 
-**The AI blog post generator that writes and publishes SEO content for you automatically.** ClearPost is your automated blog writing engine for WordPress: AI that researches keywords, writes optimized blog posts, and publishes on autopilot — so you get found on Google while you focus on your business.
+**ClearPost is the AI content generator that automatically writes and publishes SEO blog posts for WordPress.** Use ChatGPT, Claude, or Gemini to auto-generate blog content in 150+ languages. ClearPost handles keyword research, content writing, and auto publishing while you focus on your business. Replace your content agency with an AI blog writer that runs on autopilot.
 
 = Tired of Paying for Blog Content That Doesn't Rank? =
 
@@ -23,9 +23,9 @@ Too much time and money spent on SEO, with too little traffic to show for it:
 * You spend too much time learning SEO instead of growing your business
 * Or you spend thousands on agencies or freelancers only to get minimal results
 
-= ClearPost: Your Automated AI Blog Writer for WordPress =
+= ClearPost: AI Auto Blogging for WordPress =
 
-ClearPost replaces expensive agencies and tools with a single, end-to-end workflow:
+ClearPost replaces expensive agencies and tools with a single, end-to-end AI content writer:
 
 * Gathers context automatically to deeply understand your site, content, and audience
 * Builds a totally custom SEO plan designed to drive real traffic
@@ -36,9 +36,9 @@ ClearPost replaces expensive agencies and tools with a single, end-to-end workfl
 
 = Free Version Features (Free Forever) =
 
+* **150+ Languages** - generate high-quality blog posts in any language your audience speaks, including English, Spanish, Portuguese, German, French, Turkish, Chinese, Arabic, and more
 * **Generate draft posts in one click** - use OpenAI, Anthropic, or Google Gemini with your own API key
 * **AI-Powered Editing** - start "vibe-editing": ask the built-in AI editor to change any post just by chatting with it
-* **150+ Languages** - generate high-quality content in any language your audience speaks
 * **Generate directly as Gutenberg blocks** - no copy-paste needed, posts look great immediately
 * **Support for all top AI models** - choose from OpenAI's GPTs, Anthropic's Claude, or Google's Gemini models
 * **Zero learning curve** - lives inside WordPress with no new dashboards or extra logins
@@ -127,6 +127,10 @@ Yes, the core functionality is forever free to use with your own AI provider API
 
 Yes! ClearPost is built specifically for AI blog post creation in WordPress. The free version lets you generate blog posts in one click using ChatGPT (OpenAI), Claude (Anthropic), or Gemini (Google). The premium version takes it further — it automatically researches SEO keywords, plans your content calendar, and generates and publishes blog posts on autopilot while you focus on running your business.
 
+= Does ClearPost work in my language? =
+
+Yes! ClearPost generates blog posts in over 150 languages. Whether your audience reads English, Spanish, Portuguese, German, French, Turkish, Chinese, Arabic, Japanese, Korean, or any other language, ClearPost creates natural, high-quality content. Just tell it what language to write in and it handles the rest.
+
 = Do I need an API key to use this plugin? =
 
 The free version requires you to obtain an API key from OpenAI, Anthropic, or Google. Premium users do not need to input their own AI provider API keys.
@@ -174,6 +178,18 @@ The Premium version puts AI to work while you sleep. **[Start with a 7-day free 
 = How does the Premium version's content analysis work? =
 
 The SEO Agent scans and indexes your existing posts to deeply understand your unique voice, formatting patterns, style, and topics. It then creates custom AI instructions so new posts automatically match your established style, saving you from prompt engineering for every post.
+
+= Can ClearPost replace my content agency or freelance writer? =
+
+Yes. ClearPost generates 30+ blog posts per month for $99, compared to $2,000-$5,000/month for a content agency that typically delivers 2-4 posts. The AI researches your niche, targets your local keywords, and matches your writing style. Many users switch from agencies to ClearPost and see more content published at a fraction of the cost.
+
+= Does ClearPost work with ChatGPT, Claude, and Gemini? =
+
+Yes! The free version supports all major AI models: OpenAI's GPT models (ChatGPT), Anthropic's Claude models, and Google's Gemini models. Just enter your API key and start generating. Premium users don't need their own API keys.
+
+= Can ClearPost do auto blogging on autopilot? =
+
+Yes. The premium version is a complete auto blogging solution. Set your posts per week (up to daily), and ClearPost handles everything: SEO keyword research, content writing, image selection, and publishing. You can review posts before they go live, or let it run fully on autopilot.
 
 == Screenshots ==
 
@@ -232,6 +248,18 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.39 =
+* Routes upgrade checkout through the backend so affiliate referrals (PromoteKit) are credited on conversion.
+
+= 2.0.38 =
+* New: Meet Clarence, your AI SEO agent. Ask about your keywords, calendar, rankings, and settings, or tell him to make changes, all through conversation. (Premium)
+* New: Google Search Console integration — connect GSC to see clicks and impressions on your dashboard. (Premium)
+* New: Dashboard chart panel with toggleable GSC performance view and autopilot settings. (Premium)
+* New: Claude Opus 4.7 model support.
+
+= 2.0.37 =
+* New: Post update support — the content pipeline can now update existing posts, not just create new ones (Premium).
 
 = 2.0.36 =
 * New: Regenerate button now re-runs the full SEO pipeline — keyword research, strategy, and calendar (Premium).

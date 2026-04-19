@@ -78,6 +78,9 @@
     // Modal close
     $(document).on('click', '.saiap-modal__close, .saiap-modal__backdrop', closeModal);
 
+    // GSC panel toggle
+    initGscPanel();
+
     // Setup retry handler
     $(document).on('click', '.saiap-setup-retry-btn', handleSetupRetry);
 
@@ -88,6 +91,69 @@
     $(document).on('click', '.saiap-change-date-cancel', handleChangeDateCancel);
     $(document).on('click', '.saiap-skip-item-btn', handleSkipItem);
   }
+
+  // ===========================================================================
+  // GSC Panel Toggle + Chart
+  // ===========================================================================
+
+  function initGscPanel() {
+    var $panel = $('.saiap-panel-toggle');
+    if (!$panel.length) return;
+
+    // Icon toggle switching
+    $panel.on('click', '.saiap-panel-toggle__icon', function () {
+      var $icon = $(this);
+      var panelName = $icon.data('panel');
+      $panel.find('.saiap-panel-toggle__icon').removeClass('saiap-panel-toggle__icon--active');
+      $icon.addClass('saiap-panel-toggle__icon--active');
+      $panel.find('.saiap-panel-toggle__content').removeClass('saiap-panel-toggle__content--active').hide();
+      $panel.find('.saiap-panel-toggle__content[data-panel="' + panelName + '"]').addClass('saiap-panel-toggle__content--active').show();
+    });
+
+    var hasLicense = $panel.data('has-license') === 1 || $panel.data('has-license') === '1';
+    if (!hasLicense) {
+      // No license — hide chart icon entirely, show settings only
+      $panel.find('.saiap-panel-toggle__icons').hide();
+      $panel.find('.saiap-panel-toggle__content[data-panel="chart"]').hide().removeClass('saiap-panel-toggle__content--active');
+      $panel.find('.saiap-panel-toggle__content[data-panel="settings"]').show().addClass('saiap-panel-toggle__content--active');
+      return;
+    }
+
+    // Check GSC status and load chart or CTA
+    var statusUrl = $panel.data('gsc-status-url');
+    var chartUrl = $panel.data('gsc-chart-url');
+    var $loading = $('#saiap-gsc-chart-loading');
+    var $canvas = $('#saiap-gsc-chart-root');
+    var $cta = $('#saiap-gsc-chart-cta');
+    var $empty = $('#saiap-gsc-chart-empty');
+
+    fetch(statusUrl)
+      .then(function (r) { return r.json(); })
+      .then(function (status) {
+        $loading.hide();
+        if (!status.connected) {
+          $cta.show();
+          return;
+        }
+        // Connected — fetch chart data
+        return fetch(chartUrl)
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (!data.days || data.days.length === 0) {
+              $empty.show();
+              return;
+            }
+            $canvas.show();
+            $('#saiap-gsc-chart-tagline').show();
+            window.renderGscChartReact(data.days);
+          });
+      })
+      .catch(function () {
+        $loading.hide();
+        $cta.show();
+      });
+  }
+
 
   // ===========================================================================
   // Setup Loader Functions

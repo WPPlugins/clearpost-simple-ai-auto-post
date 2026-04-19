@@ -71,10 +71,10 @@ function saiap_save_api_keys_callback() {
 		$model = isset( $_POST['saiap_anthropic_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_anthropic_model'] ) ) : 'claude-opus-4-5';
 		update_option( 'saiap_anthropic_model', $model );
 	} elseif ( $default_provider === 'gemini' ) {
-		$model = isset( $_POST['saiap_gemini_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_gemini_model'] ) ) : 'gemini-3-pro-preview';
+		$model = isset( $_POST['saiap_gemini_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_gemini_model'] ) ) : 'gemini-3.1-pro-preview';
 		update_option( 'saiap_gemini_model', $model );
 	} else {
-		$model = isset( $_POST['saiap_openai_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_openai_model'] ) ) : 'gpt-5.2';
+		$model = isset( $_POST['saiap_openai_model'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_openai_model'] ) ) : 'gpt-5.4';
 		update_option( 'saiap_openai_model', $model );
 	}
 
@@ -237,9 +237,137 @@ function saiap_render_ai_settings_tab( $models = array() ) {
 					</form>
 				</div>
 			</div>
+			<?php saiap_render_gsc_settings(); ?>
 		</div>
 	</div>
 	<?php
 	saiap_enqueue_ai_settings_script();
 	saiap_render_privacy_settings();
+}
+
+/**
+ * Render the Google Search Console integration settings card.
+ * Only shown for premium/trial users.
+ */
+function saiap_render_gsc_settings() {
+	$license_key = get_option( 'saiap_license_key', '' );
+	if ( empty( $license_key ) ) {
+		return;
+	}
+
+	$domain          = saiap_get_server_host();
+	// Browser-facing URLs need localhost, not host.docker.internal (which only works inside Docker).
+	$premium_api_url = str_replace( 'host.docker.internal', 'localhost', SAIAP_PREMIUM_API_URL );
+	$return_url      = admin_url( 'admin.php?page=saiap&tab=ai-settings' );
+	$connect_url     = $premium_api_url . '/api/gsc/oauth/start?' . http_build_query(
+		array(
+			'domain'     => $domain,
+			'return_url' => $return_url,
+		)
+	);
+	$status_url      = $premium_api_url . '/api/gsc/status?' . http_build_query(
+		array( 'domain' => $domain )
+	);
+	$disconnect_url  = $premium_api_url . '/api/gsc/disconnect?' . http_build_query(
+		array( 'domain' => $domain )
+	);
+
+	// Check for return from OAuth flow.
+	$gsc_connected = isset( $_GET['gsc_connected'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$gsc_error     = isset( $_GET['gsc_error'] ) ? sanitize_text_field( wp_unslash( $_GET['gsc_error'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	?>
+	<div class="col col-12">
+		<div class="card" id="saiap-gsc-card">
+			<h2 class="spacing-16-row"><?php esc_html_e( 'Google Search Console', 'clearpost-simple-ai-auto-post' ); ?></h2>
+			<p class="spacing-16-row"><?php esc_html_e( 'Connect Google Search Console to let the AI see your real search performance — rankings, clicks, and top queries. This helps it write content that targets what\'s actually working.', 'clearpost-simple-ai-auto-post' ); ?></p>
+
+			<?php if ( $gsc_connected ) : ?>
+				<div class="notice notice-success inline spacing-16-row">
+					<p><?php esc_html_e( 'Google Search Console connected successfully!', 'clearpost-simple-ai-auto-post' ); ?></p>
+				</div>
+			<?php elseif ( $gsc_error ) : ?>
+				<div class="notice notice-error inline spacing-16-row">
+					<p>
+					<?php
+					switch ( $gsc_error ) {
+						case 'denied':
+							esc_html_e( 'Google Search Console access was denied. Please try again.', 'clearpost-simple-ai-auto-post' );
+							break;
+						case 'no_properties':
+							esc_html_e( 'No Search Console properties found. Make sure your site is added to Google Search Console first.', 'clearpost-simple-ai-auto-post' );
+							break;
+						case 'no_match':
+							esc_html_e( 'Could not match a Search Console property to this site\'s domain. Check your GSC properties.', 'clearpost-simple-ai-auto-post' );
+							break;
+						default:
+							esc_html_e( 'Failed to connect Google Search Console. Please try again.', 'clearpost-simple-ai-auto-post' );
+					}
+					?>
+					</p>
+				</div>
+			<?php endif; ?>
+
+			<div id="saiap-gsc-status" class="spacing-16-row">
+				<span class="spinner is-active" style="float: none; margin: 0;"></span>
+				<span><?php esc_html_e( 'Checking connection...', 'clearpost-simple-ai-auto-post' ); ?></span>
+			</div>
+
+			<div id="saiap-gsc-connected" class="spacing-16-row" style="display: none;">
+				<p>
+					<span class="dashicons dashicons-yes-alt" style="color: #00a32a;"></span>
+					<?php esc_html_e( 'Connected to:', 'clearpost-simple-ai-auto-post' ); ?>
+					<strong id="saiap-gsc-property"></strong>
+				</p>
+				<button type="button" class="button" id="saiap-gsc-disconnect">
+					<?php esc_html_e( 'Disconnect', 'clearpost-simple-ai-auto-post' ); ?>
+				</button>
+			</div>
+
+			<div id="saiap-gsc-disconnected" class="spacing-24 text-align-center" style="display: none;">
+				<a href="<?php echo esc_url( $connect_url ); ?>" class="primary-button" style="text-decoration: none;">
+					<?php esc_html_e( 'Connect Google Search Console', 'clearpost-simple-ai-auto-post' ); ?>
+				</a>
+			</div>
+		</div>
+	</div>
+
+	<script>
+	(function() {
+		var statusUrl = <?php echo wp_json_encode( $status_url ); ?>;
+		var disconnectUrl = <?php echo wp_json_encode( $disconnect_url ); ?>;
+		var statusEl = document.getElementById('saiap-gsc-status');
+		var connectedEl = document.getElementById('saiap-gsc-connected');
+		var disconnectedEl = document.getElementById('saiap-gsc-disconnected');
+		var propertyEl = document.getElementById('saiap-gsc-property');
+
+		fetch(statusUrl)
+			.then(function(r) { return r.json(); })
+			.then(function(data) {
+				statusEl.style.display = 'none';
+				if (data.connected) {
+					propertyEl.textContent = data.property_url;
+					connectedEl.style.display = '';
+				} else {
+					disconnectedEl.style.display = '';
+				}
+			})
+			.catch(function() {
+				statusEl.style.display = 'none';
+				disconnectedEl.style.display = '';
+			});
+
+		document.getElementById('saiap-gsc-disconnect').addEventListener('click', function() {
+			if (!confirm(<?php echo wp_json_encode( __( 'Disconnect Google Search Console?', 'clearpost-simple-ai-auto-post' ) ); ?>)) {
+				return;
+			}
+			fetch(disconnectUrl, { method: 'DELETE' })
+				.then(function(r) { return r.json(); })
+				.then(function() {
+					connectedEl.style.display = 'none';
+					disconnectedEl.style.display = '';
+				});
+		});
+	})();
+	</script>
+	<?php
 }

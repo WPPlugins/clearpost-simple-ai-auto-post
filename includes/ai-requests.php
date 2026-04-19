@@ -833,19 +833,26 @@ function saiap_get_ai_models() {
 	// Fallback bundled list used when API is unavailable
 	$fallback = array(
 		'openai'    => array(
-			'gpt-5.2'    => 'GPT-5.2',
-			'gpt-5.1'    => 'GPT-5.1',
-			'gpt-5'      => 'GPT-5',
-			'gpt-4o'     => 'GPT-4o',
+			'gpt-5.4'      => 'GPT-5.4',
+			'gpt-5.4-mini' => 'GPT-5.4 Mini',
+			'gpt-5.2'      => 'GPT-5.2',
+			'gpt-5.1'      => 'GPT-5.1',
+			'gpt-4.1'      => 'GPT-4.1',
+			'gpt-4.1-mini' => 'GPT-4.1 Mini',
+			'gpt-4o'       => 'GPT-4o',
+			'o4-mini'      => 'o4 Mini',
+			'o3'           => 'o3',
 		),
 		'anthropic' => array(
+			'claude-opus-4-7'   => 'Claude Opus 4.7',
 			'claude-opus-4-6'   => 'Claude Opus 4.6',
 			'claude-sonnet-4-5' => 'Claude Sonnet 4.5',
 			'claude-haiku-4-5'  => 'Claude Haiku 4.5',
-			'claude-opus-4-5'   => 'Claude Opus 4.5',
 		),
 		'gemini'    => array(
+			'gemini-3.1-pro-preview' => 'Gemini 3.1 Pro',
 			'gemini-3-pro-preview'   => 'Gemini 3 Pro',
+			'gemini-3-flash-preview' => 'Gemini 3 Flash',
 			'gemini-2.5-pro'         => 'Gemini 2.5 Pro',
 			'gemini-2.5-flash'       => 'Gemini 2.5 Flash',
 			'gemini-2.5-flash-lite'  => 'Gemini 2.5 Flash Lite',

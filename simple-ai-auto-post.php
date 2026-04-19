@@ -3,7 +3,7 @@
 Plugin Name: ClearPost - AI Content Generator & SEO Agent
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 2.0.36
+Version: 2.0.39
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,7 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '2.0.36' );
+define( 'SAIAP_VERSION', '2.0.39' );
 
 // Define premium API URL
 if ( ! defined( 'SAIAP_PREMIUM_API_URL' ) ) {
@@ -30,18 +30,31 @@ if ( ! defined( 'SAIAP_CHECKOUT_URL' ) ) {
 }
 
 /**
- * Get the checkout URL with domain as client_reference_id.
+ * Get the checkout URL.
  *
- * Stripe's client_reference_id only allows alphanumeric characters, dashes, and underscores.
- * Dots are silently ignored, breaking domain passing. We encode dots as double-dashes here,
- * and the backend decodes them back to dots when processing the webhook.
+ * Routes through the backend redirect endpoint so the Stripe Checkout Session
+ * can carry BOTH the encoded domain (client_reference_id, for license
+ * attribution) AND the PromoteKit referral (metadata, for affiliate
+ * attribution). The static Payment Link is kept as a fallback — the backend
+ * itself falls back to it if session creation fails, and this function falls
+ * back to it if the backend URL isn't configured.
  *
- * @return string The checkout URL with encoded domain parameter.
+ * @return string The checkout URL.
  */
 function saiap_get_checkout_url() {
-	$domain = wp_parse_url( home_url(), PHP_URL_HOST );
-	// Encode dots as double-dashes for Stripe compatibility (decoded by backend)
-	$encoded_domain = str_replace( '.', '--', $domain );
+	$domain          = wp_parse_url( home_url(), PHP_URL_HOST );
+	$encoded_domain  = str_replace( '.', '--', $domain );
+	$stored_referral = get_option( 'saiap_promotekit_referral', '' );
+
+	if ( defined( 'SAIAP_PREMIUM_API_URL' ) && SAIAP_PREMIUM_API_URL ) {
+		$params = array( 'domain' => $domain );
+		if ( ! empty( $stored_referral ) ) {
+			$params['referral'] = $stored_referral;
+		}
+		return trailingslashit( SAIAP_PREMIUM_API_URL ) . 'api/checkout/redirect?' . http_build_query( $params );
+	}
+
+	// Fallback: static Payment Link (no affiliate attribution).
 	return SAIAP_CHECKOUT_URL . '?client_reference_id=' . rawurlencode( $encoded_domain );
 }
 
@@ -235,6 +248,9 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/images.php';
 
 // Include dashboard functionality
 require_once plugin_dir_path( __FILE__ ) . 'includes/dashboard.php';
+
+// Include SEO Agent Chat (global AI chat on dashboard).
+require_once plugin_dir_path( __FILE__ ) . 'includes/seo-agent-chat.php';
 
 // Include global admin banner (shows on ALL admin pages)
 require_once plugin_dir_path( __FILE__ ) . 'includes/global-banner.php';
@@ -592,6 +608,12 @@ function saiap_enqueue_admin_scripts( $hook ) {
 	// Enqueue dashboard JS
 	$dashboard_js_version = filemtime( plugin_dir_path( __FILE__ ) . 'assets/js/dashboard.js' );
 	wp_enqueue_script( 'saiap-dashboard-js', plugin_dir_url( __FILE__ ) . 'assets/js/dashboard.js', array( 'jquery' ), $dashboard_js_version, true );
+
+	// Enqueue GSC Recharts bundle
+	$gsc_chart_bundle = plugin_dir_path( __FILE__ ) . 'assets/js/dist/gsc-chart.bundle.js';
+	if ( file_exists( $gsc_chart_bundle ) ) {
+		wp_enqueue_script( 'saiap-gsc-chart', plugin_dir_url( __FILE__ ) . 'assets/js/dist/gsc-chart.bundle.js', array( 'wp-element' ), filemtime( $gsc_chart_bundle ), true );
+	}
 
 	// Enqueue admin JS
 	$admin_js_version = filemtime( plugin_dir_path( __FILE__ ) . 'assets/js/admin.js' );

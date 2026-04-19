@@ -491,18 +491,25 @@ function saiap_start_trial( $email = '' ) {
 	// Collect site content for wizard prefill.
 	$site_content = saiap_collect_site_content_for_prefill();
 
+	// If we have a stored PromoteKit referral code (e.g. from a previous
+	// web-source trial that was claimed by this site), pass it through so
+	// the backend can stamp it on this trial for affiliate attribution.
+	$body_payload = array(
+		'domain'       => $domain,
+		'email'        => $email,
+		'source'       => 'plugin',
+		'site_content' => $site_content,
+	);
+	$stored_referral = get_option( 'saiap_promotekit_referral', '' );
+	if ( ! empty( $stored_referral ) ) {
+		$body_payload['promotekit_referral'] = $stored_referral;
+	}
+
 	$response = wp_remote_post(
 		SAIAP_PREMIUM_API_URL . '/api/trial/start',
 		array(
 			'timeout' => 60, // Longer timeout for LLM prefill.
-			'body'    => wp_json_encode(
-				array(
-					'domain'       => $domain,
-					'email'        => $email,
-					'source'       => 'plugin',
-					'site_content' => $site_content,
-				)
-			),
+			'body'    => wp_json_encode( $body_payload ),
 			'headers' => array(
 				'Content-Type' => 'application/json',
 			),
@@ -554,6 +561,12 @@ function saiap_start_trial( $email = '' ) {
 		update_option( 'saiap_trial_started_at', $body['trial']['started_at'] );
 		if ( isset( $body['trial']['expires_at'] ) ) {
 			update_option( 'saiap_trial_expires_at', $body['trial']['expires_at'] );
+		}
+		// Cache PromoteKit referral locally as a backup source for the
+		// checkout redirect. Backend remains authoritative, but this lets
+		// the upgrade flow work even if backend storage gets wiped/rotated.
+		if ( ! empty( $body['trial']['promotekit_referral'] ) ) {
+			update_option( 'saiap_promotekit_referral', sanitize_text_field( $body['trial']['promotekit_referral'] ) );
 		}
 	}
 

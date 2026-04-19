@@ -405,68 +405,127 @@ function saiap_render_dashboard_top_row( $variant ) {
 			<div class="saiap-metric-card__label"><?php echo esc_html( _n( 'Post Scheduled', 'Posts Scheduled', $scheduled_count, 'clearpost-simple-ai-auto-post' ) ); ?></div>
 		</div>
 
-		<!-- Autopilot Settings (inline) -->
-		<div class="saiap-autopilot-inline <?php echo ! $is_active ? 'saiap-autopilot-inline--disabled' : ''; ?>">
-			<div class="saiap-autopilot-inline__control">
-				<label for="saiap-autopilot-enabled" class="saiap-toggle-label">
-					<input type="checkbox" id="saiap-autopilot-enabled" 
-							<?php disabled( ! $is_active ); ?>
-							<?php checked( get_option( 'saiap_autopilot_enabled', true ) ); ?>>
-					<span class="saiap-toggle-text"><?php esc_html_e( 'Autopilot', 'clearpost-simple-ai-auto-post' ); ?></span>
-				</label>
-			</div>
-
-			<div class="saiap-autopilot-inline__control">
-				<label for="saiap-posts-per-week" class="saiap-select-label">
-					<?php esc_html_e( 'Posts/week', 'clearpost-simple-ai-auto-post' ); ?>
-				</label>
-				<select id="saiap-posts-per-week" <?php disabled( ! $is_active ); ?>>
-					<?php for ( $i = 1; $i <= 14; $i++ ) : ?>
-						<option value="<?php echo esc_attr( $i ); ?>" 
-							<?php selected( get_option( 'saiap_posts_per_week', 7 ), $i ); ?>>
-							<?php echo esc_html( $i ); ?>
-						</option>
-					<?php endfor; ?>
-				</select>
-			</div>
-
-			<div class="saiap-autopilot-inline__control">
-				<label for="saiap-review-before-publish" class="saiap-toggle-label">
-					<input type="checkbox" id="saiap-review-before-publish"
-							<?php disabled( ! $is_active ); ?>
-							<?php checked( get_option( 'saiap_review_before_publish', false ) ); ?>>
-					<span class="saiap-toggle-text"><?php esc_html_e( 'Review first', 'clearpost-simple-ai-auto-post' ); ?></span>
-				</label>
-			</div>
-
-			<?php
-			$models           = saiap_get_ai_models();
-			$current_provider = get_option( 'saiap_default_provider', 'anthropic' );
-			$current_model    = get_option( "saiap_{$current_provider}_model", 'claude-opus-4-5' );
-			?>
-			<div class="saiap-autopilot-inline__control">
-				<label for="saiap-model-select" class="saiap-select-label">
-					<?php esc_html_e( 'Model', 'clearpost-simple-ai-auto-post' ); ?>
-				</label>
-				<select id="saiap-model-select" <?php disabled( ! $is_active ); ?>>
-					<?php foreach ( $models as $provider => $provider_models ) : ?>
-						<optgroup label="<?php echo esc_attr( ucfirst( $provider ) ); ?>">
-							<?php foreach ( $provider_models as $model_id => $model_name ) : ?>
-								<option value="<?php echo esc_attr( $provider . ':' . $model_id ); ?>"
-									<?php selected( $current_provider . ':' . $current_model, $provider . ':' . $model_id ); ?>>
-									<?php echo esc_html( $model_name ); ?>
-								</option>
-							<?php endforeach; ?>
-						</optgroup>
-					<?php endforeach; ?>
-				</select>
-			</div>
-
-			<?php if ( $is_active ) : ?>
-				<button type="button" class="button button-primary button-small saiap-save-autopilot-settings">
-					<?php esc_html_e( 'Save', 'clearpost-simple-ai-auto-post' ); ?>
+		<!-- Toggleable Panel: GSC Chart / Autopilot Settings -->
+		<?php
+		$license_key     = get_option( 'saiap_license_key', '' );
+		$has_license     = ! empty( $license_key );
+		$domain          = saiap_get_server_host();
+		$premium_api_url = str_replace( 'host.docker.internal', 'localhost', SAIAP_PREMIUM_API_URL );
+		$gsc_status_url  = $premium_api_url . '/api/gsc/status?' . http_build_query( array( 'domain' => $domain ) );
+		$gsc_chart_url   = $premium_api_url . '/api/gsc/chart?' . http_build_query( array( 'domain' => $domain ) );
+		$gsc_connect_url = $premium_api_url . '/api/gsc/oauth/start?' . http_build_query(
+			array(
+				'domain'     => $domain,
+				'return_url' => admin_url( 'admin.php?page=saiap&tab=dashboard' ),
+			)
+		);
+		?>
+		<div class="saiap-panel-toggle" data-gsc-status-url="<?php echo esc_attr( $gsc_status_url ); ?>" data-gsc-chart-url="<?php echo esc_attr( $gsc_chart_url ); ?>" data-gsc-connect-url="<?php echo esc_attr( $gsc_connect_url ); ?>" data-has-license="<?php echo $has_license ? '1' : '0'; ?>">
+			<!-- Toggle icons (top-right corner) -->
+			<div class="saiap-panel-toggle__icons">
+				<button type="button" class="saiap-panel-toggle__icon saiap-panel-toggle__icon--active" data-panel="chart" title="<?php esc_attr_e( 'Search Performance', 'clearpost-simple-ai-auto-post' ); ?>">
+					<span class="dashicons dashicons-chart-area"></span>
 				</button>
-			<?php endif; ?>
+				<button type="button" class="saiap-panel-toggle__icon" data-panel="settings" title="<?php esc_attr_e( 'Settings', 'clearpost-simple-ai-auto-post' ); ?>">
+					<span class="dashicons dashicons-admin-generic"></span>
+				</button>
+			</div>
+
+			<!-- Panel: GSC Chart -->
+			<div class="saiap-panel-toggle__content saiap-panel-toggle__content--active" data-panel="chart">
+				<div id="saiap-gsc-chart-area">
+					<div id="saiap-gsc-chart-loading" style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--saiap-text-muted, #888);">
+						<span class="spinner is-active" style="float: none; margin: 0 8px 0 0;"></span>
+						<?php esc_html_e( 'Loading...', 'clearpost-simple-ai-auto-post' ); ?>
+					</div>
+					<div id="saiap-gsc-chart-root" style="display: none; width: 100%; height: 100%;"></div>
+					<p id="saiap-gsc-chart-tagline" class="saiap-gsc-chart-tagline" style="display: none;"><?php esc_html_e( 'ClearPost AI uses real search performance data to improve its results over time.', 'clearpost-simple-ai-auto-post' ); ?></p>
+					<div id="saiap-gsc-chart-cta" style="display: none;">
+						<div class="saiap-gsc-cta">
+							<span class="dashicons dashicons-chart-area saiap-gsc-cta__icon"></span>
+							<div class="saiap-gsc-cta__text">
+								<strong><?php esc_html_e( 'See your search performance', 'clearpost-simple-ai-auto-post' ); ?></strong>
+								<span><?php esc_html_e( 'Connect Google Search Console to track clicks, impressions, and rankings.', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+							<a href="<?php echo esc_url( $gsc_connect_url ); ?>" class="button button-primary button-small" style="text-decoration: none; white-space: nowrap;">
+								<?php esc_html_e( 'Connect GSC', 'clearpost-simple-ai-auto-post' ); ?>
+							</a>
+						</div>
+					</div>
+					<div id="saiap-gsc-chart-empty" style="display: none;">
+						<div class="saiap-gsc-cta">
+							<span class="dashicons dashicons-chart-area saiap-gsc-cta__icon"></span>
+							<span><?php esc_html_e( 'No search data yet. Data usually appears 2-3 days after connecting.', 'clearpost-simple-ai-auto-post' ); ?></span>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<!-- Panel: Autopilot Settings -->
+			<div class="saiap-panel-toggle__content" data-panel="settings" style="display: none;">
+				<div class="saiap-autopilot-inline <?php echo ! $is_active ? 'saiap-autopilot-inline--disabled' : ''; ?>">
+					<div class="saiap-autopilot-inline__control">
+						<label for="saiap-autopilot-enabled" class="saiap-toggle-label">
+							<input type="checkbox" id="saiap-autopilot-enabled"
+									<?php disabled( ! $is_active ); ?>
+									<?php checked( get_option( 'saiap_autopilot_enabled', true ) ); ?>>
+							<span class="saiap-toggle-text"><?php esc_html_e( 'Autopilot', 'clearpost-simple-ai-auto-post' ); ?></span>
+						</label>
+					</div>
+
+					<div class="saiap-autopilot-inline__control">
+						<label for="saiap-posts-per-week" class="saiap-select-label">
+							<?php esc_html_e( 'Posts/week', 'clearpost-simple-ai-auto-post' ); ?>
+						</label>
+						<select id="saiap-posts-per-week" <?php disabled( ! $is_active ); ?>>
+							<?php for ( $i = 1; $i <= 14; $i++ ) : ?>
+								<option value="<?php echo esc_attr( $i ); ?>"
+									<?php selected( get_option( 'saiap_posts_per_week', 7 ), $i ); ?>>
+									<?php echo esc_html( $i ); ?>
+								</option>
+							<?php endfor; ?>
+						</select>
+					</div>
+
+					<div class="saiap-autopilot-inline__control">
+						<label for="saiap-review-before-publish" class="saiap-toggle-label">
+							<input type="checkbox" id="saiap-review-before-publish"
+									<?php disabled( ! $is_active ); ?>
+									<?php checked( get_option( 'saiap_review_before_publish', false ) ); ?>>
+							<span class="saiap-toggle-text"><?php esc_html_e( 'Review first', 'clearpost-simple-ai-auto-post' ); ?></span>
+						</label>
+					</div>
+
+					<?php
+					$models           = saiap_get_ai_models();
+					$current_provider = get_option( 'saiap_default_provider', 'anthropic' );
+					$current_model    = get_option( "saiap_{$current_provider}_model", 'claude-opus-4-5' );
+					?>
+					<div class="saiap-autopilot-inline__control">
+						<label for="saiap-model-select" class="saiap-select-label">
+							<?php esc_html_e( 'Model', 'clearpost-simple-ai-auto-post' ); ?>
+						</label>
+						<select id="saiap-model-select" <?php disabled( ! $is_active ); ?>>
+							<?php foreach ( $models as $provider => $provider_models ) : ?>
+								<optgroup label="<?php echo esc_attr( ucfirst( $provider ) ); ?>">
+									<?php foreach ( $provider_models as $model_id => $model_name ) : ?>
+										<option value="<?php echo esc_attr( $provider . ':' . $model_id ); ?>"
+											<?php selected( $current_provider . ':' . $current_model, $provider . ':' . $model_id ); ?>>
+											<?php echo esc_html( $model_name ); ?>
+										</option>
+									<?php endforeach; ?>
+								</optgroup>
+							<?php endforeach; ?>
+						</select>
+					</div>
+
+					<?php if ( $is_active ) : ?>
+						<button type="button" class="button button-primary button-small saiap-save-autopilot-settings">
+							<?php esc_html_e( 'Save', 'clearpost-simple-ai-auto-post' ); ?>
+						</button>
+					<?php endif; ?>
+				</div>
+			</div>
 		</div>
 	</div>
 	<?php
@@ -1166,6 +1225,11 @@ function saiap_render_dashboard_tab() {
 		<?php endif; ?>
 	</div>
 	<?php
+
+	// Mount point for the SEO Agent Chat floating drawer.
+	if ( function_exists( 'saiap_render_seo_agent_chat_mount' ) ) {
+		saiap_render_seo_agent_chat_mount();
+	}
 }
 
 /**
