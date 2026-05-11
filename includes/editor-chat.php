@@ -94,7 +94,7 @@ function saiap_get_model_for_provider( $provider = '' ) {
 			return get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
 		case 'openai':
 		default:
-			return get_option( 'saiap_openai_model', 'gpt-5.2' );
+			return get_option( 'saiap_openai_model', 'gpt-5.4' );
 	}
 }
 

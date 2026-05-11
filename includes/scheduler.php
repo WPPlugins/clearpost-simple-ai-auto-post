@@ -555,9 +555,12 @@ function saiap_do_generate_scheduled_post() {
         $status_to_set = 'completed';
         $wp_post_id    = null;
         try {
-            // Use default provider and model settings for generation
+            // Use default provider and model settings for generation. Fall back
+            // through saiap_get_model_for_provider() so a missing option (which
+            // shouldn't happen post-activation but has been seen in the wild)
+            // still sends a real model string to the backend.
             $provider = get_option( 'saiap_default_provider', 'openai' );
-            $model = get_option( "saiap_{$provider}_model" );
+            $model    = saiap_get_model_for_provider( $provider );
 
             $args = array(
                 'prompt'        => $prompt['prompt'],

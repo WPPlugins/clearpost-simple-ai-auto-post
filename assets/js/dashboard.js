@@ -1638,8 +1638,11 @@
   /**
    * Close modal.
    */
-  function closeModal() {
-    $('#saiap-calendar-modal').css('display', 'none');
+  function closeModal(e) {
+    // Close whichever .saiap-modal contains the clicked element (X button or
+    // backdrop). Hardcoding #saiap-calendar-modal here meant the same handler
+    // did nothing for #saiap-review-modal, which uses the same classes.
+    $(e.currentTarget).closest('.saiap-modal').css('display', 'none');
   }
 
   /**
