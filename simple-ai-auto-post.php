@@ -3,7 +3,7 @@
 Plugin Name: ClearPost - AI Content Generator & SEO Agent
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 2.0.39
+Version: 2.0.43
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,13 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '2.0.39' );
+define( 'SAIAP_VERSION', '2.0.43' );
+
+// Path to the main plugin file (used by includes/ modules that need to register
+// activation/deactivation hooks).
+if ( ! defined( 'SAIAP_PLUGIN_FILE' ) ) {
+	define( 'SAIAP_PLUGIN_FILE', __FILE__ );
+}
 
 // Define premium API URL
 if ( ! defined( 'SAIAP_PREMIUM_API_URL' ) ) {
@@ -252,11 +258,16 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/dashboard.php';
 // Include SEO Agent Chat (global AI chat on dashboard).
 require_once plugin_dir_path( __FILE__ ) . 'includes/seo-agent-chat.php';
 
+// Include review prompt (sentiment gate + persistent nudge).
+require_once plugin_dir_path( __FILE__ ) . 'includes/review-prompt.php';
+
 // Include global admin banner (shows on ALL admin pages)
 require_once plugin_dir_path( __FILE__ ) . 'includes/global-banner.php';
 
 // Include WordPress dashboard widget (admin homepage)
 require_once plugin_dir_path( __FILE__ ) . 'includes/dashboard-widget.php';
+
+require_once plugin_dir_path( __FILE__ ) . 'includes/post-puller.php';
 
 /**
  * Add custom action links to the plugins page row.
@@ -662,6 +673,8 @@ function saiap_enqueue_admin_scripts( $hook ) {
 			'schedulerNonce'     => wp_create_nonce( 'saiap_scheduler_nonce' ),
 			'trackingNonce'      => wp_create_nonce( 'saiap_tracking_pref' ),
 			'trialNonce'         => wp_create_nonce( 'saiap_trial_nonce' ),
+			'reviewPromptNonce'  => wp_create_nonce( 'saiap_review_prompt_nonce' ),
+			'showReviewModal'    => function_exists( 'saiap_should_show_review_modal' ) && saiap_should_show_review_modal(),
 			'checkoutUrl'        => saiap_get_checkout_url(),
 			'needsWizard'        => saiap_needs_onboarding_wizard(),
 			'wizardData'         => get_option( 'saiap_onboarding_wizard_data', array() ),

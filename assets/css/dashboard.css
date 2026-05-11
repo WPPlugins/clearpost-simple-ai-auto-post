@@ -2179,3 +2179,165 @@
 	cursor: not-allowed;
 }
 
+/* =========================================================================
+   Review Prompt — Persistent Nudge + Sentiment Gate Modal
+   ========================================================================= */
+
+.saiap-review-nudge {
+	text-align: center;
+	color: var(--saiap-text-secondary, #888);
+	font-size: 13px;
+	margin: 0 0 12px 0;
+	padding: 0;
+}
+
+.saiap-review-nudge a {
+	color: var(--saiap-text-secondary, #888);
+	text-decoration: underline;
+}
+
+.saiap-review-nudge a:hover {
+	color: var(--saiap-text-primary, #1e1e1e);
+}
+
+/* Modal content sizing */
+.saiap-review-modal__content {
+	max-width: 440px;
+	text-align: center;
+}
+
+.saiap-review-modal__content h2 {
+	margin: 0 0 8px 0;
+	font-size: 20px;
+}
+
+.saiap-review-modal__content p {
+	margin: 0 0 20px 0;
+	color: var(--saiap-text-secondary, #555);
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.saiap-review-modal__actions {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 12px;
+}
+
+.saiap-review-modal__actions .button-primary {
+	min-width: 180px;
+}
+
+.saiap-review-modal__actions .button {
+	min-width: 140px;
+}
+
+.saiap-review-dismiss-permanent,
+.saiap-review-dismiss-temp {
+	display: inline-block;
+	color: var(--saiap-text-secondary, #888);
+	font-size: 12px;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.saiap-review-dismiss-permanent:hover,
+.saiap-review-dismiss-temp:hover {
+	color: var(--saiap-text-primary, #1e1e1e);
+	text-decoration: underline;
+}
+
+#saiap-review-feedback-text {
+	width: 100%;
+	border: 1px solid #ddd;
+	border-radius: 8px;
+	padding: 10px;
+	font-size: 14px;
+	resize: vertical;
+	margin-bottom: 12px;
+}
+
+#saiap-review-feedback-text:focus {
+	border-color: #6366f1;
+	outline: none;
+	box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+}
+
+/* ==========================================================================
+   GSC Onboarding Interstitial
+   ========================================================================== */
+
+.saiap-gsc-interstitial {
+	background: #fff;
+	border: 1px solid var(--saiap-border, #e5e7eb);
+	border-radius: 12px;
+	padding: 48px 32px;
+	text-align: center;
+	margin-bottom: 24px;
+	box-shadow: 0 4px 6px rgba(0, 0, 0, 0.05), 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+
+.saiap-gsc-interstitial__icon {
+	margin-bottom: 16px;
+}
+
+.saiap-gsc-interstitial__icon .dashicons {
+	font-size: 48px;
+	width: 48px;
+	height: 48px;
+	color: var(--saiap-primary, #4f46e5);
+	background: #eef2ff;
+	border-radius: 12px;
+	padding: 12px;
+	box-sizing: content-box;
+}
+
+.saiap-gsc-interstitial__title {
+	font-size: 20px;
+	font-weight: 600;
+	color: var(--saiap-text-primary, #1e1e1e);
+	margin: 0 0 8px;
+}
+
+.saiap-gsc-interstitial__description {
+	font-size: 14px;
+	color: var(--saiap-text-secondary, #6b7280);
+	max-width: 500px;
+	margin: 0 auto 24px;
+	line-height: 1.6;
+}
+
+.saiap-gsc-interstitial__actions {
+	display: flex;
+	gap: 12px;
+	justify-content: center;
+	flex-wrap: wrap;
+}
+
+.saiap-gsc-interstitial__connect.button-hero,
+.saiap-gsc-interstitial__skip.button-hero {
+	font-size: 14px !important;
+	padding: 8px 24px !important;
+	height: auto !important;
+	line-height: 1.6 !important;
+}
+
+.saiap-gsc-interstitial__connect {
+	text-decoration: none !important;
+}
+
+.saiap-gsc-interstitial__footnote {
+	font-size: 12px;
+	color: var(--saiap-text-muted, #9ca3af);
+	margin: 16px 0 0;
+}
+
+.saiap-gsc-interstitial__countdown {
+	display: none;
+	font-size: 13px;
+	color: var(--saiap-text-muted, #9ca3af);
+	margin: 12px 0 0;
+}
+

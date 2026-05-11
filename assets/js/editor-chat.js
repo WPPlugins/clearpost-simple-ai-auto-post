@@ -124,6 +124,20 @@ const EditorChatComponent = () => {
 	};
 
 	/**
+	 * Replace the placeholder "Working on it..." message (if present) with a real incoming message.
+	 * Otherwise append the message.
+	 */
+	const replacePlaceholder = (realMessage) => {
+		setMessages(prevMessages => {
+			const last = prevMessages[prevMessages.length - 1];
+			if (last && last._placeholder) {
+				return [...prevMessages.slice(0, -1), realMessage];
+			}
+			return [...prevMessages, realMessage];
+		});
+	};
+
+	/**
 	 * Handle the result of a completed chat job
 	 */
 	const handleChatResult = (data) => {
@@ -133,7 +147,7 @@ const EditorChatComponent = () => {
 			sender: "AI Assistant",
 			direction: "incoming"
 		};
-		setMessages(prevMessages => [...prevMessages, aiMessage]);
+		replacePlaceholder(aiMessage);
 
 		// Check if the AI made any edits
 		if (data.has_edit && data.edited_content) {
@@ -170,7 +184,17 @@ const EditorChatComponent = () => {
 			direction: "outgoing"
 		};
 
-		setMessages(prevMessages => [...prevMessages, userMessage]);
+		// Placeholder assistant message so the user sees an immediate acknowledgment
+		// even before the backend responds. Replaced with the real reply (or error) later.
+		const placeholderMessage = {
+			message: "_Working on it… this can take up to a minute._",
+			sentTime: "just now",
+			sender: "AI Assistant",
+			direction: "incoming",
+			_placeholder: true
+		};
+
+		setMessages(prevMessages => [...prevMessages, userMessage, placeholderMessage]);
 		setIsTyping(true);
 
 		try {
@@ -220,36 +244,33 @@ const EditorChatComponent = () => {
 							} else if (!statusResult.success || statusResult.data.status === 'error') {
 								clearInterval(pollId);
 								setIsTyping(false);
-								const errorMessage = {
+								replacePlaceholder({
 									message: statusResult.data?.message || window.saiapEditorChat.i18n.errorGeneral,
 									sentTime: "just now",
 									sender: "AI Assistant",
 									direction: "incoming"
-								};
-								setMessages(prevMessages => [...prevMessages, errorMessage]);
+								});
 							} else if (pollCount >= MAX_POLLS) {
 								clearInterval(pollId);
 								setIsTyping(false);
-								const errorMessage = {
+								replacePlaceholder({
 									message: 'Request timed out. The AI is taking longer than expected. Please try again.',
 									sentTime: "just now",
 									sender: "AI Assistant",
 									direction: "incoming"
-								};
-								setMessages(prevMessages => [...prevMessages, errorMessage]);
+								});
 							}
 							// else: still pending, keep polling
 						} catch (pollError) {
 							console.error('Polling error:', pollError);
 							clearInterval(pollId);
 							setIsTyping(false);
-							const errorMessage = {
+							replacePlaceholder({
 								message: window.saiapEditorChat.i18n.errorConnection,
 								sentTime: "just now",
 								sender: "AI Assistant",
 								direction: "incoming"
-							};
-							setMessages(prevMessages => [...prevMessages, errorMessage]);
+							});
 						}
 					}, POLL_INTERVAL);
 				} else {
@@ -260,26 +281,22 @@ const EditorChatComponent = () => {
 			} else {
 				// Add error message
 				setIsTyping(false);
-				const errorMessage = {
+				replacePlaceholder({
 					message: data.data?.message || window.saiapEditorChat.i18n.errorGeneral,
 					sentTime: "just now",
 					sender: "AI Assistant",
 					direction: "incoming"
-				};
-
-				setMessages(prevMessages => [...prevMessages, errorMessage]);
+				});
 			}
 		} catch (error) {
 			console.error('Chat error:', error);
 
-			const errorMessage = {
+			replacePlaceholder({
 				message: window.saiapEditorChat.i18n.errorConnection,
 				sentTime: "just now",
 				sender: "AI Assistant",
 				direction: "incoming"
-			};
-
-			setMessages(prevMessages => [...prevMessages, errorMessage]);
+			});
 			setIsTyping(false);
 		}
 	};

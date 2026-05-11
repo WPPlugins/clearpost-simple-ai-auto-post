@@ -305,6 +305,21 @@ function SeoAgentChat() {
 		sendMessage(input.trim());
 	}, [input, sendMessage]);
 
+	// Keep a ref to sendMessage so the public API always uses the latest version.
+	const sendMessageRef = useRef(sendMessage);
+	useEffect(() => { sendMessageRef.current = sendMessage; }, [sendMessage]);
+
+	// Expose a public API for programmatic message sending (e.g., GSC auto-review).
+	useEffect(() => {
+		window.saiapSeoAgentSendMessage = (text) => {
+			if (!text) return;
+			setIsOpen(true);
+			// Small delay to ensure drawer is rendered before sending.
+			setTimeout(() => sendMessageRef.current(text), 150);
+		};
+		return () => { delete window.saiapSeoAgentSendMessage; };
+	}, []);
+
 	// Show a one-time tooltip nudge for new users.
 	const [showNudge, setShowNudge] = useState(() => {
 		try { return !localStorage.getItem('clearpost-chat-nudge-dismissed'); } catch { return false; }

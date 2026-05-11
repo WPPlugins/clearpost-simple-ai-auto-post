@@ -811,14 +811,15 @@ function saiap_ajax_submit_onboarding_wizard() {
 	}
 
 	// Validate required fields.
-	$site_name        = isset( $_POST['site_name'] ) ? sanitize_text_field( wp_unslash( $_POST['site_name'] ) ) : '';
-	$site_description = isset( $_POST['site_description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['site_description'] ) ) : '';
-	$niche            = isset( $_POST['niche'] ) ? sanitize_text_field( wp_unslash( $_POST['niche'] ) ) : '';
-	$target_audience  = isset( $_POST['target_audience'] ) ? sanitize_textarea_field( wp_unslash( $_POST['target_audience'] ) ) : '';
-	$seed_topics      = isset( $_POST['seed_topics'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['seed_topics'] ) ) : array();
-	$locations        = isset( $_POST['locations'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['locations'] ) ) : array();
-	$competitor_urls  = isset( $_POST['competitor_urls'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['competitor_urls'] ) ) : array();
-	$example_posts    = isset( $_POST['example_posts'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['example_posts'] ) ) : array();
+	$site_name             = isset( $_POST['site_name'] ) ? sanitize_text_field( wp_unslash( $_POST['site_name'] ) ) : '';
+	$site_description      = isset( $_POST['site_description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['site_description'] ) ) : '';
+	$niche                 = isset( $_POST['niche'] ) ? sanitize_text_field( wp_unslash( $_POST['niche'] ) ) : '';
+	$target_audience       = isset( $_POST['target_audience'] ) ? sanitize_textarea_field( wp_unslash( $_POST['target_audience'] ) ) : '';
+	$seed_topics           = isset( $_POST['seed_topics'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['seed_topics'] ) ) : array();
+	$locations             = isset( $_POST['locations'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['locations'] ) ) : array();
+	$competitor_urls       = isset( $_POST['competitor_urls'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['competitor_urls'] ) ) : array();
+	$example_posts         = isset( $_POST['example_posts'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['example_posts'] ) ) : array();
+	$publishing_preference = isset( $_POST['review_before_publish'] ) ? sanitize_text_field( wp_unslash( $_POST['review_before_publish'] ) ) : '';
 
 	// Filter empty values.
 	$seed_topics     = array_filter( $seed_topics );
@@ -839,16 +840,26 @@ function saiap_ajax_submit_onboarding_wizard() {
 		wp_send_json_error( array( 'message' => __( 'Please enter at least 3 seed topics.', 'clearpost-simple-ai-auto-post' ) ) );
 	}
 
+	if ( 'draft' !== $publishing_preference && 'publish' !== $publishing_preference ) {
+		wp_send_json_error( array( 'message' => __( 'Please choose a publishing preference.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	$review_before_publish = ( 'draft' === $publishing_preference );
+
+	// Apply publishing preference to the plugin option that gates publish-vs-draft.
+	update_option( 'saiap_review_before_publish', $review_before_publish );
+
 	// Build wizard data.
 	$wizard_data = array(
-		'site_name'        => $site_name,
-		'site_description' => $site_description,
-		'niche'            => $niche,
-		'target_audience'  => $target_audience,
-		'seed_topics'      => array_values( $seed_topics ),
-		'locations'        => array_values( $locations ),
-		'competitor_urls'  => array_values( $competitor_urls ),
-		'example_posts'    => array_values( $example_posts ),
+		'site_name'             => $site_name,
+		'site_description'      => $site_description,
+		'niche'                 => $niche,
+		'target_audience'       => $target_audience,
+		'seed_topics'           => array_values( $seed_topics ),
+		'locations'             => array_values( $locations ),
+		'competitor_urls'       => array_values( $competitor_urls ),
+		'example_posts'         => array_values( $example_posts ),
+		'review_before_publish' => $review_before_publish,
 	);
 
 	// Store wizard data in options for reference.
@@ -880,11 +891,10 @@ function saiap_ajax_submit_onboarding_wizard() {
 		// If save to backend fails, continue silently - wizard data is saved locally.
 	}
 
-	// Trigger automated setup with wizard data.
-	saiap_trigger_automated_setup( $wizard_data );
-
-	// Mark that setup was triggered so Dashboard can show loader.
-	update_option( 'saiap_setup_triggered_at', time() );
+	// Don't trigger setup yet — the dashboard will show a GSC interstitial first,
+	// giving users the chance to connect Google Search Console before the strategy
+	// session runs. Setup is triggered via saiap_ajax_trigger_setup after GSC
+	// connect or skip.
 
 	wp_send_json_success(
 		array(
@@ -894,6 +904,41 @@ function saiap_ajax_submit_onboarding_wizard() {
 	);
 }
 add_action( 'wp_ajax_saiap_submit_onboarding_wizard', 'saiap_ajax_submit_onboarding_wizard' );
+
+/**
+ * AJAX handler for triggering automated setup on demand.
+ *
+ * Called after the GSC interstitial (either user connected GSC or clicked Skip).
+ * This is the deferred setup trigger that used to happen inside the wizard submit.
+ */
+function saiap_ajax_trigger_setup() {
+	check_ajax_referer( 'saiap_trigger_setup_nonce', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => __( 'Permission denied.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+
+	// Don't re-trigger if already running.
+	$setup_triggered_at = get_option( 'saiap_setup_triggered_at', 0 );
+	if ( $setup_triggered_at ) {
+		wp_send_json_success( array( 'message' => __( 'Setup already in progress.', 'clearpost-simple-ai-auto-post' ) ) );
+		return;
+	}
+
+	// Get wizard data saved during wizard submit.
+	$wizard_data = get_option( 'saiap_onboarding_wizard_data', null );
+
+	// Trigger automated setup.
+	saiap_trigger_automated_setup( $wizard_data );
+	update_option( 'saiap_setup_triggered_at', time() );
+
+	wp_send_json_success(
+		array(
+			'message' => __( 'Setup started! Creating your personalized content strategy...', 'clearpost-simple-ai-auto-post' ),
+		)
+	);
+}
+add_action( 'wp_ajax_saiap_trigger_setup', 'saiap_ajax_trigger_setup' );
 
 /**
  * AJAX handler for submitting wizard data when user already has a license key.
@@ -985,6 +1030,22 @@ function saiap_ajax_create_first_post_draft() {
 		wp_send_json_error( array( 'message' => __( 'Security check failed.', 'clearpost-simple-ai-auto-post' ) ) );
 	}
 
+	// Idempotency guard: if we already created a first post on this site, return its ID
+	// instead of creating a duplicate. The `saiap_first_post_created` option is written at
+	// the bottom of this handler on success, so repeated polls/refreshes reuse the existing
+	// draft rather than spawning fresh drafts on every call.
+	$existing_id = (int) get_option( 'saiap_first_post_created', 0 );
+	if ( $existing_id > 0 && get_post( $existing_id ) ) {
+		wp_send_json_success(
+			array(
+				'message'  => __( 'First post already created.', 'clearpost-simple-ai-auto-post' ),
+				'post_id'  => $existing_id,
+				'edit_url' => get_edit_post_link( $existing_id, '' ),
+				'title'    => get_the_title( $existing_id ),
+			)
+		);
+	}
+
 	$domain      = saiap_get_server_host();
 	$license_key = get_option( 'saiap_license_key', '' );
 
@@ -1017,7 +1078,36 @@ function saiap_ajax_create_first_post_draft() {
 	$body = json_decode( wp_remote_retrieve_body( $response ), true );
 	$code = wp_remote_retrieve_response_code( $response );
 
-	if ( 200 !== $code || empty( $body['available'] ) ) {
+	if ( 200 !== $code || ! is_array( $body ) ) {
+		wp_send_json_error(
+			array(
+				'message'   => __( 'First post not available yet.', 'clearpost-simple-ai-auto-post' ),
+				'available' => false,
+			)
+		);
+	}
+
+	// State 1: backend already pushed the post to WordPress. Surface the existing post ID
+	// instead of creating a duplicate via wp_insert_post. This is the happy path for new trials.
+	if ( ! empty( $body['alreadyCreated'] ) && ! empty( $body['wpPostId'] ) ) {
+		$wp_post_id = absint( $body['wpPostId'] );
+
+		// Remember so subsequent polls/refreshes can short-circuit via the idempotency guard at the top.
+		update_option( 'saiap_first_post_created', $wp_post_id );
+
+		wp_send_json_success(
+			array(
+				'message'          => __( 'Your first post is ready to review!', 'clearpost-simple-ai-auto-post' ),
+				'post_id'          => $wp_post_id,
+				'edit_url'         => get_edit_post_link( $wp_post_id, '' ),
+				'title'            => isset( $body['title'] ) ? sanitize_text_field( $body['title'] ) : '',
+				'calendar_item_id' => isset( $body['calendarItemId'] ) ? sanitize_text_field( $body['calendarItemId'] ) : null,
+			)
+		);
+	}
+
+	// State 3: not ready yet (no wp_post_id, no fallback content).
+	if ( empty( $body['available'] ) ) {
 		wp_send_json_error(
 			array(
 				'message'   => __( 'First post not available yet.', 'clearpost-simple-ai-auto-post' ),

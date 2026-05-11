@@ -411,8 +411,9 @@ function saiap_render_dashboard_top_row( $variant ) {
 		$has_license     = ! empty( $license_key );
 		$domain          = saiap_get_server_host();
 		$premium_api_url = str_replace( 'host.docker.internal', 'localhost', SAIAP_PREMIUM_API_URL );
-		$gsc_status_url  = $premium_api_url . '/api/gsc/status?' . http_build_query( array( 'domain' => $domain ) );
-		$gsc_chart_url   = $premium_api_url . '/api/gsc/chart?' . http_build_query( array( 'domain' => $domain ) );
+		$gsc_nonce       = wp_create_nonce( 'saiap_gsc_nonce' );
+		$gsc_status_url  = admin_url( 'admin-ajax.php?action=saiap_gsc_status&_wpnonce=' . $gsc_nonce );
+		$gsc_chart_url   = admin_url( 'admin-ajax.php?action=saiap_gsc_chart&_wpnonce=' . $gsc_nonce );
 		$gsc_connect_url = $premium_api_url . '/api/gsc/oauth/start?' . http_build_query(
 			array(
 				'domain'     => $domain,
@@ -1036,6 +1037,139 @@ function saiap_render_trial_subscribe_cta() {
 }
 
 /**
+ * Check if the GSC onboarding interstitial should be shown.
+ *
+ * Returns true if:
+ * - The gsc_prompt=1 query param is present (just came from wizard)
+ * - OR wizard data exists but setup hasn't been triggered yet (navigated away and came back)
+ * AND:
+ * - User has a license/trial
+ * - Setup hasn't been triggered yet
+ *
+ * @return bool
+ */
+function saiap_should_show_gsc_interstitial() {
+	// Setup already triggered — no interstitial needed.
+	if ( get_option( 'saiap_setup_triggered_at', 0 ) ) {
+		return false;
+	}
+
+	// Must have wizard data (trial was started and wizard was completed).
+	if ( ! get_option( 'saiap_onboarding_wizard_data', null ) ) {
+		return false;
+	}
+
+	// Must have a license key (trial or paid).
+	if ( empty( get_option( 'saiap_license_key', '' ) ) ) {
+		return false;
+	}
+
+	return true;
+}
+
+/**
+ * Safety net: auto-trigger setup if the GSC interstitial has been pending too long.
+ *
+ * Prevents dead trials when JS fails, user navigates away, or an old plugin
+ * version doesn't have the saiap_ajax_trigger_setup endpoint. If wizard data
+ * exists and setup hasn't triggered within 10 minutes of trial start, trigger
+ * it automatically on the next dashboard load.
+ */
+function saiap_maybe_auto_trigger_setup() {
+	// Only relevant if setup hasn't been triggered yet.
+	if ( get_option( 'saiap_setup_triggered_at', 0 ) ) {
+		return;
+	}
+
+	$wizard_data = get_option( 'saiap_onboarding_wizard_data', null );
+	if ( ! $wizard_data ) {
+		return;
+	}
+
+	$license_key = get_option( 'saiap_license_key', '' );
+	if ( empty( $license_key ) ) {
+		return;
+	}
+
+	// Check how long ago the trial started.
+	$trial_started_at = get_option( 'saiap_trial_started_at', '' );
+	if ( empty( $trial_started_at ) ) {
+		return;
+	}
+
+	$elapsed_seconds = time() - strtotime( $trial_started_at );
+	if ( $elapsed_seconds < 10 * MINUTE_IN_SECONDS ) {
+		// Still within the grace period — let the interstitial do its job.
+		return;
+	}
+
+	// Trial started >10 minutes ago but setup never triggered — fire the safety net.
+	saiap_trigger_automated_setup( $wizard_data );
+	update_option( 'saiap_setup_triggered_at', time() );
+}
+
+/**
+ * Render the GSC onboarding interstitial.
+ *
+ * Shown after wizard submit but before setup triggers. Gives users the
+ * opportunity to connect Google Search Console so the strategy session
+ * can use real search data.
+ */
+function saiap_render_gsc_interstitial() {
+	$domain          = saiap_get_server_host();
+	$premium_api_url = str_replace( 'host.docker.internal', 'localhost', SAIAP_PREMIUM_API_URL );
+	$gsc_status_url  = admin_url( 'admin-ajax.php?action=saiap_gsc_status&_wpnonce=' . wp_create_nonce( 'saiap_gsc_nonce' ) );
+	$gsc_connect_url = $premium_api_url . '/api/gsc/oauth/start?' . http_build_query(
+		array(
+			'domain'     => $domain,
+			'return_url' => admin_url( 'admin.php?page=saiap&tab=dashboard&gsc_connected=1' ),
+		)
+	);
+
+	// Calculate remaining seconds before the safety net auto-triggers setup.
+	$grace_seconds     = 10 * MINUTE_IN_SECONDS;
+	$trial_started_at  = get_option( 'saiap_trial_started_at', '' );
+	$remaining_seconds = $grace_seconds;
+	if ( ! empty( $trial_started_at ) ) {
+		$elapsed           = time() - strtotime( $trial_started_at );
+		$remaining_seconds = max( 0, $grace_seconds - $elapsed );
+	}
+
+	?>
+	<div class="saiap-gsc-interstitial" id="saiap-gsc-interstitial"
+		data-gsc-status-url="<?php echo esc_attr( $gsc_status_url ); ?>"
+		data-remaining-seconds="<?php echo esc_attr( $remaining_seconds ); ?>">
+		<div class="saiap-gsc-interstitial__icon">
+			<span class="dashicons dashicons-chart-area"></span>
+		</div>
+		<h3 class="saiap-gsc-interstitial__title">
+			<?php esc_html_e( 'Connect Google Search Console for a smarter strategy', 'clearpost-simple-ai-auto-post' ); ?>
+		</h3>
+		<p class="saiap-gsc-interstitial__description">
+			<?php esc_html_e( 'ClearPost will use your real search data — rankings, clicks, and top queries — to build a content strategy tailored to what\'s actually working.', 'clearpost-simple-ai-auto-post' ); ?>
+		</p>
+		<div class="saiap-gsc-interstitial__actions">
+			<a href="<?php echo esc_url( $gsc_connect_url ); ?>" class="button button-primary button-hero saiap-gsc-interstitial__connect">
+				<?php esc_html_e( 'Connect Google Search Console', 'clearpost-simple-ai-auto-post' ); ?>
+			</a>
+			<button type="button" class="button button-hero saiap-gsc-interstitial__skip" id="saiap-gsc-interstitial-skip">
+				<?php esc_html_e( 'Skip — start without GSC', 'clearpost-simple-ai-auto-post' ); ?>
+			</button>
+		</div>
+		<p class="saiap-gsc-interstitial__footnote">
+			<?php esc_html_e( 'You can always connect Google Search Console later from Settings.', 'clearpost-simple-ai-auto-post' ); ?>
+		</p>
+		<p class="saiap-gsc-interstitial__countdown" id="saiap-gsc-countdown">
+			<?php
+			/* translators: %s is a time string like "9:45" */
+			printf( esc_html__( 'Setup will start automatically in %s', 'clearpost-simple-ai-auto-post' ), '<span id="saiap-gsc-countdown-time"></span>' );
+			?>
+		</p>
+	</div>
+	<?php
+}
+
+/**
  * Render the setup progress loader.
  *
  * Shows animated status text while the automated setup is running.
@@ -1181,16 +1315,38 @@ function saiap_render_dashboard_tab() {
 	// Sync trial state from server (throttled to once per hour).
 	saiap_maybe_sync_trial_state();
 
+	// Safety net: auto-trigger setup if interstitial has been pending too long.
+	saiap_maybe_auto_trigger_setup();
+
 	$variant = saiap_get_dashboard_content_variant();
 
-	// Show tracking consent prompt if user just started trial.
-	// Disabled: Analytics banner hidden to reduce clutter at this stage.
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	// if ( isset( $_GET['trial_started'] ) && '1' === $_GET['trial_started'] ) {
-	//	if ( function_exists( 'saiap_render_tracking_consent_prompt' ) ) {
-	//		saiap_render_tracking_consent_prompt();
-	//	}
-	// }
+	// Check for GSC-related query params.
+	$show_gsc_interstitial = saiap_should_show_gsc_interstitial();
+	$gsc_connected         = isset( $_GET['gsc_connected'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$gsc_error             = isset( $_GET['gsc_error'] ) ? sanitize_text_field( wp_unslash( $_GET['gsc_error'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+	// Determine if this is an existing user connecting GSC (setup already ran).
+	$setup_already_ran  = ! empty( get_option( 'saiap_setup_triggered_at', 0 ) );
+	$auto_gsc_review    = $gsc_connected && $setup_already_ran;
+	$auto_trigger_setup = $gsc_connected && ! $setup_already_ran;
+
+	// Output JS flags for dashboard.js to handle.
+	if ( $auto_gsc_review || $auto_trigger_setup || $show_gsc_interstitial ) :
+		?>
+		<script>
+		<?php if ( $auto_gsc_review ) : ?>
+			window.saiapAutoGscReview = true;
+		<?php endif; ?>
+		<?php if ( $auto_trigger_setup ) : ?>
+			window.saiapAutoTriggerSetup = true;
+		<?php endif; ?>
+		<?php if ( $show_gsc_interstitial ) : ?>
+			window.saiapGscInterstitial = true;
+		<?php endif; ?>
+			window.saiapTriggerSetupNonce = <?php echo wp_json_encode( wp_create_nonce( 'saiap_trigger_setup_nonce' ) ); ?>;
+		</script>
+		<?php
+	endif;
 
 	?>
 	<div class="saiap-dashboard saiap-dashboard--<?php echo esc_attr( $variant ); ?>">
@@ -1204,16 +1360,48 @@ function saiap_render_dashboard_tab() {
 
 		<?php saiap_render_dashboard_status( $variant ); ?>
 
+		<?php if ( $gsc_error ) : ?>
+			<div class="notice notice-error inline" style="margin: 16px 0;">
+				<p>
+				<?php
+				switch ( $gsc_error ) {
+					case 'denied':
+						esc_html_e( 'Google Search Console access was denied. Please try again or skip to continue.', 'clearpost-simple-ai-auto-post' );
+						break;
+					case 'no_properties':
+						esc_html_e( 'No Search Console properties found. Make sure your site is added to Google Search Console first, or skip to continue.', 'clearpost-simple-ai-auto-post' );
+						break;
+					case 'no_match':
+						esc_html_e( 'Could not match a Search Console property to this site. Check your GSC properties, or skip to continue.', 'clearpost-simple-ai-auto-post' );
+						break;
+					default:
+						esc_html_e( 'Failed to connect Google Search Console. Please try again or skip to continue.', 'clearpost-simple-ai-auto-post' );
+				}
+				?>
+				</p>
+			</div>
+		<?php endif; ?>
+
 		<?php if ( 'locked' === $variant ) : ?>
 			<?php saiap_render_dashboard_trial_cta(); ?>
 			<?php saiap_render_license_key_input_mini(); ?>
 			<?php saiap_render_locked_calendar_preview(); ?>
 		<?php else : ?>
+			<?php if ( $show_gsc_interstitial ) : ?>
+				<?php saiap_render_gsc_interstitial(); ?>
+			<?php endif; ?>
+
 			<?php if ( 'trial_expired' === $variant ) : ?>
 				<?php saiap_render_expired_trial_cta(); ?>
 			<?php endif; ?>
 
 			<?php saiap_render_dashboard_top_row( $variant ); ?>
+
+			<?php
+			if ( function_exists( 'saiap_render_review_nudge' ) ) {
+				saiap_render_review_nudge();
+			}
+			?>
 
 			<?php saiap_render_seo_calendar( $variant ); ?>
 
@@ -1225,6 +1413,11 @@ function saiap_render_dashboard_tab() {
 		<?php endif; ?>
 	</div>
 	<?php
+
+	// Review prompt modal (two-step sentiment gate).
+	if ( function_exists( 'saiap_render_review_modal' ) ) {
+		saiap_render_review_modal();
+	}
 
 	// Mount point for the SEO Agent Chat floating drawer.
 	if ( function_exists( 'saiap_render_seo_agent_chat_mount' ) ) {
@@ -2020,6 +2213,105 @@ function saiap_ajax_generate_from_calendar() {
 	);
 }
 add_action( 'wp_ajax_saiap_generate_from_calendar', 'saiap_ajax_generate_from_calendar' );
+
+/**
+ * AJAX handler: Proxy GSC connection status to the premium backend.
+ * Browsers can't call the backend directly (cross-origin), so the plugin
+ * proxies the request server-side and forwards the license key for auth.
+ */
+function saiap_ajax_gsc_status() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+	check_ajax_referer( 'saiap_gsc_nonce', '_wpnonce' );
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$url      = SAIAP_PREMIUM_API_URL . '/api/gsc/status?' . http_build_query( array( 'domain' => $domain ) );
+	$response = wp_remote_get(
+		$url,
+		array(
+			'timeout' => 10,
+			'headers' => array( 'X-License-Key' => $license_key ),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json( array( 'connected' => false ) );
+	}
+
+	$data = json_decode( wp_remote_retrieve_body( $response ), true );
+	wp_send_json( is_array( $data ) ? $data : array( 'connected' => false ) );
+}
+add_action( 'wp_ajax_saiap_gsc_status', 'saiap_ajax_gsc_status' );
+
+/**
+ * AJAX handler: Proxy GSC daily chart data to the premium backend.
+ */
+function saiap_ajax_gsc_chart() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+	check_ajax_referer( 'saiap_gsc_nonce', '_wpnonce' );
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+	$days        = isset( $_GET['days'] ) ? max( 1, min( 90, intval( wp_unslash( $_GET['days'] ) ) ) ) : 28;
+
+	$url      = SAIAP_PREMIUM_API_URL . '/api/gsc/chart?' . http_build_query(
+		array(
+			'domain' => $domain,
+			'days'   => $days,
+		)
+	);
+	$response = wp_remote_get(
+		$url,
+		array(
+			'timeout' => 15,
+			'headers' => array( 'X-License-Key' => $license_key ),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json( array( 'connected' => false ) );
+	}
+
+	$data = json_decode( wp_remote_retrieve_body( $response ), true );
+	wp_send_json( is_array( $data ) ? $data : array( 'connected' => false ) );
+}
+add_action( 'wp_ajax_saiap_gsc_chart', 'saiap_ajax_gsc_chart' );
+
+/**
+ * AJAX handler: Proxy GSC disconnect to the premium backend.
+ */
+function saiap_ajax_gsc_disconnect() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+	check_ajax_referer( 'saiap_gsc_nonce', '_wpnonce' );
+
+	$domain      = saiap_get_server_host();
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$url      = SAIAP_PREMIUM_API_URL . '/api/gsc/disconnect?' . http_build_query( array( 'domain' => $domain ) );
+	$response = wp_remote_request(
+		$url,
+		array(
+			'method'  => 'DELETE',
+			'timeout' => 10,
+			'headers' => array( 'X-License-Key' => $license_key ),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		wp_send_json_error( array( 'message' => 'Failed to disconnect' ), 500 );
+	}
+
+	$data = json_decode( wp_remote_retrieve_body( $response ), true );
+	wp_send_json( is_array( $data ) ? $data : array( 'success' => true ) );
+}
+add_action( 'wp_ajax_saiap_gsc_disconnect', 'saiap_ajax_gsc_disconnect' );
 
 /**
  * AJAX handler: Create WP post from async-generated content.

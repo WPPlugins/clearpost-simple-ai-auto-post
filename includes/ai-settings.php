@@ -256,21 +256,20 @@ function saiap_render_gsc_settings() {
 	}
 
 	$domain          = saiap_get_server_host();
-	// Browser-facing URLs need localhost, not host.docker.internal (which only works inside Docker).
 	$premium_api_url = str_replace( 'host.docker.internal', 'localhost', SAIAP_PREMIUM_API_URL );
-	$return_url      = admin_url( 'admin.php?page=saiap&tab=ai-settings' );
+	// Redirect to dashboard after OAuth so the auto-review can trigger.
+	$return_url      = admin_url( 'admin.php?page=saiap&tab=dashboard' );
+	$gsc_nonce       = wp_create_nonce( 'saiap_gsc_nonce' );
+	// OAuth start is a top-level navigation, so it stays pointed at the backend directly.
 	$connect_url     = $premium_api_url . '/api/gsc/oauth/start?' . http_build_query(
 		array(
 			'domain'     => $domain,
 			'return_url' => $return_url,
 		)
 	);
-	$status_url      = $premium_api_url . '/api/gsc/status?' . http_build_query(
-		array( 'domain' => $domain )
-	);
-	$disconnect_url  = $premium_api_url . '/api/gsc/disconnect?' . http_build_query(
-		array( 'domain' => $domain )
-	);
+	// Status and disconnect are XHR calls — proxied through admin-ajax to avoid CORS.
+	$status_url      = admin_url( 'admin-ajax.php?action=saiap_gsc_status&_wpnonce=' . $gsc_nonce );
+	$disconnect_url  = admin_url( 'admin-ajax.php?action=saiap_gsc_disconnect&_wpnonce=' . $gsc_nonce );
 
 	// Check for return from OAuth flow.
 	$gsc_connected = isset( $_GET['gsc_connected'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -327,6 +326,9 @@ function saiap_render_gsc_settings() {
 				<a href="<?php echo esc_url( $connect_url ); ?>" class="primary-button" style="text-decoration: none;">
 					<?php esc_html_e( 'Connect Google Search Console', 'clearpost-simple-ai-auto-post' ); ?>
 				</a>
+				<p class="description" style="margin-top: 12px;">
+					<?php esc_html_e( 'After connecting, you\'ll be taken to your dashboard where ClearPost will analyze your search data.', 'clearpost-simple-ai-auto-post' ); ?>
+				</p>
 			</div>
 		</div>
 	</div>
@@ -360,7 +362,7 @@ function saiap_render_gsc_settings() {
 			if (!confirm(<?php echo wp_json_encode( __( 'Disconnect Google Search Console?', 'clearpost-simple-ai-auto-post' ) ); ?>)) {
 				return;
 			}
-			fetch(disconnectUrl, { method: 'DELETE' })
+			fetch(disconnectUrl)
 				.then(function(r) { return r.json(); })
 				.then(function() {
 					connectedEl.style.display = 'none';

@@ -81,6 +81,15 @@
     // GSC panel toggle
     initGscPanel();
 
+    // Review prompt handlers
+    $(document).on('click', '.saiap-review-btn-positive', handleReviewPositive);
+    $(document).on('click', '.saiap-review-btn-negative', handleReviewNegative);
+    $(document).on('click', '.saiap-review-btn-leave-review', handleReviewClick);
+    $(document).on('click', '.saiap-review-dismiss-permanent', handleReviewDismissPermanent);
+    $(document).on('click', '.saiap-review-dismiss-temp', handleReviewDismissTemp);
+    $(document).on('click', '.saiap-review-btn-send-feedback', handleReviewSendFeedback);
+    $(document).on('click', '.saiap-review-btn-close', closeReviewModal);
+
     // Setup retry handler
     $(document).on('click', '.saiap-setup-retry-btn', handleSetupRetry);
 
@@ -90,6 +99,9 @@
     $(document).on('click', '.saiap-change-date-save', handleChangeDateSave);
     $(document).on('click', '.saiap-change-date-cancel', handleChangeDateCancel);
     $(document).on('click', '.saiap-skip-item-btn', handleSkipItem);
+
+    // GSC onboarding interstitial
+    initGscOnboarding();
   }
 
   // ===========================================================================
@@ -2306,9 +2318,266 @@
     });
   }
 
+  // ===========================================================================
+  // Review Prompt — Two-Step Sentiment Gate
+  // ===========================================================================
+
+  function showReviewStep(stepId) {
+    $('.saiap-review-step').hide();
+    $(stepId).show();
+  }
+
+  function closeReviewModal() {
+    $('#saiap-review-modal').css('display', 'none');
+  }
+
+  function reviewAjax(action, extraData) {
+    var data = $.extend({
+      action: action,
+      nonce: saiapAdmin.reviewPromptNonce
+    }, extraData || {});
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: data
+    });
+  }
+
+  function handleReviewPositive(e) {
+    e.preventDefault();
+    reviewAjax('saiap_review_prompt_sentiment', { sentiment: 'positive' });
+    showReviewStep('#saiap-review-step-2a');
+  }
+
+  function handleReviewNegative(e) {
+    e.preventDefault();
+    reviewAjax('saiap_review_prompt_sentiment', { sentiment: 'negative' });
+    showReviewStep('#saiap-review-step-2b');
+  }
+
+  function handleReviewClick() {
+    // Link opens in new tab via target="_blank". Track the click and close modal.
+    reviewAjax('saiap_review_prompt_clicked');
+    closeReviewModal();
+    // Hide the persistent nudge too.
+    $('.saiap-review-nudge').fadeOut();
+  }
+
+  function handleReviewDismissPermanent(e) {
+    e.preventDefault();
+    reviewAjax('saiap_review_prompt_dismiss', { dismiss_type: 'permanent' });
+    closeReviewModal();
+    $('.saiap-review-nudge').fadeOut();
+  }
+
+  function handleReviewDismissTemp(e) {
+    e.preventDefault();
+    reviewAjax('saiap_review_prompt_dismiss', { dismiss_type: 'temp' });
+    closeReviewModal();
+  }
+
+  function handleReviewSendFeedback(e) {
+    e.preventDefault();
+    var feedback = $('#saiap-review-feedback-text').val().trim();
+    if (!feedback) {
+      $('#saiap-review-feedback-text').focus();
+      return;
+    }
+
+    var $btn = $(e.target);
+    $btn.prop('disabled', true).text('Sending...');
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_review_prompt_feedback',
+        nonce: saiapAdmin.reviewPromptNonce,
+        feedback: feedback
+      },
+      success: function () {
+        showReviewStep('#saiap-review-step-thanks');
+        $('.saiap-review-nudge').fadeOut();
+      },
+      error: function () {
+        $btn.prop('disabled', false).text('Send Feedback');
+      }
+    });
+  }
+
+  function initReviewPrompt() {
+    if (saiapAdmin.showReviewModal) {
+      $('#saiap-review-modal').css('display', 'flex');
+    }
+  }
+
+  // ===========================================================================
+  // GSC Onboarding — Interstitial + Auto-Review
+  // ===========================================================================
+
+  /**
+   * Trigger the deferred setup via AJAX.
+   *
+   * Called when user clicks Skip on the GSC interstitial, or when returning
+   * from GSC OAuth as a new user (setup hasn't run yet).
+   */
+  function triggerSetupAjax(callback) {
+    $.ajax({
+      url: ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_trigger_setup',
+        nonce: window.saiapTriggerSetupNonce || ''
+      },
+      success: function (response) {
+        if (response.success) {
+          if (typeof callback === 'function') callback();
+        }
+      }
+    });
+  }
+
+  /**
+   * Initialize GSC onboarding flows.
+   *
+   * Handles three scenarios:
+   * 1. GSC interstitial (new user, setup pending) — Skip button triggers setup
+   * 2. Auto-trigger setup (new user returning from GSC OAuth)
+   * 3. Auto-review (existing user just connected GSC)
+   */
+  function initGscOnboarding() {
+    // Clean up query params from URL to prevent re-trigger on refresh.
+    var url = new URL(window.location.href);
+    var paramsToRemove = ['gsc_connected', 'gsc_error', 'gsc_prompt'];
+    var needsCleanup = false;
+    paramsToRemove.forEach(function (p) {
+      if (url.searchParams.has(p)) {
+        url.searchParams.delete(p);
+        needsCleanup = true;
+      }
+    });
+    if (needsCleanup) {
+      window.history.replaceState({}, '', url.toString());
+    }
+
+    // 1. GSC interstitial — handle Skip button.
+    var $interstitial = $('#saiap-gsc-interstitial');
+    var $skipBtn = $('#saiap-gsc-interstitial-skip');
+    if ($skipBtn.length) {
+      $skipBtn.on('click', function () {
+        var $btn = $(this);
+        $btn.prop('disabled', true).text('Starting setup...');
+
+        triggerSetupAjax(function () {
+          // Hide interstitial, show setup loader.
+          $('#saiap-gsc-interstitial').slideUp(300, function () {
+            $(this).remove();
+          });
+
+          // Re-initialize setup loader if calendar area exists.
+          var $calendar = $('.saiap-seo-calendar');
+          if ($calendar.length) {
+            $calendar.data('setup-running', true);
+            initSetupLoader();
+          } else {
+            // Reload page to show setup loader.
+            window.location.reload();
+          }
+        });
+      });
+
+      // Countdown timer — shows remaining time before safety net auto-triggers.
+      var remainingSeconds = parseInt($interstitial.data('remaining-seconds'), 10) || 0;
+      if (remainingSeconds > 0) {
+        var $countdown = $('#saiap-gsc-countdown');
+        var $countdownTime = $('#saiap-gsc-countdown-time');
+
+        function formatTime(secs) {
+          var m = Math.floor(secs / 60);
+          var s = secs % 60;
+          return m + ':' + (s < 10 ? '0' : '') + s;
+        }
+
+        $countdownTime.text(formatTime(remainingSeconds));
+        $countdown.show();
+
+        var countdownInterval = setInterval(function () {
+          remainingSeconds--;
+          if (remainingSeconds <= 0) {
+            clearInterval(countdownInterval);
+            // Time's up — trigger setup (mirrors the PHP safety net).
+            $skipBtn.prop('disabled', true).text('Starting setup...');
+            triggerSetupAjax(function () {
+              $interstitial.slideUp(300, function () { $(this).remove(); });
+              var $calendar = $('.saiap-seo-calendar');
+              if ($calendar.length) {
+                $calendar.data('setup-running', true);
+                initSetupLoader();
+              } else {
+                window.location.reload();
+              }
+            });
+            return;
+          }
+          $countdownTime.text(formatTime(remainingSeconds));
+        }, 1000);
+      }
+
+      // Check if GSC is already connected — if so, skip interstitial and trigger setup.
+      var statusUrl = $interstitial.data('gsc-status-url');
+      if (statusUrl) {
+        fetch(statusUrl)
+          .then(function (r) { return r.json(); })
+          .then(function (data) {
+            if (data.connected) {
+              // GSC already connected — skip interstitial, trigger setup directly.
+              $interstitial.slideUp(300, function () { $(this).remove(); });
+              triggerSetupAjax(function () {
+                window.location.reload();
+              });
+            }
+          })
+          .catch(function () { /* Ignore — show interstitial as normal */ });
+      }
+    }
+
+    // 2. Auto-trigger setup (new user returning from GSC OAuth).
+    if (window.saiapAutoTriggerSetup) {
+      triggerSetupAjax(function () {
+        // Hide interstitial if visible, reload to show setup loader.
+        var $interstitial = $('#saiap-gsc-interstitial');
+        if ($interstitial.length) {
+          $interstitial.slideUp(300);
+        }
+        window.location.reload();
+      });
+    }
+
+    // 3. Auto-review (existing user just connected GSC).
+    if (window.saiapAutoGscReview) {
+      // Wait for Clarence chat to mount, then send the review message.
+      var reviewMessage = 'I just connected Google Search Console. Analyze my search performance data and give me a strategic review \u2014 what\u2019s working, what opportunities am I missing, and how should we adjust the content strategy?';
+
+      var attempts = 0;
+      var waitForChat = setInterval(function () {
+        attempts++;
+        if (typeof window.saiapSeoAgentSendMessage === 'function') {
+          clearInterval(waitForChat);
+          window.saiapSeoAgentSendMessage(reviewMessage);
+        } else if (attempts > 20) {
+          // Give up after ~10 seconds.
+          clearInterval(waitForChat);
+        }
+      }, 500);
+    }
+  }
+
   // Initialize when DOM is ready
   $(document).ready(function () {
     initDashboard();
     initRankTracker();
+    initReviewPrompt();
+    initGscOnboarding();
   });
 })(jQuery);

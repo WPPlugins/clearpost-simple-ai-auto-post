@@ -50,6 +50,50 @@ function saiap_render_onboarding_wizard_modal() {
 				<form id="saiap-onboarding-wizard-form" class="saiap-wizard__form">
 					<?php wp_nonce_field( 'saiap_trial_nonce', 'saiap_wizard_nonce' ); ?>
 
+					<!-- Section: Publishing Preference -->
+					<div class="saiap-wizard__section">
+						<h3 class="saiap-wizard__section-title">
+							<?php esc_html_e( 'Publishing preference', 'clearpost-simple-ai-auto-post' ); ?>
+							<span class="saiap-wizard__required">*</span>
+						</h3>
+
+						<div class="saiap-wizard__field">
+							<label class="saiap-wizard__radio-option">
+								<input
+									type="radio"
+									name="review_before_publish"
+									value="draft"
+									required
+								/>
+								<span class="saiap-wizard__radio-label">
+									<strong><?php esc_html_e( 'Save as drafts for my review', 'clearpost-simple-ai-auto-post' ); ?></strong>
+									<span class="saiap-wizard__radio-help">
+										<?php esc_html_e( 'Posts land in your WordPress admin as drafts. You click Publish when ready.', 'clearpost-simple-ai-auto-post' ); ?>
+									</span>
+								</span>
+							</label>
+
+							<label class="saiap-wizard__radio-option">
+								<input
+									type="radio"
+									name="review_before_publish"
+									value="publish"
+									required
+								/>
+								<span class="saiap-wizard__radio-label">
+									<strong><?php esc_html_e( 'Auto-publish to my site', 'clearpost-simple-ai-auto-post' ); ?></strong>
+									<span class="saiap-wizard__radio-help">
+										<?php esc_html_e( 'Posts go live automatically on their scheduled date.', 'clearpost-simple-ai-auto-post' ); ?>
+									</span>
+								</span>
+							</label>
+
+							<p class="saiap-wizard__help-text">
+								<?php esc_html_e( 'You can change this anytime in Settings.', 'clearpost-simple-ai-auto-post' ); ?>
+							</p>
+						</div>
+					</div>
+
 					<!-- Section 1: Site Basics -->
 					<div class="saiap-wizard__section">
 						<h3 class="saiap-wizard__section-title">
@@ -328,8 +372,9 @@ function saiap_enqueue_wizard_assets( $hook_suffix ) {
 				'minTopics'        => __( 'Please add at least 3 seed topics.', 'clearpost-simple-ai-auto-post' ),
 				'invalidUrl'       => __( 'Please enter a valid URL.', 'clearpost-simple-ai-auto-post' ),
 				'duplicateTopic'   => __( 'This topic has already been added.', 'clearpost-simple-ai-auto-post' ),
+				'choosePublishing' => __( 'Please choose a publishing preference.', 'clearpost-simple-ai-auto-post' ),
 			),
-			'redirectUrl' => admin_url( 'admin.php?page=saiap&tab=dashboard&trial_started=1' ),
+			'redirectUrl' => admin_url( 'admin.php?page=saiap&tab=dashboard&trial_started=1&gsc_prompt=1' ),
 		)
 	);
 }

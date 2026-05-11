@@ -150,6 +150,42 @@ function saiap_handle_insert_post( $request ) {
 	$session_id = $request->get_param( 'session_id' );
 	$faq_schema = $request->get_param( 'faq_schema' );
 
+	// Dedup against the plugin pull path (FIX-PluginPullsContent). When backend
+	// push and plugin pull race within the claim TTL window, both paths can try
+	// to insert the same calendar item. The puller in includes/post-puller.php
+	// stamps each pulled post with `_clearpost_calendar_item_id` post meta.
+	// If we see a row with that meta already, return the existing post_id and
+	// flag `already_delivered`. Backend treats it as success and adopts the
+	// wp_post_id without creating a duplicate.
+	$calendar_item_id = is_array( $meta ) && ! empty( $meta['_clearpost_calendar_item_id'] )
+		? sanitize_text_field( $meta['_clearpost_calendar_item_id'] )
+		: '';
+	if ( ! empty( $calendar_item_id ) ) {
+		$existing_pulled = get_posts(
+			array(
+				'meta_key'       => '_clearpost_calendar_item_id',
+				'meta_value'     => $calendar_item_id,
+				'post_type'      => 'post',
+				'post_status'    => 'any',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+			)
+		);
+		if ( ! empty( $existing_pulled ) ) {
+			$existing_id = (int) $existing_pulled[0];
+			return rest_ensure_response(
+				array(
+					'success'           => true,
+					'post_id'           => $existing_id,
+					'post_status'       => get_post_status( $existing_id ),
+					'already_delivered' => true,
+					'edit_url'          => get_edit_post_link( $existing_id, '' ),
+					'permalink'         => get_permalink( $existing_id ),
+				)
+			);
+		}
+	}
+
 	// Respect review_before_publish setting.
 	$review_first = get_option( 'saiap_review_before_publish', false );
 	if ( $review_first && 'publish' === $status ) {

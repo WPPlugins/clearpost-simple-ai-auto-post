@@ -460,6 +460,14 @@
                 return;
             }
 
+            // Validate publishing preference (only required for new trials, not edit mode)
+            var publishingPreference = $('input[name="review_before_publish"]:checked').val();
+            if (!this.editMode && !publishingPreference) {
+                alert(saiapWizard.strings.choosePublishing);
+                $('input[name="review_before_publish"]').first().focus();
+                return;
+            }
+
             // Validate seed topics
             if (this.seedTopics.length < 3) {
                 alert(saiapWizard.strings.minTopics);
@@ -479,7 +487,8 @@
                 seed_topics: this.seedTopics,
                 locations: this.locations,
                 competitor_urls: [],
-                example_posts: []
+                example_posts: [],
+                review_before_publish: publishingPreference || ''
             };
 
             // Collect competitor URLs

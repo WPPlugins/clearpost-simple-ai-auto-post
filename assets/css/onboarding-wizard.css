@@ -180,6 +180,63 @@ body.saiap-wizard-open {
 	line-height: 1.4;
 }
 
+.saiap-wizard__radio-option {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 12px 14px;
+	margin-bottom: 8px;
+	border: 1px solid #d1d5db;
+	border-radius: 6px;
+	cursor: pointer;
+	transition: border-color 0.15s, background-color 0.15s;
+}
+
+.saiap-wizard__radio-option:hover {
+	border-color: #9ca3af;
+	background-color: #f9fafb;
+}
+
+.saiap-wizard__radio-option input[type="radio"] {
+	margin-top: 3px;
+	flex-shrink: 0;
+}
+
+.saiap-wizard__radio-option input[type="radio"]:checked + .saiap-wizard__radio-label {
+	color: #1e1e1e;
+}
+
+.saiap-wizard__radio-option:has(input[type="radio"]:checked) {
+	border-color: #2563eb;
+	background-color: #eff6ff;
+}
+
+.saiap-wizard__radio-label {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: 14px;
+	color: #374151;
+}
+
+.saiap-wizard__radio-label strong {
+	font-weight: 600;
+	color: #1e1e1e;
+}
+
+.saiap-wizard__radio-help {
+	font-size: 13px;
+	color: #64748b;
+	line-height: 1.4;
+}
+
+.saiap-wizard__help-text {
+	font-size: 13px;
+	color: #64748b;
+	margin: 10px 0 0;
+	line-height: 1.4;
+}
+
 .saiap-wizard__input,
 .saiap-wizard__textarea {
 	width: 100%;

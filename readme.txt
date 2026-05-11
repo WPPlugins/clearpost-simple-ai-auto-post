@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai, ai content generator, ai blog writer, auto blogging, chatgpt
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.39
+Stable tag: 2.0.43
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -248,6 +248,14 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.43 =
+* Improved: post-review notifications now arrive as a single ranked daily digest instead of per-post emails. Better deliverability, less inbox noise.
+
+= 2.0.42 =
+* New: Search performance dashboard — see real clicks and impressions the moment you connect Google Search Console (Premium).
+* Improved: Reliable post delivery on every host. Scheduled posts arrive on time even on Cloudflare, SiteGround, and LiteSpeed setups.
+* Bug fixes and polish.
 
 = 2.0.39 =
 * Routes upgrade checkout through the backend so affiliate referrals (PromoteKit) are credited on conversion.

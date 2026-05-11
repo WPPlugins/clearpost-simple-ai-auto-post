@@ -664,8 +664,19 @@ function saiap_do_generate_scheduled_post() {
                         $email_payload = apply_filters( 'saiap_scheduler_notification_email', $email_payload, $post_id, $prompt );
 
                         if ( ! empty( $email_payload['recipients'] ) && ! empty( $email_payload['subject'] ) && isset( $email_payload['body'] ) ) {
-                            // Send the email (one message, multiple recipients)
-                            wp_mail( (array) $email_payload['recipients'], (string) $email_payload['subject'], (string) $email_payload['body'], (array) ( $email_payload['headers'] ?? array() ) );
+                            // Per-post notifications via wp_mail() are disabled by default. The
+                            // backend now ships a Resend-backed digest path (one ranked email
+                            // per site per day, authenticated, logged, much higher
+                            // deliverability) — see wp-autopost-premium ResendService::
+                            // sendPostReviewDigest. Two notification paths firing in parallel
+                            // produces duplicate inbox noise, so we gate the legacy wp_mail()
+                            // path behind an opt-in option that defaults to false. Anyone who
+                            // has a working SMTP plugin and wants the per-post cadence back can
+                            // run update_option('saiap_notify_via_wp_mail', true).
+                            if ( get_option( 'saiap_notify_via_wp_mail', false ) ) {
+                                // Send the email (one message, multiple recipients)
+                                wp_mail( (array) $email_payload['recipients'], (string) $email_payload['subject'], (string) $email_payload['body'], (array) ( $email_payload['headers'] ?? array() ) );
+                            }
                         }
                     }
                 }
