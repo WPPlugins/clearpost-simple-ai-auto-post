@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai, ai content generator, ai blog writer, auto blogging, chatgpt
 Requires at least: 5.0
 Tested up to: 6.9
-Stable tag: 2.0.44
+Stable tag: 2.0.45
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -248,6 +248,9 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.45 =
+* Bug fixes and polish.
 
 = 2.0.44 =
 * Updated: default OpenAI model is now GPT-5.4.

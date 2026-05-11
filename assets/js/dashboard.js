@@ -87,6 +87,11 @@
     $(document).on('click', '.saiap-review-btn-leave-review', handleReviewClick);
     $(document).on('click', '.saiap-review-dismiss-permanent', handleReviewDismissPermanent);
     $(document).on('click', '.saiap-review-dismiss-temp', handleReviewDismissTemp);
+    // Treat X/backdrop close on the review modal as a temp dismiss so the
+    // server records 'dismissed_temp'; otherwise the modal re-shows on every
+    // page load (saiap_should_show_review_modal returns true while status is
+    // empty). Generic closeModal still fires too and hides the DOM.
+    $(document).on('click', '#saiap-review-modal .saiap-modal__close, #saiap-review-modal .saiap-modal__backdrop', handleReviewDismissTemp);
     $(document).on('click', '.saiap-review-btn-send-feedback', handleReviewSendFeedback);
     $(document).on('click', '.saiap-review-btn-close', closeReviewModal);
 
