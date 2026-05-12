@@ -138,6 +138,13 @@ function saiap_is_setup_in_progress() {
 	if ( ! $setup_triggered_at ) {
 		return false;
 	}
+	// Once the first post has been delivered we consider setup done, regardless
+	// of whether the JS-side clearSetupFlag AJAX ever landed. Without this guard
+	// the dashboard re-entered the polling loop on every page load and
+	// openFirstPostModal popped the calendar modal each visit.
+	if ( get_option( 'saiap_first_post_created', 0 ) ) {
+		return false;
+	}
 	$time_elapsed = time() - (int) $setup_triggered_at;
 	return $time_elapsed < ( 15 * MINUTE_IN_SECONDS );
 }
@@ -1229,9 +1236,9 @@ function saiap_render_seo_calendar( $variant ) {
 	$is_locked       = ( 'locked' === $variant );
 	$trial_day_limit = 7; // Days visible during trial before lock.
 
-	// Check if setup was recently triggered (within last 15 minutes).
-	$setup_triggered   = get_option( 'saiap_setup_triggered_at', 0 );
-	$is_setup_running  = $setup_triggered && ( time() - $setup_triggered ) < ( 15 * MINUTE_IN_SECONDS );
+	// Check if setup is still running. Route through the helper so the
+	// first_post_created short-circuit also applies here.
+	$is_setup_running = saiap_is_setup_in_progress();
 
 	?>
 	<div class="saiap-seo-calendar <?php echo $is_locked ? 'saiap-seo-calendar--locked' : ''; ?>" 
