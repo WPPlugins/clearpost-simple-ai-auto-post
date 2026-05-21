@@ -2429,8 +2429,21 @@
    *
    * Called when user clicks Skip on the GSC interstitial, or when returning
    * from GSC OAuth as a new user (setup hasn't run yet).
+   *
+   * Idempotent: multiple code paths in initGscOnboarding can call this on the
+   * same page load (Skip click, GSC-already-connected fetch, auto-trigger flag).
+   * The module-local guard ensures only the first invocation fires the AJAX
+   * call; the others run their callbacks directly so post-trigger UI still
+   * advances. Without this, two AJAX calls race past the PHP/backend dedup
+   * guards and produce duplicate setup runs (FK violations, 60-item calendars).
    */
+  var saiapSetupTriggerFired = false;
   function triggerSetupAjax(callback) {
+    if (saiapSetupTriggerFired) {
+      if (typeof callback === 'function') callback();
+      return;
+    }
+    saiapSetupTriggerFired = true;
     $.ajax({
       url: ajaxurl,
       type: 'POST',
