@@ -198,6 +198,29 @@ function saiap_register_image_routes() {
 			),
 		)
 	);
+
+	// GET /posts/{id}/image-agent-credentials
+	// Returns fresh HMAC credentials so the backend can run image agent on an
+	// existing post on demand (e.g. retroactive fix, admin tooling).
+	// Authenticated via X-License-Key header — same as insert-post endpoint.
+	register_rest_route(
+		'simple-ai-auto-post/v1',
+		'/posts/(?P<id>\d+)/image-agent-credentials',
+		array(
+			'methods'             => 'GET',
+			'callback'            => 'saiap_handle_get_image_agent_credentials',
+			'permission_callback' => 'saiap_verify_insert_post_permission', // reuse license-key check
+			'args'                => array(
+				'id' => array(
+					'required'          => true,
+					'type'              => 'integer',
+					'validate_callback' => function ( $value ) {
+						return is_numeric( $value ) && $value > 0;
+					},
+				),
+			),
+		)
+	);
 }
 add_action( 'rest_api_init', 'saiap_register_image_routes' );
 
@@ -917,6 +940,36 @@ function saiap_inline_images_hmac_secret() {
 // =============================================================================
 // Image Agent HMAC Authentication (30-minute validity)
 // =============================================================================
+
+/**
+ * Handle GET /posts/{id}/image-agent-credentials
+ *
+ * Returns fresh HMAC credentials for an existing post so the backend can run
+ * image agent on demand without a content-generation session. Used by the
+ * admin endpoint for retroactive image insertion.
+ *
+ * @param WP_REST_Request $request Request object.
+ * @return WP_REST_Response|WP_Error
+ */
+function saiap_handle_get_image_agent_credentials( WP_REST_Request $request ) {
+	$post_id = absint( $request->get_param( 'id' ) );
+	$post    = get_post( $post_id );
+
+	if ( ! $post ) {
+		return new WP_Error( 'post_not_found', 'Post not found', array( 'status' => 404 ) );
+	}
+
+	$hmac = saiap_generate_image_agent_hmac( $post_id );
+
+	return rest_ensure_response(
+		array(
+			'post_id'    => $post_id,
+			'wp_rest_url' => rest_url( 'simple-ai-auto-post/v1' ),
+			'timestamp'  => $hmac['timestamp'],
+			'token'      => $hmac['token'],
+		)
+	);
+}
 
 /**
  * Get secret used for image agent HMAC.

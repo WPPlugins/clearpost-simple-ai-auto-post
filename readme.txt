@@ -1,9 +1,9 @@
 === ClearPost – AI Blog Post Generator & Automated SEO Content Writer for WordPress ===
 Contributors: purposego
 Tags: ai, ai content generator, ai blog writer, auto blogging, chatgpt
-Requires at least: 5.0
+Requires at least: 5.3.1
 Tested up to: 7.0
-Stable tag: 2.0.47
+Stable tag: 2.0.51
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -248,6 +248,18 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.51 =
+* Bug fixes and polish.
+
+= 2.0.50 =
+* Bug fixes and polish.
+
+= 2.0.49 =
+* Bug fixes and polish.
+
+= 2.0.48 =
+* Internal: plugin reports its own deactivation to our backend so we can tell manual deactivation apart from WordPress fatal-error auto-deactivation. No user-facing change.
 
 = 2.0.47 =
 * Bug fixes and polish.

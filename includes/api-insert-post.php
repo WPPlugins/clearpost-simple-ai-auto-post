@@ -173,14 +173,27 @@ function saiap_handle_insert_post( $request ) {
 		);
 		if ( ! empty( $existing_pulled ) ) {
 			$existing_id = (int) $existing_pulled[0];
+			// Return image_agent_credentials even for already-delivered posts so the
+			// cron can still run the image agent. Plugin pull often wins the push race
+			// on active sites, and without credentials the image agent never fires.
+			$already_delivered_credentials = null;
+			if ( ! empty( $session_id ) && function_exists( 'saiap_generate_image_agent_hmac' ) ) {
+				$hmac                          = saiap_generate_image_agent_hmac( $existing_id );
+				$already_delivered_credentials = array(
+					'wp_rest_url' => rest_url( 'simple-ai-auto-post/v1' ),
+					'timestamp'   => $hmac['timestamp'],
+					'token'       => $hmac['token'],
+				);
+			}
 			return rest_ensure_response(
 				array(
-					'success'           => true,
-					'post_id'           => $existing_id,
-					'post_status'       => get_post_status( $existing_id ),
-					'already_delivered' => true,
-					'edit_url'          => get_edit_post_link( $existing_id, '' ),
-					'permalink'         => get_permalink( $existing_id ),
+					'success'                 => true,
+					'post_id'                 => $existing_id,
+					'post_status'             => get_post_status( $existing_id ),
+					'already_delivered'       => true,
+					'edit_url'                => get_edit_post_link( $existing_id, '' ),
+					'permalink'               => get_permalink( $existing_id ),
+					'image_agent_credentials' => $already_delivered_credentials,
 				)
 			);
 		}
