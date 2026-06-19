@@ -3,7 +3,7 @@
 Plugin Name: ClearPost - AI Content Generator & SEO Agent
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 2.0.51
+Version: 2.0.52
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,7 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '2.0.51' );
+define( 'SAIAP_VERSION', '2.0.52' );
 
 // Path to the main plugin file (used by includes/ modules that need to register
 // activation/deactivation hooks).
@@ -248,6 +248,9 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/api-insert-post.php';
 
 // Include automatedtaxonomy functionality
 require_once plugin_dir_path( __FILE__ ) . 'includes/taxonomy.php';
+
+// Include taxonomy admin REST endpoints (audit + merge) for backend consolidation tool.
+require_once plugin_dir_path( __FILE__ ) . 'includes/api-taxonomy-admin.php';
 
 // Include images functionality (image search/select)
 require_once plugin_dir_path( __FILE__ ) . 'includes/images.php';

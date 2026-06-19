@@ -39,6 +39,11 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 	$errors = array();
 	$all_term_ids = array();
 
+	// When false (default), the AI taxonomy flow can only assign existing terms;
+	// it never creates new ones. Prevents the singleton-tag sprawl that produces
+	// thin archive pages.
+	$allow_create = (bool) get_option( 'saiap_allow_ai_create_terms', false );
+
 	if ( ! empty( $taxonomy_suggestions ) && is_array( $taxonomy_suggestions ) ) {
 		foreach ( $taxonomy_suggestions as $tax_slug => $terms ) {
             
@@ -72,9 +77,22 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 
                     
 					
-					// Check if term exists by name
+					// Check if term exists by name (exact match).
 					$existing_term = get_term_by( 'name', $term_name, $tax_slug );
+					// Backstop: try slug match in case the model paraphrased
+					// case/punctuation ("Family Law" → "family-law" slug).
+					if ( ! $existing_term && ! empty( $term_slug ) ) {
+						$existing_term = get_term_by( 'slug', $term_slug, $tax_slug );
+					}
 					if ( ! $existing_term ) {
+						$existing_term = get_term_by( 'slug', sanitize_title( $term_name ), $tax_slug );
+					}
+					if ( ! $existing_term ) {
+						if ( ! $allow_create ) {
+							// Setting off (default): silently skip rather than create
+							// a singleton tag/category. Customer controls vocabulary.
+							continue;
+						}
 						// Create new term
 						$term_args = array();
 						if ( $taxonomy_obj->hierarchical && $suggested_parent > 0 ) {
@@ -84,7 +102,7 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
                                 $term_args['parent'] = $actual_parent_id;
                             }
 						}
-						
+
 						$term_result = wp_insert_term( $term_name, $tax_slug, $term_args );
                         if ( ! is_wp_error( $term_result ) ) {
 							$actual_term_id = $term_result['term_id'];
@@ -238,14 +256,36 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	$license_key = get_option( 'saiap_license_key' );
 	$domain = saiap_get_server_host();
 
-	// Get all available taxonomies for the post type to send to the AI
+	// Get all available taxonomies for the post type to send to the AI.
+	// Also include the site's existing terms so the AI classifies into them
+	// instead of inventing fresh variants ("Family Law" vs "family law").
 	$post_type = get_post_type( $post );
 	$all_taxonomies = get_object_taxonomies( $post_type, 'objects' );
 	$available_taxonomies = array();
 	foreach ( $all_taxonomies as $slug => $tax ) {
+		$existing_terms = get_terms(
+			array(
+				'taxonomy'   => $slug,
+				'hide_empty' => false,
+				'number'     => 200,
+				'orderby'    => 'count',
+				'order'      => 'DESC',
+			)
+		);
+		$term_list = array();
+		if ( ! is_wp_error( $existing_terms ) ) {
+			foreach ( $existing_terms as $t ) {
+				$term_list[] = array(
+					'name'  => $t->name,
+					'slug'  => $t->slug,
+					'count' => (int) $t->count,
+				);
+			}
+		}
 		$available_taxonomies[ $slug ] = array(
-			'label'        => $tax->label,
-			'hierarchical' => $tax->hierarchical,
+			'label'          => $tax->label,
+			'hierarchical'   => $tax->hierarchical,
+			'existing_terms' => $term_list,
 		);
 	}
 

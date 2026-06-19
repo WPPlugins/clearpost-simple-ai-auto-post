@@ -61,8 +61,9 @@ function saiap_do_pull_pending_posts() {
 			'timeout' => 30,
 			'body'    => wp_json_encode(
 				array(
-					'domain'      => $domain,
-					'license_key' => $license_key,
+					'domain'         => $domain,
+					'license_key'    => $license_key,
+					'plugin_version' => defined( 'SAIAP_VERSION' ) ? SAIAP_VERSION : null,
 				)
 			),
 			'headers' => array(
@@ -269,8 +270,9 @@ function saiap_ajax_pull_pending_posts_now() {
 			'timeout' => 30,
 			'body'    => wp_json_encode(
 				array(
-					'domain'      => $domain,
-					'license_key' => $license_key,
+					'domain'         => $domain,
+					'license_key'    => $license_key,
+					'plugin_version' => defined( 'SAIAP_VERSION' ) ? SAIAP_VERSION : null,
 				)
 			),
 			'headers' => array( 'Content-Type' => 'application/json' ),

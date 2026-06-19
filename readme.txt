@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai, ai content generator, ai blog writer, auto blogging, chatgpt
 Requires at least: 5.3.1
 Tested up to: 7.0
-Stable tag: 2.0.51
+Stable tag: 2.0.52
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -248,6 +248,9 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.52 =
+* New "Categories & Tags" setting lets you control whether the AI can create new categories and tags, or pick from the ones you've set up. Defaults to your existing taxonomy.
 
 = 2.0.51 =
 * Bug fixes and polish.

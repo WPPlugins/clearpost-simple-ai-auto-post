@@ -600,8 +600,9 @@ function saiap_validate_premium_access() {
 			'timeout' => 30,
 			'body'    => wp_json_encode(
 				array(
-					'domain'      => $domain,
-					'license_key' => $license_key,
+					'domain'         => $domain,
+					'license_key'    => $license_key,
+					'plugin_version' => defined( 'SAIAP_VERSION' ) ? SAIAP_VERSION : null,
 				)
 			),
 			'headers' => array(

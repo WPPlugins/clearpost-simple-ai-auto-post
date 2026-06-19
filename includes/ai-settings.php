@@ -125,6 +125,26 @@ function saiap_save_notifications_callback() {
 add_action( 'wp_ajax_saiap_save_notifications', 'saiap_save_notifications_callback' );
 
 /**
+ * AJAX callback for saving the AI-can-create-terms taxonomy setting.
+ */
+function saiap_save_taxonomy_settings_callback() {
+	if ( ! isset( $_POST['saiap_taxonomy_settings_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['saiap_taxonomy_settings_nonce'] ) ), 'saiap_save_taxonomy_settings_action' ) ) {
+		wp_send_json_error( __( 'Security check failed', 'clearpost-simple-ai-auto-post' ) );
+	}
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( __( 'Unauthorized', 'clearpost-simple-ai-auto-post' ) );
+	}
+
+	$allow_create = isset( $_POST['saiap_allow_ai_create_terms'] ) && '1' === sanitize_text_field( wp_unslash( $_POST['saiap_allow_ai_create_terms'] ) );
+	update_option( 'saiap_allow_ai_create_terms', $allow_create );
+
+	wp_send_json_success( array( 'message' => __( 'Taxonomy settings saved!', 'clearpost-simple-ai-auto-post' ) ) );
+}
+
+add_action( 'wp_ajax_saiap_save_taxonomy_settings', 'saiap_save_taxonomy_settings_callback' );
+
+/**
  * Render the Settings tab
  */
 function saiap_render_ai_settings_tab( $models = array() ) {
@@ -237,6 +257,36 @@ function saiap_render_ai_settings_tab( $models = array() ) {
 					</form>
 				</div>
 			</div>
+
+			<div class="col col-12">
+				<div class="card">
+					<h2 class="spacing-16-row"><?php esc_html_e( 'Categories &amp; Tags', 'clearpost-simple-ai-auto-post' ); ?></h2>
+					<p class="spacing-16-row"><?php esc_html_e( 'Control whether the AI can create new categories and tags, or only choose from the ones you\'ve already set up.', 'clearpost-simple-ai-auto-post' ); ?></p>
+
+					<form id="saiap-taxonomy-settings-form" method="post">
+						<?php wp_nonce_field( 'saiap_save_taxonomy_settings_action', 'saiap_taxonomy_settings_nonce' ); ?>
+
+						<div class="spacing-16-row">
+							<label for="saiap_allow_ai_create_terms" class="body-text">
+								<input type="checkbox" id="saiap_allow_ai_create_terms" name="saiap_allow_ai_create_terms" value="1" <?php checked( (bool) get_option( 'saiap_allow_ai_create_terms', false ), true ); ?> />
+								<?php esc_html_e( 'Allow AI to create new categories and tags', 'clearpost-simple-ai-auto-post' ); ?>
+							</label>
+							<p class="small-text">
+								<?php esc_html_e( 'When off (recommended), posts are tagged only with the categories and tags that already exist on your site. This prevents thin archive pages that hurt SEO. To use this mode, add the categories and tags you want under Posts → Categories and Posts → Tags first, then the AI will choose from your taxonomy.', 'clearpost-simple-ai-auto-post' ); ?>
+							</p>
+						</div>
+
+						<div class="spacing-24 text-align-center">
+							<button type="button" id="saiap-save-taxonomy-settings" class="primary-button" onclick="saveTaxonomySettings()">
+								<?php esc_html_e( 'Save Settings', 'clearpost-simple-ai-auto-post' ); ?>
+							</button>
+						</div>
+
+						<div id="taxonomy-settings-message" class="spacing-16" style="display: none;"></div>
+					</form>
+				</div>
+			</div>
+
 			<?php saiap_render_gsc_settings(); ?>
 		</div>
 	</div>

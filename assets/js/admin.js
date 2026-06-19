@@ -380,6 +380,56 @@ jQuery(document).ready(function($) {
         }
     }
 
+    window.saveTaxonomySettings = function() {
+        var form = document.getElementById('saiap-taxonomy-settings-form');
+        var btn = document.getElementById('saiap-save-taxonomy-settings');
+
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+        }
+
+        var formData = new FormData(form);
+        formData.append('action', 'saiap_save_taxonomy_settings');
+
+        $.ajax({
+            url: ajaxurl,
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function(response) {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Save Settings';
+                }
+                var messageType = response.success ? 'success' : 'error';
+                var message = response.success
+                    ? (response.data?.message || 'Settings saved.')
+                    : (response.data || 'Error saving settings.');
+                showTaxonomyMessage(messageType, message);
+            },
+            error: function() {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Save Settings';
+                }
+                showTaxonomyMessage('error', 'Server error occurred. Please try again later.');
+            }
+        });
+    };
+
+    function showTaxonomyMessage(type, message) {
+        var msgElem = document.getElementById('taxonomy-settings-message');
+        if (msgElem) {
+            msgElem.innerHTML = '<div class="notice notice-' + type + ' inline"><p>' + message + '</p></div>';
+            msgElem.style.display = 'block';
+            setTimeout(function() {
+                msgElem.style.display = 'none';
+            }, 5000);
+        }
+    }
+
     // Tracking consent notice handlers
     $('#saiap-tracking-allow').on('click', function() {
         $.post(ajaxurl, {
