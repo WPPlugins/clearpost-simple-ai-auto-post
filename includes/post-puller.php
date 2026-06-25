@@ -129,6 +129,9 @@ function saiap_insert_pulled_post( $item, $domain, $license_key ) {
 	$title            = isset( $item['title'] ) ? sanitize_text_field( $item['title'] ) : '';
 	$content          = isset( $item['content'] ) ? $item['content'] : '';
 	$scheduled_for    = isset( $item['scheduledFor'] ) ? sanitize_text_field( $item['scheduledFor'] ) : '';
+	$meta_description = isset( $item['metaDescription'] ) ? sanitize_textarea_field( $item['metaDescription'] ) : '';
+	$focus_keyword    = isset( $item['focusKeyword'] ) ? sanitize_text_field( $item['focusKeyword'] ) : '';
+	$excerpt          = isset( $item['excerpt'] ) ? sanitize_textarea_field( $item['excerpt'] ) : '';
 
 	if ( empty( $calendar_item_id ) || empty( $content ) ) {
 		return 'error';
@@ -179,6 +182,10 @@ function saiap_insert_pulled_post( $item, $domain, $license_key ) {
 		),
 	);
 
+	if ( ! empty( $excerpt ) ) {
+		$postarr['post_excerpt'] = $excerpt;
+	}
+
 	$post_id = wp_insert_post( $postarr, true );
 	if ( is_wp_error( $post_id ) || ! $post_id ) {
 		error_log( '[saiap_post_puller] wp_insert_post failed for calendar_item ' . $calendar_item_id );
@@ -191,6 +198,14 @@ function saiap_insert_pulled_post( $item, $domain, $license_key ) {
 	// corrupt the JSON. This matches api-insert-post.php's behavior.
 	if ( ! empty( $item['faqSchema'] ) ) {
 		update_post_meta( $post_id, '_clearpost_faq_schema', $item['faqSchema'] );
+	}
+
+	// SEO fields — route through the shared dispatcher so detection
+	// (Yoast / Rank Math / AIOSEO / none) + primary_category + durable
+	// _clearpost_* backup keys are handled identically to the push path.
+	// Defined in api-insert-post.php which loads before this file.
+	if ( function_exists( 'saiap_apply_seo_meta' ) ) {
+		saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword );
 	}
 
 	// Report back so the backend marks the calendar row as delivered (sets wp_post_id).

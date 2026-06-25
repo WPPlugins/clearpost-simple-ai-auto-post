@@ -633,50 +633,24 @@ function saiap_render_edit_with_ai_tab() {
 	<div class="container">
 		<div class="row">
 			<div class="col col-12">
-				<div class="card spacing-24 text-align-center">
-					<h2><?php esc_html_e( 'Edit Posts with AI While You Write', 'clearpost-simple-ai-auto-post' ); ?></h2>
-					
-					<p class="body-text spacing-16">
-						<?php esc_html_e( 'Get instant AI assistance while editing any post or page. Ask the AI to improve your content, fix grammar, adjust tone, or make any changes - all without leaving the editor.', 'clearpost-simple-ai-auto-post' ); ?>
+				<div class="card spacing-24">
+					<h2><?php esc_html_e( 'Edit with AI in the Editor', 'clearpost-simple-ai-auto-post' ); ?></h2>
+					<p class="body-text" style="margin-bottom: 12px;">
+						<?php esc_html_e( 'Open any post, click the AI chat icon in the sidebar, and ask it to improve, rewrite, expand, or fix your content.', 'clearpost-simple-ai-auto-post' ); ?>
 					</p>
-					<div class="spacing-16">
-						<h3><?php esc_html_e( 'How to Use:', 'clearpost-simple-ai-auto-post' ); ?></h3>
-						<ol class="saiap-instructions-list">
-							<li><?php esc_html_e( 'Open any post or page in the WordPress editor', 'clearpost-simple-ai-auto-post' ); ?></li>
-							<li><?php esc_html_e( 'Click the AI chat icon in the editor sidebar', 'clearpost-simple-ai-auto-post' ); ?></li>
-							<li><?php esc_html_e( 'Type your request (e.g., "Make this more engaging" or "Fix grammar errors")', 'clearpost-simple-ai-auto-post' ); ?></li>
-							<li><?php esc_html_e( 'Watch as AI instantly updates your content', 'clearpost-simple-ai-auto-post' ); ?></li>
-						</ol>
-					</div>
-
-					<div class="spacing-16">
-						<h3><?php esc_html_e( 'Perfect for:', 'clearpost-simple-ai-auto-post' ); ?></h3>
-						<div class="saiap-features-grid">
-							<div class="saiap-feature-card">
-								<strong><?php esc_html_e( 'Quick Improvements', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
-								<span class="small-text"><?php esc_html_e( 'Polish your writing instantly', 'clearpost-simple-ai-auto-post' ); ?></span>
-							</div>
-							<div class="saiap-feature-card">
-								<strong><?php esc_html_e( 'Tone Adjustments', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
-								<span class="small-text"><?php esc_html_e( 'Make content more professional or casual', 'clearpost-simple-ai-auto-post' ); ?></span>
-							</div>
-							<div class="saiap-feature-card">
-								<strong><?php esc_html_e( 'Content Expansion', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
-								<span class="small-text"><?php esc_html_e( 'Add details or examples', 'clearpost-simple-ai-auto-post' ); ?></span>
-							</div>
-							<div class="saiap-feature-card">
-								<strong><?php esc_html_e( 'Grammar & Style', 'clearpost-simple-ai-auto-post' ); ?></strong><br>
-								<span class="small-text"><?php esc_html_e( 'Fix errors and improve flow', 'clearpost-simple-ai-auto-post' ); ?></span>
-							</div>
-						</div>
-					</div>
-
-					<div class="spacing-24">
-						<button type="button" class="primary-button" onclick="window.open('<?php echo esc_url( admin_url( 'post-new.php' ) ); ?>', '_blank');">
-							<?php esc_html_e( 'Try It Now - Create New Post', 'clearpost-simple-ai-auto-post' ); ?>
-						</button>
-					</div>
+					<button type="button" class="primary-button" onclick="window.open('<?php echo esc_url( admin_url( 'post-new.php' ) ); ?>', '_blank');">
+						<?php esc_html_e( 'Try It Now', 'clearpost-simple-ai-auto-post' ); ?>
+					</button>
 				</div>
+			</div>
+		</div>
+		<div class="row">
+			<div class="col col-12">
+				<?php
+				if ( function_exists( 'saiap_render_mcp_card' ) ) {
+					saiap_render_mcp_card();
+				}
+				?>
 			</div>
 		</div>
 	</div>

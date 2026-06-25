@@ -1,9 +1,9 @@
-=== ClearPost – AI Blog Post Generator & Automated SEO Content Writer for WordPress ===
+=== ClearPost - AI Content Generator & SEO Agent ===
 Contributors: purposego
 Tags: ai, ai content generator, ai blog writer, auto blogging, chatgpt
 Requires at least: 5.3.1
 Tested up to: 7.0
-Stable tag: 2.0.52
+Stable tag: 2.0.58
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -46,6 +46,17 @@ ClearPost replaces expensive agencies and tools with a single, end-to-end AI con
 * **Choose your post type** - generate posts of any kind, even custom post types
 * **Always in control** - new posts generate in draft mode, you approve every post before it goes live
 * **Embed a link in each post** - the AI can put links in ACF fields too, perfect for directories
+* **New! Connect AI assistants (MCP)** - built-in MCP server lets Claude, Cursor, and other AI agents manage your ClearPost content
+
+= Connect AI Assistants (MCP) =
+
+ClearPost ships a built-in MCP (Model Context Protocol) server, so AI assistants like Claude Desktop, Claude Code, and Cursor can work with your content directly. No extra plugin needed. On WordPress 6.9+ your site exposes ClearPost tools to any MCP client:
+
+* List and read your generated posts, including target keywords and generation metadata
+* Update posts and run safe bulk find-and-replace across your content (with dry-run preview)
+* Ask "how is my latest post doing in Google?" and get real Search Console clicks, impressions, and position (premium)
+
+Authentication uses WordPress Application Passwords — revocable per client, and every tool respects your WordPress user permissions. Find your endpoint and setup snippet on the ClearPost dashboard under "AI Assistants (MCP)".
 
 = Premium Version Features (7-Day Free Trial) =
 
@@ -249,6 +260,16 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 
 == Changelog ==
 
+= 2.0.58 =
+* **Chat with ClearPost from Claude or ChatGPT** — built-in MCP server lets Claude, ChatGPT, Cursor, and other MCP clients list, read, and update your posts directly.
+* **SEO plugin integrations** — Yoast SEO, Rank Math, and AIOSEO are now first-class. ClearPost detects which one is active and fills the meta description, focus keyword, excerpt, and primary category on every generated post.
+
+= 2.0.54 =
+* Auto-fill Yoast SEO, Rank Math, and AIOSEO fields on every generated post: meta description, focus keyphrase, excerpt, and primary category. Detects which SEO plugin is active on your site and writes to the right keys, so no more empty SEO panels.
+
+= 2.0.53 =
+* The "enjoying ClearPost?" review prompt now appears as a dismissible admin notice on the WordPress dashboard and posts list. Asks from the first published post, celebrates milestones (5, 10, 25, 50+). "Maybe later" snoozes for 30 days; "Don't ask again" hides permanently. Only shows while posts are actively publishing (7-day freshness gate).
+
 = 2.0.52 =
 * New "Categories & Tags" setting lets you control whether the AI can create new categories and tags, or pick from the ones you've set up. Defaults to your existing taxonomy.
 
@@ -259,7 +280,7 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * Bug fixes and polish.
 
 = 2.0.49 =
-* Bug fixes and polish.
+* New: built-in MCP server — connect Claude, Cursor, and other AI assistants to list, update, and bulk-edit your ClearPost posts and read Google Search Console performance per post (WordPress 6.9+, PHP 7.4+). Setup card on the ClearPost dashboard.
 
 = 2.0.48 =
 * Internal: plugin reports its own deactivation to our backend so we can tell manual deactivation apart from WordPress fatal-error auto-deactivation. No user-facing change.

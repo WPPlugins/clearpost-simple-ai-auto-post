@@ -3,7 +3,7 @@
 Plugin Name: ClearPost - AI Content Generator & SEO Agent
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 2.0.52
+Version: 2.0.58
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,7 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '2.0.52' );
+define( 'SAIAP_VERSION', '2.0.58' );
 
 // Path to the main plugin file (used by includes/ modules that need to register
 // activation/deactivation hooks).
@@ -246,6 +246,10 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/cron-trigger.php';
 // Include insert post REST endpoint for backend push generation
 require_once plugin_dir_path( __FILE__ ) . 'includes/api-insert-post.php';
 
+// Include SEO meta REST endpoints for agent-driven edits on existing posts.
+// Depends on saiap_apply_seo_meta() defined in api-insert-post.php above.
+require_once plugin_dir_path( __FILE__ ) . 'includes/api-seo-meta.php';
+
 // Include automatedtaxonomy functionality
 require_once plugin_dir_path( __FILE__ ) . 'includes/taxonomy.php';
 
@@ -264,6 +268,9 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/seo-agent-chat.php';
 // Include review prompt (sentiment gate + persistent nudge).
 require_once plugin_dir_path( __FILE__ ) . 'includes/review-prompt.php';
 
+// Include Trial Setup Stream (live narration during automated setup).
+require_once plugin_dir_path( __FILE__ ) . 'includes/setup-stream.php';
+
 // Include global admin banner (shows on ALL admin pages)
 require_once plugin_dir_path( __FILE__ ) . 'includes/global-banner.php';
 
@@ -275,6 +282,15 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/post-puller.php';
 // Deactivation reporter — POSTs a single best-effort signal when the plugin
 // is manually deactivated from wp-admin. See file header for the why.
 require_once plugin_dir_path( __FILE__ ) . 'includes/deactivation-hook.php';
+
+// MCP — bundled abilities-api loader + adapter boot, and the ability registrations
+// that expose ClearPost as MCP tools at /wp-json/clearpost/mcp.
+// mcp-server.php must load first because it boots the adapter and provides
+// saiap_mcp_server_supported(); mcp-abilities.php registers tools that the
+// adapter exposes.
+require_once plugin_dir_path( __FILE__ ) . 'includes/mcp-server.php';
+require_once plugin_dir_path( __FILE__ ) . 'includes/mcp-abilities.php';
+
 
 /**
  * Add custom action links to the plugins page row.

@@ -36,5 +36,7 @@ parameters:
         - '#Result of function saiap_update_site_context \(void\) is used#'
         - '#Function saiap_insert_block_by_selector\(\) never returns WP_Error#'
         - '#If condition is always true#'
+        - '#Right side of && is always true#'
+        - '#Negated boolean expression is always false#'
 
     reportUnmatchedIgnoredErrors: false

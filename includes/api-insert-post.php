@@ -7,6 +7,7 @@
  *
  * @package Simple_Ai_Auto_Post
  * @since 2.1.0
+ * @cache-bust 2026-06-25T14:35 (force opcache reload after detection-order fix)
  */
 
 // If this file is called directly, abort.
@@ -84,6 +85,24 @@ function saiap_register_insert_post_route() {
 					'type'     => 'string',
 					'default'  => '',
 				),
+				'excerpt'          => array(
+					'required'          => false,
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_textarea_field',
+				),
+				'meta_description' => array(
+					'required'          => false,
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_textarea_field',
+				),
+				'focus_keyword'    => array(
+					'required'          => false,
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_text_field',
+				),
 			),
 		)
 	);
@@ -139,16 +158,19 @@ function saiap_verify_insert_post_permission( $request ) {
  * @return WP_REST_Response|WP_Error The response.
  */
 function saiap_handle_insert_post( $request ) {
-	$title      = $request->get_param( 'title' );
-	$content    = $request->get_param( 'content' );
-	$status     = $request->get_param( 'status' );
-	$categories = $request->get_param( 'categories' );
-	$tags       = $request->get_param( 'tags' );
-	$meta       = $request->get_param( 'meta' );
-	$link       = $request->get_param( 'link' );
-	$link_title = $request->get_param( 'link_title' );
-	$session_id = $request->get_param( 'session_id' );
-	$faq_schema = $request->get_param( 'faq_schema' );
+	$title            = $request->get_param( 'title' );
+	$content          = $request->get_param( 'content' );
+	$status           = $request->get_param( 'status' );
+	$categories       = $request->get_param( 'categories' );
+	$tags             = $request->get_param( 'tags' );
+	$meta             = $request->get_param( 'meta' );
+	$link             = $request->get_param( 'link' );
+	$link_title       = $request->get_param( 'link_title' );
+	$session_id       = $request->get_param( 'session_id' );
+	$faq_schema       = $request->get_param( 'faq_schema' );
+	$excerpt          = $request->get_param( 'excerpt' );
+	$meta_description = $request->get_param( 'meta_description' );
+	$focus_keyword    = $request->get_param( 'focus_keyword' );
 
 	// Dedup against the plugin pull path (FIX-PluginPullsContent). When backend
 	// push and plugin pull race within the claim TTL window, both paths can try
@@ -260,6 +282,10 @@ function saiap_handle_insert_post( $request ) {
 		'post_author'  => get_option( 'saiap_post_author', 1 ),
 	);
 
+	if ( ! empty( $excerpt ) ) {
+		$post_data['post_excerpt'] = $excerpt;
+	}
+
 	// Set categories if provided.
 	if ( ! empty( $category_ids ) ) {
 		$post_data['post_category'] = $category_ids;
@@ -330,6 +356,11 @@ function saiap_handle_insert_post( $request ) {
 	if ( ! empty( $faq_schema ) ) {
 		update_post_meta( $post_id, '_clearpost_faq_schema', $faq_schema );
 	}
+
+	// Map SEO fields into Yoast / RankMath meta keys, and set primary_category
+	// based on the final assigned taxonomy. Must run AFTER saiap_edit_post_taxonomy
+	// above so the category set is final.
+	saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword );
 
 	// Handle ACF link field if link provided.
 	if ( ! empty( $link ) ) {
@@ -440,3 +471,213 @@ function saiap_output_faq_schema() {
 	echo '<script type="application/ld+json">' . wp_json_encode( $decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
 }
 add_action( 'wp_head', 'saiap_output_faq_schema' );
+
+/**
+ * Detect the active SEO plugin on this site.
+ *
+ * Order matters: is_plugin_active is canonical and reflects WP's view of
+ * what's actually live right now. We check it first because aggressive
+ * opcache setups (e.g. Hostinger, some managed-WP hosts) can keep an SEO
+ * plugin's WPSEO_VERSION / RANK_MATH_VERSION / AIOSEO_VERSION constant
+ * defined for the PHP-FPM worker's lifetime even after the user deactivates
+ * (or deletes) the plugin from wp-admin. is_plugin_active queries the
+ * active_plugins option which updates immediately on deactivation, so it
+ * sees the truth.
+ *
+ * Constants are kept as a fallback for the mu-plugin loader case where
+ * the plugin loads outside the normal plugins.php lifecycle and
+ * is_plugin_active returns false even though the plugin code is running.
+ *
+ * Verified 2026-06-25 against clearpostplugin.com on Hostinger: after
+ * deleting Yoast, WPSEO_VERSION stayed defined across 10+ requests but
+ * is_plugin_active('wordpress-seo/wp-seo.php') correctly returned false.
+ *
+ * @return string 'yoast' | 'rankmath' | 'aioseo' | 'none'
+ */
+function saiap_detect_active_seo_plugin() {
+	if ( ! function_exists( 'is_plugin_active' ) ) {
+		include_once ABSPATH . 'wp-admin/includes/plugin.php';
+	}
+
+	if (
+		is_plugin_active( 'wordpress-seo/wp-seo.php' ) ||
+		is_plugin_active( 'wordpress-seo-premium/wp-seo-premium.php' )
+	) {
+		return 'yoast';
+	}
+
+	if (
+		is_plugin_active( 'seo-by-rank-math/rank-math.php' ) ||
+		is_plugin_active( 'seo-by-rank-math-pro/rank-math-pro.php' )
+	) {
+		return 'rankmath';
+	}
+
+	if (
+		is_plugin_active( 'all-in-one-seo-pack/all_in_one_seo_pack.php' ) ||
+		is_plugin_active( 'all-in-one-seo-pack-pro/all_in_one_seo_pack.php' )
+	) {
+		return 'aioseo';
+	}
+
+	// mu-plugin / custom-loader fallback. is_plugin_active won't return true
+	// for plugins loaded outside the regular plugins.php lifecycle, but their
+	// version constants will still be defined.
+	if ( defined( 'WPSEO_VERSION' ) ) {
+		return 'yoast';
+	}
+	if ( defined( 'RANK_MATH_VERSION' ) ) {
+		return 'rankmath';
+	}
+	if ( defined( 'AIOSEO_VERSION' ) || defined( 'AIOSEO_FILE' ) ) {
+		return 'aioseo';
+	}
+
+	return 'none';
+}
+
+/**
+ * Pick the primary category for a post.
+ *
+ * Strategy: first non-Uncategorized category currently assigned. Falls back to
+ * the first category if all assigned are Uncategorized.
+ *
+ * @param int $post_id Post ID.
+ * @return int Category term_id, or 0 if no categories assigned.
+ */
+function saiap_pick_primary_category_id( $post_id ) {
+	// Force 'fields' => 'ids' so we get int[]. Without it the stub is
+	// WP_Term[]|int[] which PHPStan rightly refuses to int-cast.
+	$cat_ids = wp_get_post_categories( $post_id, array( 'fields' => 'ids' ) );
+	if ( empty( $cat_ids ) || ! is_array( $cat_ids ) ) {
+		return 0;
+	}
+	$non_default = array_values(
+		array_filter(
+			$cat_ids,
+			function ( $id ) {
+				return (int) $id !== 1; // term_id=1 is the default Uncategorized.
+			}
+		)
+	);
+	if ( ! empty( $non_default ) ) {
+		return (int) $non_default[0];
+	}
+	return (int) $cat_ids[0];
+}
+
+/**
+ * Fill Yoast / RankMath SEO meta keys from backend-generated SEO copy, plus the
+ * primary category for posts in multiple categories.
+ *
+ * Always writes durable backup keys (_clearpost_meta_description,
+ * _clearpost_focus_keyword) so the data isn't lost if the customer switches
+ * SEO plugins later.
+ *
+ * Call AFTER any taxonomy reassignment so the category set is final.
+ *
+ * @param int      $post_id             Post ID.
+ * @param string   $meta_description    Meta description copy.
+ * @param string   $focus_keyword       Primary SEO keyword.
+ * @param int|null $primary_category_id Optional explicit primary category term_id.
+ *                                      If null, auto-picks first non-Uncategorized.
+ *                                      If 0, skips primary category write entirely.
+ */
+function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $primary_category_id = null ) {
+	if ( ! empty( $meta_description ) ) {
+		update_post_meta( $post_id, '_clearpost_meta_description', $meta_description );
+	}
+	if ( ! empty( $focus_keyword ) ) {
+		update_post_meta( $post_id, '_clearpost_focus_keyword', $focus_keyword );
+	}
+
+	if ( null === $primary_category_id ) {
+		$primary_category_id = saiap_pick_primary_category_id( $post_id );
+	}
+	$seo_plugin = saiap_detect_active_seo_plugin();
+
+	switch ( $seo_plugin ) {
+		case 'yoast':
+			if ( ! empty( $meta_description ) ) {
+				update_post_meta( $post_id, '_yoast_wpseo_metadesc', $meta_description );
+			}
+			if ( ! empty( $focus_keyword ) ) {
+				update_post_meta( $post_id, '_yoast_wpseo_focuskw', $focus_keyword );
+			}
+			if ( $primary_category_id > 0 ) {
+				update_post_meta( $post_id, '_yoast_wpseo_primary_category', $primary_category_id );
+			}
+			break;
+
+		case 'rankmath':
+			if ( ! empty( $meta_description ) ) {
+				update_post_meta( $post_id, 'rank_math_description', $meta_description );
+			}
+			if ( ! empty( $focus_keyword ) ) {
+				update_post_meta( $post_id, 'rank_math_focus_keyword', $focus_keyword );
+			}
+			if ( $primary_category_id > 0 ) {
+				update_post_meta( $post_id, 'rank_math_primary_category', $primary_category_id );
+			}
+			break;
+
+		case 'aioseo':
+			// AIOSEO v4+ stores SEO data in the wp_aioseo_posts custom table, not
+			// postmeta. Verified against the AIOSEO source on 2026-06-18:
+			//   - Models\Post::getPost($post_id) returns the model (creates new if
+			//     row doesn't exist; sets post_id on the new model).
+			//   - description is a plain string column.
+			//   - keyphrases / primary_term are JSON-encoded columns; AIOSEO's
+			//     own REST controller assigns wp_json_encode(...) directly to the
+			//     property (see Common/Api/PostsTerms.php).
+			//   - keyphrases shape: { focus: { keyphrase: "..." }, additional: [] }
+			//     The model fills in additional defaults via getKeyphrasesDefaults
+			//     when read, so we only need to set focus.keyphrase.
+			//   - primary_term shape: { tax_slug: term_id }, e.g. { category: 5 }
+			//     Confirmed by AIOSEO's own RankMath-import mapping
+			//     (rank_math_primary_category → primary_term).
+			//   - save() inserts on new model, updates on existing — both paths
+			//     in Common/Models/Model.php::save().
+			//
+			// Defensive class_exists + try/catch so a future AIOSEO breaking
+			// change degrades to the durable _clearpost_* backup keys (written
+			// above) rather than 500ing the insert-post endpoint.
+			if ( class_exists( '\\AIOSEO\\Plugin\\Common\\Models\\Post' ) ) {
+				try {
+					$aioseo_post = \AIOSEO\Plugin\Common\Models\Post::getPost( $post_id );
+					if ( $aioseo_post ) {
+						$dirty = false;
+						if ( ! empty( $meta_description ) ) {
+							$aioseo_post->description = $meta_description;
+							$dirty                    = true;
+						}
+						if ( ! empty( $focus_keyword ) ) {
+							$aioseo_post->keyphrases = wp_json_encode(
+								array(
+									'focus'      => array( 'keyphrase' => $focus_keyword ),
+									'additional' => array(),
+								)
+							);
+							$dirty = true;
+						}
+						if ( $primary_category_id > 0 ) {
+							$aioseo_post->primary_term = wp_json_encode(
+								array( 'category' => $primary_category_id )
+							);
+							$dirty = true;
+						}
+						if ( $dirty ) {
+							$aioseo_post->save();
+						}
+					}
+				} catch ( \Throwable $e ) {
+					error_log( '[ClearPost] AIOSEO model write failed: ' . $e->getMessage() );
+				}
+			}
+			break;
+
+		default:
+			// No SEO plugin detected — the durable backup keys above are enough.
+			break;
+	}
+}

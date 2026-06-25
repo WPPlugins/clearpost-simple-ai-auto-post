@@ -105,8 +105,9 @@
     $(document).on('click', '.saiap-change-date-cancel', handleChangeDateCancel);
     $(document).on('click', '.saiap-skip-item-btn', handleSkipItem);
 
-    // GSC onboarding interstitial
-    initGscOnboarding();
+    // GSC onboarding init lives in the `$(document).ready` block at the bottom
+    // of this file — calling it from here too binds the Skip handler twice and
+    // fires two `/api/trial/setup` POSTs per click (BUG-StrategySessionDuplicateEvents).
   }
 
   // ===========================================================================

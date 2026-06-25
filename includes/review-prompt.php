@@ -21,8 +21,11 @@ define( 'SAIAP_REVIEW_URL', 'https://wordpress.org/support/plugin/clearpost-simp
 
 /**
  * Minimum number of published ClearPost-generated posts before prompting.
+ * The first publish is the peak success moment, so ask right away; the
+ * sentiment-first modal routes unhappy users to private feedback instead
+ * of WordPress.org.
  */
-define( 'SAIAP_REVIEW_PROMPT_THRESHOLD', 5 );
+define( 'SAIAP_REVIEW_PROMPT_THRESHOLD', 1 );
 
 /**
  * Get count of published ClearPost-generated posts.
@@ -140,11 +143,15 @@ function saiap_render_review_modal() {
 				<h2><?php esc_html_e( 'Enjoying ClearPost?', 'clearpost-simple-ai-auto-post' ); ?></h2>
 				<p>
 					<?php
-					printf(
-						/* translators: %d: number of published posts */
-						esc_html__( 'You\'ve published %d posts so far. How\'s it going?', 'clearpost-simple-ai-auto-post' ),
-						(int) $count
-					);
+					if ( 1 === $count ) {
+						esc_html_e( 'You just published your first post with ClearPost. How\'s it going?', 'clearpost-simple-ai-auto-post' );
+					} else {
+						printf(
+							/* translators: %d: number of published posts */
+							esc_html__( 'You\'ve published %d posts so far. How\'s it going?', 'clearpost-simple-ai-auto-post' ),
+							(int) $count
+						);
+					}
 					?>
 				</p>
 				<div class="saiap-review-modal__actions">
@@ -347,3 +354,142 @@ function saiap_maybe_set_review_prompt_ready( $new_status, $old_status, $post ) 
 	}
 }
 add_action( 'transition_post_status', 'saiap_maybe_set_review_prompt_ready', 20, 3 );
+
+/**
+ * Check whether the admin-wide review notice should be shown.
+ *
+ * @return bool
+ */
+function saiap_should_show_review_notice() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return false;
+	}
+
+	$user_id = get_current_user_id();
+	$status  = get_user_meta( $user_id, 'saiap_review_prompt_status', true );
+
+	// Terminal states — never show again.
+	if ( in_array( $status, array( 'clicked_review', 'dismissed_permanent', 'sent_feedback' ), true ) ) {
+		return false;
+	}
+
+	// Snoozed — wait 30 days before showing again.
+	if ( 'dismissed_temp' === $status ) {
+		$dismissed_at = (int) get_user_meta( $user_id, 'saiap_review_prompt_dismissed_at', true );
+		if ( ( time() - $dismissed_at ) < 30 * DAY_IN_SECONDS ) {
+			return false;
+		}
+	}
+
+	return saiap_get_published_generated_count() >= SAIAP_REVIEW_PROMPT_THRESHOLD;
+}
+
+/**
+ * Build a nonce-protected action URL for the review notice.
+ *
+ * @param string $action Action slug: review|later|never.
+ * @return string
+ */
+function saiap_review_notice_action_url( $action ) {
+	return wp_nonce_url(
+		add_query_arg( 'saiap_review_action', $action, admin_url() ),
+		'saiap_review_notice'
+	);
+}
+
+/**
+ * Render the admin-wide review notice.
+ *
+ * The two-step modal only renders on the ClearPost dashboard page, which
+ * users with scheduled generation rarely revisit. This notice covers the
+ * rest of wp-admin so the review ask is actually seen.
+ */
+function saiap_render_review_notice() {
+	$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
+	if ( $screen && 'toplevel_page_saiap' === $screen->id ) {
+		return; // The dashboard page has the modal + nudge.
+	}
+
+	if ( ! saiap_should_show_review_notice() ) {
+		return;
+	}
+
+	$count = saiap_get_published_generated_count();
+	// Per the v2.0.53 changelog: celebrates milestones at 5, 10, 25, 50+.
+	// $milestone is the value to celebrate, or null when $count isn't on a milestone.
+	$milestone_targets = array( 5, 10, 25, 50 );
+	$milestone         = in_array( $count, $milestone_targets, true ) ? $count : null;
+	?>
+	<div class="notice notice-info saiap-review-notice">
+		<p>
+			<strong><?php esc_html_e( 'Enjoying ClearPost?', 'clearpost-simple-ai-auto-post' ); ?></strong>
+			<?php
+			if ( 1 === $count ) {
+				esc_html_e( 'You just published your first post with ClearPost. A quick review on WordPress.org takes 30 seconds and helps us reach more people like you.', 'clearpost-simple-ai-auto-post' );
+			} elseif ( null !== $milestone && $count === $milestone ) {
+				printf(
+					/* translators: %d: milestone number of published posts */
+					esc_html__( 'You just hit %d published posts with it. A quick review on WordPress.org takes 30 seconds and helps us reach more people like you.', 'clearpost-simple-ai-auto-post' ),
+					(int) $milestone
+				);
+			} else {
+				printf(
+					/* translators: %d: number of published posts */
+					esc_html__( 'You\'ve published %d posts with it. A quick review on WordPress.org takes 30 seconds and helps us reach more people like you.', 'clearpost-simple-ai-auto-post' ),
+					(int) $count
+				);
+			}
+			?>
+		</p>
+		<p>
+			<a href="<?php echo esc_url( saiap_review_notice_action_url( 'review' ) ); ?>" target="_blank" rel="noopener noreferrer" class="button button-primary">
+				<?php esc_html_e( 'Leave a Review', 'clearpost-simple-ai-auto-post' ); ?>
+			</a>
+			<a href="<?php echo esc_url( saiap_review_notice_action_url( 'later' ) ); ?>" class="button" style="margin-left:6px;">
+				<?php esc_html_e( 'Maybe later', 'clearpost-simple-ai-auto-post' ); ?>
+			</a>
+			<a href="<?php echo esc_url( saiap_review_notice_action_url( 'never' ) ); ?>" style="margin-left:10px;">
+				<?php esc_html_e( 'Don\'t ask again', 'clearpost-simple-ai-auto-post' ); ?>
+			</a>
+		</p>
+	</div>
+	<?php
+}
+add_action( 'admin_notices', 'saiap_render_review_notice' );
+
+/**
+ * Handle review notice action links (no JS required).
+ */
+function saiap_handle_review_notice_action() {
+	if ( ! isset( $_GET['saiap_review_action'] ) ) {
+		return;
+	}
+
+	check_admin_referer( 'saiap_review_notice' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+
+	$action  = sanitize_text_field( wp_unslash( $_GET['saiap_review_action'] ) );
+	$user_id = get_current_user_id();
+
+	if ( 'review' === $action ) {
+		update_user_meta( $user_id, 'saiap_review_prompt_status', 'clicked_review' );
+		update_user_meta( $user_id, 'saiap_review_prompt_sentiment', 'positive' );
+		wp_redirect( SAIAP_REVIEW_URL ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- intentional external redirect to WordPress.org.
+		exit;
+	}
+
+	if ( 'never' === $action ) {
+		update_user_meta( $user_id, 'saiap_review_prompt_status', 'dismissed_permanent' );
+	} elseif ( 'later' === $action ) {
+		update_user_meta( $user_id, 'saiap_review_prompt_status', 'dismissed_temp' );
+		update_user_meta( $user_id, 'saiap_review_prompt_dismissed_at', time() );
+	}
+
+	$referer = wp_get_referer();
+	wp_safe_redirect( $referer ? $referer : admin_url() );
+	exit;
+}
+add_action( 'admin_init', 'saiap_handle_review_notice_action' );

@@ -515,6 +515,12 @@ function SeoAgentChat() {
 
 // Mount when DOM is ready.
 document.addEventListener('DOMContentLoaded', () => {
+	// While automated trial setup is streaming, the narration view in the main
+	// content area is the only chat surface — suppress the drawer FAB so the
+	// user isn't presented with two competing chats. (FEAT-ChatDrivenSetup)
+	if (config.hidden) {
+		return;
+	}
 	const root = document.getElementById('saiap-seo-agent-chat-root');
 	if (root) {
 		ReactDOM.render(<SeoAgentChat />, root);

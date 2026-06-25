@@ -1402,21 +1402,27 @@ function saiap_render_dashboard_tab() {
 				<?php saiap_render_expired_trial_cta(); ?>
 			<?php endif; ?>
 
-			<?php saiap_render_dashboard_top_row( $variant ); ?>
+			<?php if ( saiap_is_setup_in_progress() && function_exists( 'saiap_render_setup_stream_mount' ) ) : ?>
+				<?php saiap_render_setup_stream_mount(); ?>
+			<?php else : ?>
+				<?php saiap_render_dashboard_top_row( $variant ); ?>
 
-			<?php
-			if ( function_exists( 'saiap_render_review_nudge' ) ) {
-				saiap_render_review_nudge();
-			}
-			?>
+				<?php
+				if ( function_exists( 'saiap_render_review_nudge' ) ) {
+					saiap_render_review_nudge();
+				}
+				?>
 
-			<?php saiap_render_seo_calendar( $variant ); ?>
+				<?php saiap_render_seo_calendar( $variant ); ?>
 
-			<?php if ( 'trial_active' === $variant ) : ?>
-				<?php saiap_render_trial_subscribe_cta(); ?>
+				<?php if ( 'trial_active' === $variant ) : ?>
+					<?php saiap_render_trial_subscribe_cta(); ?>
+				<?php endif; ?>
+
+				<?php saiap_render_rank_tracker( $variant ); ?>
 			<?php endif; ?>
 
-			<?php saiap_render_rank_tracker( $variant ); ?>
+			<?php // MCP card moved to Edit with AI tab. ?>
 		<?php endif; ?>
 	</div>
 	<?php

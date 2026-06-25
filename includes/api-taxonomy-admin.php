@@ -46,6 +46,7 @@ function saiap_register_taxonomy_admin_routes() {
 			),
 		)
 	);
+
 }
 add_action( 'rest_api_init', 'saiap_register_taxonomy_admin_routes' );
 
@@ -306,3 +307,4 @@ function saiap_handle_taxonomy_merge( $request ) {
 
 	return rest_ensure_response( $result );
 }
+

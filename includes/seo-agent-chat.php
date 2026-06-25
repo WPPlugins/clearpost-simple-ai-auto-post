@@ -82,6 +82,10 @@ function saiap_enqueue_seo_agent_chat( $hook ) {
 				'ajaxurl'         => admin_url( 'admin-ajax.php' ),
 				'nonce'           => wp_create_nonce( 'saiap_seo_agent_chat' ),
 				'domain'          => saiap_get_server_host(),
+				// Hide the FAB entirely while setup is in progress so the
+				// streaming narration view is the only chat surface.
+				// (FEAT-ChatDrivenSetup)
+				'hidden'          => function_exists( 'saiap_is_setup_in_progress' ) && saiap_is_setup_in_progress(),
 				'currentProvider' => get_option( 'saiap_default_provider', 'anthropic' ),
 				'currentModel'    => saiap_get_model_for_provider( get_option( 'saiap_default_provider', 'anthropic' ) ),
 				'availableModels' => saiap_get_ai_models(),
