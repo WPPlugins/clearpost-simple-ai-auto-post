@@ -53,8 +53,21 @@
       },
       success: function (response) {
         if (response.success) {
-          // Success! Redirect to Home with trial_started flag for tracking consent
-          window.location.href = 'admin.php?page=saiap&tab=home&trial_started=1';
+          // Check if wizard should be shown (empty site)
+          if (response.data && response.data.show_wizard) {
+            // Show the onboarding wizard instead of redirecting
+            $btn.prop('disabled', false).text(originalText);
+            if (typeof window.saiapShowOnboardingWizard === 'function') {
+              window.saiapShowOnboardingWizard();
+            } else {
+              // Wizard JS not loaded on this page — redirect to plugin dashboard
+              window.location.href = 'admin.php?page=saiap&tab=dashboard&trial_started=1';
+            }
+            return;
+          }
+
+          // Success! Redirect to Dashboard with trial_started flag for tracking consent
+          window.location.href = 'admin.php?page=saiap&tab=dashboard&trial_started=1';
         } else {
           // Show error message
           var message =

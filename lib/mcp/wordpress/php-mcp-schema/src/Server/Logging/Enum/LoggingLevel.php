@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Server\Logging\Enum; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
+namespace WP\McpSchema\Server\Logging\Enum;
 
 use WP\McpSchema\Common\AbstractEnum;
 

@@ -62,7 +62,7 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 			array(
 				'args'   => array(
 					'name' => array(
-						'description' => __( 'Unique identifier for the ability.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'Unique identifier for the ability.' ),
 						'type'        => 'string',
 						'pattern'     => '^[a-zA-Z0-9\-\/]+$',
 					),
@@ -87,7 +87,7 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 	 */
 	public function get_items( $request ) {
 		$abilities = array_filter(
-			function_exists( 'wp_get_abilities' ) ? wp_get_abilities() : array(),
+			wp_get_abilities(),
 			static function ( $ability ) {
 				return $ability->get_meta_item( 'show_in_rest' );
 			}
@@ -157,11 +157,11 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
 	 */
 	public function get_item( $request ) {
-		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $request['name'] ) : null;
+		$ability = wp_get_ability( $request['name'] );
 		if ( ! $ability || ! $ability->get_meta_item( 'show_in_rest' ) ) {
 			return new WP_Error(
 				'rest_ability_not_found',
-				__( 'Ability not found.', 'clearpost-simple-ai-auto-post' ),
+				__( 'Ability not found.' ),
 				array( 'status' => 404 )
 			);
 		}
@@ -255,47 +255,47 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 			'type'       => 'object',
 			'properties' => array(
 				'name'          => array(
-					'description' => __( 'Unique identifier for the ability.', 'clearpost-simple-ai-auto-post' ),
+					'description' => __( 'Unique identifier for the ability.' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit', 'embed' ),
 					'readonly'    => true,
 				),
 				'label'         => array(
-					'description' => __( 'Display label for the ability.', 'clearpost-simple-ai-auto-post' ),
+					'description' => __( 'Display label for the ability.' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit', 'embed' ),
 					'readonly'    => true,
 				),
 				'description'   => array(
-					'description' => __( 'Description of the ability.', 'clearpost-simple-ai-auto-post' ),
+					'description' => __( 'Description of the ability.' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit' ),
 					'readonly'    => true,
 				),
 				'category'      => array(
-					'description' => __( 'Ability category this ability belongs to.', 'clearpost-simple-ai-auto-post' ),
+					'description' => __( 'Ability category this ability belongs to.' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit', 'embed' ),
 					'readonly'    => true,
 				),
 				'input_schema'  => array(
-					'description' => __( 'JSON Schema for the ability input.', 'clearpost-simple-ai-auto-post' ),
+					'description' => __( 'JSON Schema for the ability input.' ),
 					'type'        => 'object',
 					'context'     => array( 'view', 'edit' ),
 					'readonly'    => true,
 				),
 				'output_schema' => array(
-					'description' => __( 'JSON Schema for the ability output.', 'clearpost-simple-ai-auto-post' ),
+					'description' => __( 'JSON Schema for the ability output.' ),
 					'type'        => 'object',
 					'context'     => array( 'view', 'edit' ),
 					'readonly'    => true,
 				),
 				'meta'          => array(
-					'description' => __( 'Meta information about the ability.', 'clearpost-simple-ai-auto-post' ),
+					'description' => __( 'Meta information about the ability.' ),
 					'type'        => 'object',
 					'properties'  => array(
 						'annotations' => array(
-							'description' => __( 'Annotations for the ability.', 'clearpost-simple-ai-auto-post' ),
+							'description' => __( 'Annotations for the ability.' ),
 							'type'        => array( 'boolean', 'null' ),
 							'default'     => null,
 						),
@@ -320,20 +320,20 @@ class WP_REST_Abilities_V1_List_Controller extends WP_REST_Controller {
 		return array(
 			'context'  => $this->get_context_param( array( 'default' => 'view' ) ),
 			'page'     => array(
-				'description' => __( 'Current page of the collection.', 'clearpost-simple-ai-auto-post' ),
+				'description' => __( 'Current page of the collection.' ),
 				'type'        => 'integer',
 				'default'     => 1,
 				'minimum'     => 1,
 			),
 			'per_page' => array(
-				'description' => __( 'Maximum number of items to be returned in result set.', 'clearpost-simple-ai-auto-post' ),
+				'description' => __( 'Maximum number of items to be returned in result set.' ),
 				'type'        => 'integer',
 				'default'     => 50,
 				'minimum'     => 1,
 				'maximum'     => 100,
 			),
 			'category' => array(
-				'description'       => __( 'Limit results to abilities in specific ability category.', 'clearpost-simple-ai-auto-post' ),
+				'description'       => __( 'Limit results to abilities in specific ability category.' ),
 				'type'              => 'string',
 				'sanitize_callback' => 'sanitize_key',
 				'validate_callback' => 'rest_validate_request_arg',

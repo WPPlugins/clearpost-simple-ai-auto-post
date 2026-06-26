@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Transport\Contracts; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
+namespace WP\MCP\Transport\Contracts;
 
 /**
  * Interface for MCP REST transport protocols.

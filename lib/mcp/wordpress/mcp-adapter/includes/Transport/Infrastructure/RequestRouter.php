@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Transport\Infrastructure; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
+namespace WP\MCP\Transport\Infrastructure;
 
 use WP\MCP\Infrastructure\ErrorHandling\McpErrorFactory;
 use WP\MCP\Infrastructure\Observability\McpObservabilityHelperTrait;
@@ -331,7 +331,7 @@ class RequestRouter {
 				return McpErrorFactory::create_error_response(
 					$request_id,
 					isset( $error['code'] ) ? (int) $error['code'] : McpErrorFactory::INTERNAL_ERROR,
-					(string) ( $error['message'] ?? __( 'Failed to create session', 'clearpost-simple-ai-auto-post' ) ),
+					(string) ( $error['message'] ?? __( 'Failed to create session', 'mcp-adapter' ) ),
 					$error['data'] ?? null
 				);
 			}

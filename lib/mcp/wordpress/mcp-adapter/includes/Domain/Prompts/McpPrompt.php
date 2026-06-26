@@ -8,7 +8,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Domain\Prompts; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
+namespace WP\MCP\Domain\Prompts;
 
 use WP\MCP\Domain\Contracts\McpComponentInterface;
 use WP\MCP\Domain\Prompts\Contracts\McpPromptBuilderInterface;
@@ -194,7 +194,7 @@ final class McpPrompt implements McpComponentInterface {
 				'mcp_prompt_dto_creation_failed',
 				sprintf(
 				/* translators: %s: error message */
-					__( 'Failed to create Prompt DTO: %s', 'clearpost-simple-ai-auto-post' ),
+					__( 'Failed to create Prompt DTO: %s', 'mcp-adapter' ),
 					$e->getMessage()
 				),
 				array( 'exception' => $e )

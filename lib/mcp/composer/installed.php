@@ -1,8 +1,4 @@
-<?php
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
-return array(
+<?php return array(
     'root' => array(
         'name' => 'purposego/simple-ai-auto-post',
         'pretty_version' => '1.0.0+no-version-set',

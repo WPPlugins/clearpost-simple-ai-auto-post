@@ -175,7 +175,7 @@ class WP_Ability {
 					__METHOD__,
 					sprintf(
 						/* translators: %s: Property name. */
-						esc_html__( 'Property "%1$s" is not a valid property for ability "%2$s". Please check the %3$s class for allowed properties.', 'clearpost-simple-ai-auto-post' ),
+						__( 'Property "%1$s" is not a valid property for ability "%2$s". Please check the %3$s class for allowed properties.' ),
 						'<code>' . esc_html( $property_name ) . '</code>',
 						'<code>' . esc_html( $this->name ) . '</code>',
 						'<code>' . __CLASS__ . '</code>'
@@ -261,62 +261,62 @@ class WP_Ability {
 		// Required args must be present and of the correct type.
 		if ( empty( $args['label'] ) || ! is_string( $args['label'] ) ) {
 			throw new InvalidArgumentException(
-				esc_html__( 'The ability properties must contain a `label` string.', 'clearpost-simple-ai-auto-post' )
+				__( 'The ability properties must contain a `label` string.' )
 			);
 		}
 
 		if ( empty( $args['description'] ) || ! is_string( $args['description'] ) ) {
 			throw new InvalidArgumentException(
-				esc_html__( 'The ability properties must contain a `description` string.', 'clearpost-simple-ai-auto-post' )
+				__( 'The ability properties must contain a `description` string.' )
 			);
 		}
 
 		if ( empty( $args['category'] ) || ! is_string( $args['category'] ) ) {
 			throw new InvalidArgumentException(
-				esc_html__( 'The ability properties must contain a `category` string.', 'clearpost-simple-ai-auto-post' )
+				__( 'The ability properties must contain a `category` string.' )
 			);
 		}
 
 		if ( empty( $args['execute_callback'] ) || ! is_callable( $args['execute_callback'] ) ) {
 			throw new InvalidArgumentException(
-				esc_html__( 'The ability properties must contain a valid `execute_callback` function.', 'clearpost-simple-ai-auto-post' )
+				__( 'The ability properties must contain a valid `execute_callback` function.' )
 			);
 		}
 
 		if ( empty( $args['permission_callback'] ) || ! is_callable( $args['permission_callback'] ) ) {
 			throw new InvalidArgumentException(
-				esc_html__( 'The ability properties must provide a valid `permission_callback` function.', 'clearpost-simple-ai-auto-post' )
+				__( 'The ability properties must provide a valid `permission_callback` function.' )
 			);
 		}
 
 		// Optional args only need to be of the correct type if they are present.
 		if ( isset( $args['input_schema'] ) && ! is_array( $args['input_schema'] ) ) {
 			throw new InvalidArgumentException(
-				esc_html__( 'The ability properties should provide a valid `input_schema` definition.', 'clearpost-simple-ai-auto-post' )
+				__( 'The ability properties should provide a valid `input_schema` definition.' )
 			);
 		}
 
 		if ( isset( $args['output_schema'] ) && ! is_array( $args['output_schema'] ) ) {
 			throw new InvalidArgumentException(
-				esc_html__( 'The ability properties should provide a valid `output_schema` definition.', 'clearpost-simple-ai-auto-post' )
+				__( 'The ability properties should provide a valid `output_schema` definition.' )
 			);
 		}
 
 		if ( isset( $args['meta'] ) && ! is_array( $args['meta'] ) ) {
 			throw new InvalidArgumentException(
-				esc_html__( 'The ability properties should provide a valid `meta` array.', 'clearpost-simple-ai-auto-post' )
+				__( 'The ability properties should provide a valid `meta` array.' )
 			);
 		}
 
 		if ( isset( $args['meta']['annotations'] ) && ! is_array( $args['meta']['annotations'] ) ) {
 			throw new InvalidArgumentException(
-				esc_html__( 'The ability meta should provide a valid `annotations` array.', 'clearpost-simple-ai-auto-post' )
+				__( 'The ability meta should provide a valid `annotations` array.' )
 			);
 		}
 
 		if ( isset( $args['meta']['show_in_rest'] ) && ! is_bool( $args['meta']['show_in_rest'] ) ) {
 			throw new InvalidArgumentException(
-				esc_html__( 'The ability meta should provide a valid `show_in_rest` boolean.', 'clearpost-simple-ai-auto-post' )
+				__( 'The ability meta should provide a valid `show_in_rest` boolean.' )
 			);
 		}
 
@@ -471,7 +471,7 @@ class WP_Ability {
 				'ability_missing_input_schema',
 				sprintf(
 					/* translators: %s ability name. */
-					__( 'Ability "%s" does not define an input schema required to validate the provided input.', 'clearpost-simple-ai-auto-post' ),
+					__( 'Ability "%s" does not define an input schema required to validate the provided input.' ),
 					esc_html( $this->name )
 				)
 			);
@@ -483,7 +483,7 @@ class WP_Ability {
 				'ability_invalid_input',
 				sprintf(
 					/* translators: %1$s ability name, %2$s error message. */
-					__( 'Ability "%1$s" has invalid input. Reason: %2$s', 'clearpost-simple-ai-auto-post' ),
+					__( 'Ability "%1$s" has invalid input. Reason: %2$s' ),
 					esc_html( $this->name ),
 					$valid_input->get_error_message()
 				)
@@ -529,7 +529,7 @@ class WP_Ability {
 			return new WP_Error(
 				'ability_invalid_permission_callback',
 				/* translators: %s ability name. */
-				sprintf( __( 'Ability "%s" does not have a valid permission callback.', 'clearpost-simple-ai-auto-post' ), esc_html( $this->name ) )
+				sprintf( __( 'Ability "%s" does not have a valid permission callback.' ), esc_html( $this->name ) )
 			);
 		}
 
@@ -549,7 +549,7 @@ class WP_Ability {
 			return new WP_Error(
 				'ability_invalid_execute_callback',
 				/* translators: %s ability name. */
-				sprintf( __( 'Ability "%s" does not have a valid execute callback.', 'clearpost-simple-ai-auto-post' ), esc_html( $this->name ) )
+				sprintf( __( 'Ability "%s" does not have a valid execute callback.' ), esc_html( $this->name ) )
 			);
 		}
 
@@ -576,7 +576,7 @@ class WP_Ability {
 				'ability_invalid_output',
 				sprintf(
 					/* translators: %1$s ability name, %2$s error message. */
-					__( 'Ability "%1$s" has invalid output. Reason: %2$s', 'clearpost-simple-ai-auto-post' ),
+					__( 'Ability "%1$s" has invalid output. Reason: %2$s' ),
 					esc_html( $this->name ),
 					$valid_output->get_error_message()
 				)
@@ -616,7 +616,7 @@ class WP_Ability {
 			return new WP_Error(
 				'ability_invalid_permissions',
 				/* translators: %s ability name. */
-				sprintf( __( 'Ability "%s" does not have necessary permission.', 'clearpost-simple-ai-auto-post' ), esc_html( $this->name ) )
+				sprintf( __( 'Ability "%s" does not have necessary permission.' ), esc_html( $this->name ) )
 			);
 		}
 
@@ -628,7 +628,7 @@ class WP_Ability {
 		 * @param string $ability_name The name of the ability.
 		 * @param mixed  $input        The input data for the ability.
 		 */
-		do_action( 'wp_before_execute_ability', $this->name, $input ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+		do_action( 'wp_before_execute_ability', $this->name, $input );
 
 		$result = $this->do_execute( $input );
 		if ( is_wp_error( $result ) ) {
@@ -649,7 +649,7 @@ class WP_Ability {
 		 * @param mixed  $input        The input data for the ability.
 		 * @param mixed  $result       The result of the ability execution.
 		 */
-		do_action( 'wp_after_execute_ability', $this->name, $input, $result ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+		do_action( 'wp_after_execute_ability', $this->name, $input, $result );
 
 		return $result;
 	}

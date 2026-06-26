@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Infrastructure\ErrorHandling; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
+namespace WP\MCP\Infrastructure\ErrorHandling;
 
 use WP\McpSchema\Common\JsonRpc\DTO\Error;
 use WP\McpSchema\Common\JsonRpc\DTO\JSONRPCErrorResponse;
@@ -53,7 +53,7 @@ class McpErrorFactory {
 	 * @return \WP\McpSchema\Common\JsonRpc\DTO\JSONRPCErrorResponse
 	 */
 	public static function parse_error( $id, string $details = '' ): JSONRPCErrorResponse {
-		$message = __( 'Parse error', 'clearpost-simple-ai-auto-post' );
+		$message = __( 'Parse error', 'mcp-adapter' );
 		if ( $details ) {
 			$message .= ': ' . $details;
 		}
@@ -114,7 +114,7 @@ class McpErrorFactory {
 			self::METHOD_NOT_FOUND,
 			sprintf(
 			/* translators: %s: method name */
-				__( 'Method not found: %s', 'clearpost-simple-ai-auto-post' ),
+				__( 'Method not found: %s', 'mcp-adapter' ),
 				$method
 			)
 		);
@@ -129,7 +129,7 @@ class McpErrorFactory {
 	 * @return \WP\McpSchema\Common\JsonRpc\DTO\JSONRPCErrorResponse
 	 */
 	public static function invalid_params( $id, string $details = '' ): JSONRPCErrorResponse {
-		$message = __( 'Invalid params', 'clearpost-simple-ai-auto-post' );
+		$message = __( 'Invalid params', 'mcp-adapter' );
 		if ( $details ) {
 			$message .= ': ' . $details;
 		}
@@ -146,7 +146,7 @@ class McpErrorFactory {
 	 * @return \WP\McpSchema\Common\JsonRpc\DTO\JSONRPCErrorResponse
 	 */
 	public static function internal_error( $id, string $details = '' ): JSONRPCErrorResponse {
-		$message = __( 'Internal error', 'clearpost-simple-ai-auto-post' );
+		$message = __( 'Internal error', 'mcp-adapter' );
 		if ( $details ) {
 			$message .= ': ' . $details;
 		}
@@ -165,7 +165,7 @@ class McpErrorFactory {
 		return self::create_error_response(
 			$id,
 			self::SERVER_ERROR,
-			__( 'MCP functionality is currently disabled', 'clearpost-simple-ai-auto-post' )
+			__( 'MCP functionality is currently disabled', 'mcp-adapter' )
 		);
 	}
 
@@ -183,7 +183,7 @@ class McpErrorFactory {
 			self::INVALID_PARAMS,
 			sprintf(
 			/* translators: %s: validation details */
-				__( 'Validation error: %s', 'clearpost-simple-ai-auto-post' ),
+				__( 'Validation error: %s', 'mcp-adapter' ),
 				$details
 			)
 		);
@@ -203,7 +203,7 @@ class McpErrorFactory {
 			self::INVALID_PARAMS,
 			sprintf(
 			/* translators: %s: parameter name */
-				__( 'Missing required parameter: %s', 'clearpost-simple-ai-auto-post' ),
+				__( 'Missing required parameter: %s', 'mcp-adapter' ),
 				$parameter
 			)
 		);
@@ -223,7 +223,7 @@ class McpErrorFactory {
 			self::RESOURCE_NOT_FOUND,
 			sprintf(
 			/* translators: %s: resource identifier */
-				__( 'Resource not found: %s', 'clearpost-simple-ai-auto-post' ),
+				__( 'Resource not found: %s', 'mcp-adapter' ),
 				$resource_uri
 			)
 		);
@@ -243,7 +243,7 @@ class McpErrorFactory {
 			self::TOOL_NOT_FOUND,
 			sprintf(
 			/* translators: %s: tool name */
-				__( 'Tool not found: %s', 'clearpost-simple-ai-auto-post' ),
+				__( 'Tool not found: %s', 'mcp-adapter' ),
 				$tool
 			)
 		);
@@ -263,7 +263,7 @@ class McpErrorFactory {
 			self::TOOL_NOT_FOUND,
 			sprintf(
 			/* translators: %s: ability name */
-				__( 'Ability not found: %s', 'clearpost-simple-ai-auto-post' ),
+				__( 'Ability not found: %s', 'mcp-adapter' ),
 				$ability
 			)
 		);
@@ -283,7 +283,7 @@ class McpErrorFactory {
 			self::PROMPT_NOT_FOUND,
 			sprintf(
 			/* translators: %s: prompt name */
-				__( 'Prompt not found: %s', 'clearpost-simple-ai-auto-post' ),
+				__( 'Prompt not found: %s', 'mcp-adapter' ),
 				$prompt
 			)
 		);
@@ -301,7 +301,7 @@ class McpErrorFactory {
 	 * @return \WP\McpSchema\Common\JsonRpc\DTO\JSONRPCErrorResponse
 	 */
 	public static function session_not_found( $id, string $details = '' ): JSONRPCErrorResponse {
-		$message = __( 'Session not found', 'clearpost-simple-ai-auto-post' );
+		$message = __( 'Session not found', 'mcp-adapter' );
 		if ( $details ) {
 			$message .= ': ' . $details;
 		}
@@ -318,7 +318,7 @@ class McpErrorFactory {
 	 * @return \WP\McpSchema\Common\JsonRpc\DTO\JSONRPCErrorResponse
 	 */
 	public static function permission_denied( $id, string $details = '' ): JSONRPCErrorResponse {
-		$message = __( 'Permission denied', 'clearpost-simple-ai-auto-post' );
+		$message = __( 'Permission denied', 'mcp-adapter' );
 		if ( $details ) {
 			$message .= ': ' . $details;
 		}
@@ -335,7 +335,7 @@ class McpErrorFactory {
 	 * @return \WP\McpSchema\Common\JsonRpc\DTO\JSONRPCErrorResponse
 	 */
 	public static function unauthorized( $id, string $details = '' ): JSONRPCErrorResponse {
-		$message = __( 'Unauthorized', 'clearpost-simple-ai-auto-post' );
+		$message = __( 'Unauthorized', 'mcp-adapter' );
 		if ( $details ) {
 			$message .= ': ' . $details;
 		}
@@ -430,7 +430,7 @@ class McpErrorFactory {
 	 */
 	public static function validate_jsonrpc_message( $message ) {
 		if ( ! is_array( $message ) ) {
-			return self::invalid_request( null, __( 'Message must be a JSON object', 'clearpost-simple-ai-auto-post' ) );
+			return self::invalid_request( null, __( 'Message must be a JSON object', 'mcp-adapter' ) );
 		}
 
 		// Must have jsonrpc field with value "2.0".
@@ -439,7 +439,7 @@ class McpErrorFactory {
 				null,
 				sprintf(
 				/* translators: %s: JSON-RPC version */
-					__( 'jsonrpc version must be "%s"', 'clearpost-simple-ai-auto-post' ),
+					__( 'jsonrpc version must be "%s"', 'mcp-adapter' ),
 					McpConstants::JSONRPC_VERSION
 				)
 			);
@@ -450,12 +450,12 @@ class McpErrorFactory {
 		$is_response                = isset( $message['result'] ) || isset( $message['error'] );
 
 		if ( ! $is_request_or_notification && ! $is_response ) {
-			return self::invalid_request( null, __( 'Message must have either method or result/error field', 'clearpost-simple-ai-auto-post' ) );
+			return self::invalid_request( null, __( 'Message must have either method or result/error field', 'mcp-adapter' ) );
 		}
 
 		// Responses must have an id field.
 		if ( $is_response && ! isset( $message['id'] ) ) {
-			return self::invalid_request( null, __( 'Response messages must have an id field', 'clearpost-simple-ai-auto-post' ) );
+			return self::invalid_request( null, __( 'Response messages must have an id field', 'mcp-adapter' ) );
 		}
 
 		return true;
@@ -470,7 +470,7 @@ class McpErrorFactory {
 	 * @return \WP\McpSchema\Common\JsonRpc\DTO\JSONRPCErrorResponse
 	 */
 	public static function invalid_request( $id, string $details = '' ): JSONRPCErrorResponse {
-		$message = __( 'Invalid Request', 'clearpost-simple-ai-auto-post' );
+		$message = __( 'Invalid Request', 'mcp-adapter' );
 		if ( $details ) {
 			$message .= ': ' . $details;
 		}

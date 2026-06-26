@@ -8,7 +8,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Domain\Utils; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
+namespace WP\MCP\Domain\Utils;
 
 use DateTime;
 
@@ -139,7 +139,7 @@ class McpValidator {
 			if ( ! is_array( $icon ) ) {
 				$all_errors[] = array(
 					'index'  => $index,
-					'errors' => array( __( 'Icon must be an array', 'clearpost-simple-ai-auto-post' ) ),
+					'errors' => array( __( 'Icon must be an array', 'mcp-adapter' ) ),
 				);
 				continue;
 			}
@@ -193,21 +193,21 @@ class McpValidator {
 
 		// src is required.
 		if ( ! isset( $icon['src'] ) ) {
-			$errors[] = __( 'Icon must have a src field', 'clearpost-simple-ai-auto-post' );
+			$errors[] = __( 'Icon must have a src field', 'mcp-adapter' );
 		} elseif ( ! is_string( $icon['src'] ) ) {
-			$errors[] = __( 'Icon src must be a string', 'clearpost-simple-ai-auto-post' );
+			$errors[] = __( 'Icon src must be a string', 'mcp-adapter' );
 		} elseif ( ! self::validate_icon_src( $icon['src'] ) ) {
-			$errors[] = __( 'Icon src must be a valid URL (http/https) or data: URI', 'clearpost-simple-ai-auto-post' );
+			$errors[] = __( 'Icon src must be a valid URL (http/https) or data: URI', 'mcp-adapter' );
 		}
 
 		// mimeType is optional but must be valid if present.
 		if ( isset( $icon['mimeType'] ) ) {
 			if ( ! is_string( $icon['mimeType'] ) ) {
-				$errors[] = __( 'Icon mimeType must be a string', 'clearpost-simple-ai-auto-post' );
+				$errors[] = __( 'Icon mimeType must be a string', 'mcp-adapter' );
 			} elseif ( ! self::validate_icon_mime_type( $icon['mimeType'] ) ) {
 				$errors[] = sprintf(
 				/* translators: %s: comma-separated list of allowed MIME types */
-					__( 'Icon mimeType must be one of: %s', 'clearpost-simple-ai-auto-post' ),
+					__( 'Icon mimeType must be one of: %s', 'mcp-adapter' ),
 					implode( ', ', self::$allowed_icon_mime_types )
 				);
 			}
@@ -216,19 +216,19 @@ class McpValidator {
 		// sizes is optional but must be valid if present.
 		if ( isset( $icon['sizes'] ) ) {
 			if ( ! is_array( $icon['sizes'] ) ) {
-				$errors[] = __( 'Icon sizes must be an array', 'clearpost-simple-ai-auto-post' );
+				$errors[] = __( 'Icon sizes must be an array', 'mcp-adapter' );
 			} else {
 				foreach ( $icon['sizes'] as $index => $size ) {
 					if ( ! is_string( $size ) ) {
 						$errors[] = sprintf(
 						/* translators: %d: array index */
-							__( 'Icon size at index %d must be a string', 'clearpost-simple-ai-auto-post' ),
+							__( 'Icon size at index %d must be a string', 'mcp-adapter' ),
 							$index
 						);
 					} elseif ( ! self::validate_icon_size( $size ) ) {
 						$errors[] = sprintf(
 						/* translators: 1: size value, 2: array index */
-							__( 'Icon size "%1$s" at index %2$d must be in WxH format (e.g., "48x48") or "any"', 'clearpost-simple-ai-auto-post' ),
+							__( 'Icon size "%1$s" at index %2$d must be in WxH format (e.g., "48x48") or "any"', 'mcp-adapter' ),
 							$size,
 							$index
 						);
@@ -240,9 +240,9 @@ class McpValidator {
 		// theme is optional but must be valid if present.
 		if ( isset( $icon['theme'] ) ) {
 			if ( ! is_string( $icon['theme'] ) ) {
-				$errors[] = __( 'Icon theme must be a string', 'clearpost-simple-ai-auto-post' );
+				$errors[] = __( 'Icon theme must be a string', 'mcp-adapter' );
 			} elseif ( ! self::validate_icon_theme( $icon['theme'] ) ) {
-				$errors[] = __( 'Icon theme must be "light" or "dark"', 'clearpost-simple-ai-auto-post' );
+				$errors[] = __( 'Icon theme must be "light" or "dark"', 'mcp-adapter' );
 			}
 		}
 
@@ -366,31 +366,31 @@ class McpValidator {
 			switch ( $field ) {
 				case 'audience':
 					if ( ! is_array( $value ) ) {
-						$errors[] = __( 'Annotation field audience must be an array', 'clearpost-simple-ai-auto-post' );
+						$errors[] = __( 'Annotation field audience must be an array', 'mcp-adapter' );
 						break;
 					}
 					if ( ! self::validate_roles_array( $value ) ) {
-						$errors[] = __( 'Annotation field audience must contain only valid roles ("user" or "assistant")', 'clearpost-simple-ai-auto-post' );
+						$errors[] = __( 'Annotation field audience must contain only valid roles ("user" or "assistant")', 'mcp-adapter' );
 					}
 					break;
 
 				case 'lastModified':
 					if ( ! is_string( $value ) || empty( trim( $value ) ) ) {
-						$errors[] = __( 'Annotation field lastModified must be a non-empty string', 'clearpost-simple-ai-auto-post' );
+						$errors[] = __( 'Annotation field lastModified must be a non-empty string', 'mcp-adapter' );
 						break;
 					}
 					if ( ! self::validate_iso8601_timestamp( trim( $value ) ) ) {
-						$errors[] = __( 'Annotation field lastModified must be a valid ISO 8601 timestamp', 'clearpost-simple-ai-auto-post' );
+						$errors[] = __( 'Annotation field lastModified must be a valid ISO 8601 timestamp', 'mcp-adapter' );
 					}
 					break;
 
 				case 'priority':
 					if ( ! is_numeric( $value ) ) {
-						$errors[] = __( 'Annotation field priority must be a number', 'clearpost-simple-ai-auto-post' );
+						$errors[] = __( 'Annotation field priority must be a number', 'mcp-adapter' );
 						break;
 					}
 					if ( ! self::validate_priority( $value ) ) {
-						$errors[] = __( 'Annotation field priority must be between 0.0 and 1.0', 'clearpost-simple-ai-auto-post' );
+						$errors[] = __( 'Annotation field priority must be between 0.0 and 1.0', 'mcp-adapter' );
 					}
 					break;
 

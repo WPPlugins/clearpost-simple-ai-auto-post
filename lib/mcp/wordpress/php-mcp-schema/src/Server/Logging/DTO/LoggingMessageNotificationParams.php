@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Server\Logging\DTO; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
+namespace WP\McpSchema\Server\Logging\DTO;
 
 use WP\McpSchema\Common\JsonRpc\DTO\NotificationParams;
 use WP\McpSchema\Common\Traits\ValidatesRequiredFields;

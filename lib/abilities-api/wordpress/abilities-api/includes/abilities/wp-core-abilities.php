@@ -9,10 +9,6 @@
 
 declare( strict_types = 1 );
 
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
-
 /**
  * Registers the core ability categories.
  *
@@ -22,22 +18,19 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound
 function wp_register_core_ability_categories(): void {
-	if ( ! function_exists( 'wp_register_ability_category' ) ) {
-		return;
-	}
 	wp_register_ability_category(
 		'site',
 		array(
-			'label'       => __( 'Site', 'clearpost-simple-ai-auto-post' ),
-			'description' => __( 'Abilities that retrieve or modify site information and settings.', 'clearpost-simple-ai-auto-post' ),
+			'label'       => __( 'Site' ),
+			'description' => __( 'Abilities that retrieve or modify site information and settings.' ),
 		)
 	);
 
 	wp_register_ability_category(
 		'user',
 		array(
-			'label'       => __( 'User', 'clearpost-simple-ai-auto-post' ),
-			'description' => __( 'Abilities that retrieve or modify user information and settings.', 'clearpost-simple-ai-auto-post' ),
+			'label'       => __( 'User' ),
+			'description' => __( 'Abilities that retrieve or modify user information and settings.' ),
 		)
 	);
 }
@@ -51,44 +44,41 @@ function wp_register_core_ability_categories(): void {
  */
 // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound
 function wp_register_core_abilities(): void {
-	if ( ! function_exists( 'wp_register_ability' ) ) {
-		return;
-	}
 	$category_site = 'site';
 	$category_user = 'user';
 
 	$site_info_properties = array(
 		'name'        => array(
 			'type'        => 'string',
-			'description' => __( 'The site title.', 'clearpost-simple-ai-auto-post' ),
+			'description' => __( 'The site title.' ),
 		),
 		'description' => array(
 			'type'        => 'string',
-			'description' => __( 'The site tagline.', 'clearpost-simple-ai-auto-post' ),
+			'description' => __( 'The site tagline.' ),
 		),
 		'url'         => array(
 			'type'        => 'string',
-			'description' => __( 'The site home URL.', 'clearpost-simple-ai-auto-post' ),
+			'description' => __( 'The site home URL.' ),
 		),
 		'wpurl'       => array(
 			'type'        => 'string',
-			'description' => __( 'The WordPress installation URL.', 'clearpost-simple-ai-auto-post' ),
+			'description' => __( 'The WordPress installation URL.' ),
 		),
 		'admin_email' => array(
 			'type'        => 'string',
-			'description' => __( 'The site administrator email address.', 'clearpost-simple-ai-auto-post' ),
+			'description' => __( 'The site administrator email address.' ),
 		),
 		'charset'     => array(
 			'type'        => 'string',
-			'description' => __( 'The site character encoding.', 'clearpost-simple-ai-auto-post' ),
+			'description' => __( 'The site character encoding.' ),
 		),
 		'language'    => array(
 			'type'        => 'string',
-			'description' => __( 'The site language locale code.', 'clearpost-simple-ai-auto-post' ),
+			'description' => __( 'The site language locale code.' ),
 		),
 		'version'     => array(
 			'type'        => 'string',
-			'description' => __( 'The WordPress version.', 'clearpost-simple-ai-auto-post' ),
+			'description' => __( 'The WordPress version.' ),
 		),
 	);
 	$site_info_fields     = array_keys( $site_info_properties );
@@ -96,8 +86,8 @@ function wp_register_core_abilities(): void {
 	wp_register_ability(
 		'core/get-site-info',
 		array(
-			'label'               => __( 'Get Site Information', 'clearpost-simple-ai-auto-post' ),
-			'description'         => __( 'Returns site information configured in WordPress. By default returns all fields, or optionally a filtered subset.', 'clearpost-simple-ai-auto-post' ),
+			'label'               => __( 'Get Site Information' ),
+			'description'         => __( 'Returns site information configured in WordPress. By default returns all fields, or optionally a filtered subset.' ),
 			'category'            => $category_site,
 			'input_schema'        => array(
 				'type'                 => 'object',
@@ -108,7 +98,7 @@ function wp_register_core_abilities(): void {
 							'type' => 'string',
 							'enum' => $site_info_fields,
 						),
-						'description' => __( 'Optional: Limit response to specific fields. If omitted, all fields are returned.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'Optional: Limit response to specific fields. If omitted, all fields are returned.' ),
 					),
 				),
 				'additionalProperties' => false,
@@ -147,8 +137,8 @@ function wp_register_core_abilities(): void {
 	wp_register_ability(
 		'core/get-user-info',
 		array(
-			'label'               => __( 'Get User Information', 'clearpost-simple-ai-auto-post' ),
-			'description'         => __( 'Returns basic profile details for the current authenticated user to support personalization, auditing, and access-aware behavior.', 'clearpost-simple-ai-auto-post' ),
+			'label'               => __( 'Get User Information' ),
+			'description'         => __( 'Returns basic profile details for the current authenticated user to support personalization, auditing, and access-aware behavior.' ),
 			'category'            => $category_user,
 			'output_schema'       => array(
 				'type'                 => 'object',
@@ -156,30 +146,30 @@ function wp_register_core_abilities(): void {
 				'properties'           => array(
 					'id'            => array(
 						'type'        => 'integer',
-						'description' => __( 'The user ID.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'The user ID.' ),
 					),
 					'display_name'  => array(
 						'type'        => 'string',
-						'description' => __( 'The display name of the user.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'The display name of the user.' ),
 					),
 					'user_nicename' => array(
 						'type'        => 'string',
-						'description' => __( 'The URL-friendly name for the user.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'The URL-friendly name for the user.' ),
 					),
 					'user_login'    => array(
 						'type'        => 'string',
-						'description' => __( 'The login username for the user.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'The login username for the user.' ),
 					),
 					'roles'         => array(
 						'type'        => 'array',
-						'description' => __( 'The roles assigned to the user.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'The roles assigned to the user.' ),
 						'items'       => array(
 							'type' => 'string',
 						),
 					),
 					'locale'        => array(
 						'type'        => 'string',
-						'description' => __( 'The locale string for the user, such as en_US.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'The locale string for the user, such as en_US.' ),
 					),
 				),
 				'additionalProperties' => false,
@@ -213,8 +203,8 @@ function wp_register_core_abilities(): void {
 	wp_register_ability(
 		'core/get-environment-info',
 		array(
-			'label'               => __( 'Get Environment Info', 'clearpost-simple-ai-auto-post' ),
-			'description'         => __( 'Returns core details about the site\'s runtime context for diagnostics and compatibility (environment, PHP runtime, database server info, WordPress version).', 'clearpost-simple-ai-auto-post' ),
+			'label'               => __( 'Get Environment Info' ),
+			'description'         => __( 'Returns core details about the site\'s runtime context for diagnostics and compatibility (environment, PHP runtime, database server info, WordPress version).' ),
 			'category'            => $category_site,
 			'output_schema'       => array(
 				'type'                 => 'object',
@@ -222,21 +212,21 @@ function wp_register_core_abilities(): void {
 				'properties'           => array(
 					'environment'    => array(
 						'type'        => 'string',
-						'description' => __( 'The site\'s runtime environment classification (can be one of these: production, staging, development, local).', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'The site\'s runtime environment classification (can be one of these: production, staging, development, local).' ),
 						'enum'        => array( 'production', 'staging', 'development', 'local' ),
 					),
 					'php_version'    => array(
 						'type'        => 'string',
-						'description' => __( 'The PHP runtime version executing WordPress.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'The PHP runtime version executing WordPress.' ),
 					),
 					'db_server_info' => array(
 						'type'        => 'string',
-						'description' => __( 'The database server vendor and version string reported by the driver.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'The database server vendor and version string reported by the driver.' ),
 						'examples'    => array( '8.0.34', '10.11.6-MariaDB' ),
 					),
 					'wp_version'     => array(
 						'type'        => 'string',
-						'description' => __( 'The WordPress core version running on this site.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'The WordPress core version running on this site.' ),
 					),
 				),
 				'additionalProperties' => false,

@@ -8,7 +8,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Domain\Tools; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
+namespace WP\MCP\Domain\Tools;
 
 use WP\MCP\Domain\Utils\McpAnnotationMapper;
 use WP\MCP\Domain\Utils\McpNameSanitizer;
@@ -72,7 +72,7 @@ class RegisterAbilityAsMcpTool {
 				'mcp_tool_dto_creation_failed',
 				sprintf(
 				/* translators: %s: error message */
-					__( 'Failed to create Tool DTO for ability %1$s: %2$s', 'clearpost-simple-ai-auto-post' ),
+					__( 'Failed to create Tool DTO for ability %1$s: %2$s', 'mcp-adapter' ),
 					$ability->get_name(),
 					$e->getMessage()
 				),
@@ -230,7 +230,7 @@ class RegisterAbilityAsMcpTool {
 				'mcp_tool_name_filter_invalid',
 				sprintf(
 				/* translators: %s: invalid tool name returned by filter */
-					__( 'Filter returned invalid MCP tool name: %s', 'clearpost-simple-ai-auto-post' ),
+					__( 'Filter returned invalid MCP tool name: %s', 'mcp-adapter' ),
 					is_string( $filtered_name ) ? $filtered_name : gettype( $filtered_name )
 				)
 			);

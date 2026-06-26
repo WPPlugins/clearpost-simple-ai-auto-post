@@ -25,14 +25,14 @@ function saiap_get_generated_posts_count( $since = null ) {
 	$args = array(
 		'post_type'      => 'post',
 		'post_status'    => array( 'publish', 'draft', 'future' ),
-		'meta_key'       => '_saiap_generated', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- counts the plugin's own posts by their marker (ids only) for the dashboard; no taxonomy or column holds that marker.
-		'meta_value'     => '1', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- same count.
+		'meta_key'       => '_saiap_generated',
+		'meta_value'     => '1',
 		'posts_per_page' => -1,
 		'fields'         => 'ids',
 	);
 
 	if ( $since ) {
-		$args['meta_query'] = array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- same count, limited to a date.
+		$args['meta_query'] = array(
 			'relation' => 'AND',
 			array(
 				'key'   => '_saiap_generated',
@@ -110,8 +110,7 @@ function saiap_get_dashboard_content_variant() {
 		case 'active_trial':
 			return 'trial_active';
 		case 'expired_trial':
-			// An ended trial whose comeback is open gets the invite a new install gets (saiap_comeback_offer_open).
-			return saiap_comeback_offer_open() ? 'locked' : 'trial_expired';
+			return 'trial_expired';
 		case 'paid':
 			return 'paid';
 		case 'no_trial_no_keys':
@@ -139,15 +138,6 @@ function saiap_is_setup_in_progress() {
 	if ( ! $setup_triggered_at ) {
 		return false;
 	}
-	// Once the backend has sent `session_complete` and the stream view has
-	// called `saiap_mark_setup_completed`, setup is done, whether or not the
-	// first post has reached WordPress yet. If that push failed, the hourly
-	// job retries it; the customer should not be held on the stream meanwhile.
-	// Compared with the trigger time so an old flag never hides a new run.
-	$setup_completed_at = (int) get_option( 'saiap_setup_completed_at', 0 );
-	if ( $setup_completed_at && $setup_completed_at >= (int) $setup_triggered_at ) {
-		return false;
-	}
 	// Once the first post has been delivered we consider setup done, regardless
 	// of whether the JS-side clearSetupFlag AJAX ever landed. Without this guard
 	// the dashboard re-entered the polling loop on every page load and
@@ -155,33 +145,19 @@ function saiap_is_setup_in_progress() {
 	if ( get_option( 'saiap_first_post_created', 0 ) ) {
 		return false;
 	}
-	// The backend gives setup 30 minutes (automatedSetupService.ts SETUP_TIMEOUT_MS), and longer while it waits on
-	// her answers. A 15-minute window here moved a 16-minute setup off its stream at minute 15 (mock 3.3, 10:20 AM).
 	$time_elapsed = time() - (int) $setup_triggered_at;
-	return $time_elapsed < ( 30 * MINUTE_IN_SECONDS );
+	return $time_elapsed < ( 15 * MINUTE_IN_SECONDS );
 }
 
 /**
- * What the backend says about this site's calendar, in three states.
+ * Check if calendar items exist for the current site.
  *
- * "No items" and "we could not ask" are not the same answer and this used to
- * return false for both. That is what reset a customer four days into a trial
- * to "1 Analyzing your site" the moment the backend refused a connection: the
- * onboarding steps read a transport failure as proof that nothing had been
- * built. A caller that cannot tell the two apart cannot say anything honest.
+ * Makes an inline API call to check if calendar items exist (today to +7 days).
+ * Returns false on any error to gracefully handle API failures.
  *
- * Cached for the request. Three callers ask per dashboard render
- * (site_analyzed, strategy_created, and step 3), and each one was its own
- * 10-second blocking round trip.
- *
- * @return string One of: 'has_items', 'empty', 'unknown'.
+ * @return bool True if calendar items exist, false otherwise.
  */
-function saiap_calendar_state() {
-	static $cached = null;
-	if ( null !== $cached ) {
-		return $cached;
-	}
-
+function saiap_calendar_items_exist() {
 	$domain      = saiap_get_server_host();
 	$license_key = get_option( 'saiap_license_key', '' );
 
@@ -206,35 +182,22 @@ function saiap_calendar_state() {
 	);
 
 	if ( is_wp_error( $response ) ) {
-		$cached = 'unknown';
-		return $cached;
+		return false;
 	}
 
 	$body = json_decode( wp_remote_retrieve_body( $response ), true );
 	$code = wp_remote_retrieve_response_code( $response );
 
-	// A refused licence, a 500, or an answer that is not the calendar shape are
-	// all "we did not get an answer", never "the calendar is empty".
-	if ( 200 !== $code || ! isset( $body['items'] ) || ! is_array( $body['items'] ) ) {
-		$cached = 'unknown';
-		return $cached;
+	if ( 200 !== $code ) {
+		return false;
 	}
 
-	$cached = count( $body['items'] ) > 0 ? 'has_items' : 'empty';
-	return $cached;
-}
+	// Check if items array exists and is non-empty
+	if ( ! isset( $body['items'] ) || ! is_array( $body['items'] ) ) {
+		return false;
+	}
 
-/**
- * Check if calendar items exist for the current site.
- *
- * Kept for the callers that only need a yes/no. Anything that reports state to
- * the customer must use saiap_calendar_state() instead, because "no" here also
- * means "we could not ask".
- *
- * @return bool True if calendar items exist, false otherwise.
- */
-function saiap_calendar_items_exist() {
-	return 'has_items' === saiap_calendar_state();
+	return count( $body['items'] ) > 0;
 }
 
 /**
@@ -278,25 +241,21 @@ function saiap_render_dashboard_status( $variant ) {
 		return;
 	}
 
-	// After the trial the chat's own head and pause bar say it.
-	if ( 'trial_expired' === $variant && function_exists( 'saiap_dashboard_chat_enabled' ) && saiap_dashboard_chat_enabled() ) {
-		return;
-	}
-
-	// Before the trial the invite's own "Not started" says it.
-	if ( 'locked' === $variant ) {
-		return;
-	}
-
 	// For other variants, show simple status
 	$status_class = 'paused';
 	$status_text  = __( 'ClearPost is paused', 'clearpost-simple-ai-auto-post' );
 	$status_icon  = 'dashicons-controls-pause';
 
+	if ( 'locked' === $variant ) {
+		// Fresh users who haven't started anything yet - don't say "paused"
+		$status_class = 'ready';
+		$status_text  = __( 'Ready to start', 'clearpost-simple-ai-auto-post' );
+		$status_icon  = 'dashicons-flag';
+	}
 	// trial_expired keeps the default "paused" status
 
 	?>
-	<div class="saiap-dashboard-status saiap-dashboard-status--<?php echo esc_attr( $status_class ); ?>" data-cp="sysbar">
+	<div class="saiap-dashboard-status saiap-dashboard-status--<?php echo esc_attr( $status_class ); ?>">
 		<span class="dashicons <?php echo esc_attr( $status_icon ); ?>"></span>
 		<span class="saiap-dashboard-status__text"><?php echo esc_html( $status_text ); ?></span>
 	</div>
@@ -315,58 +274,34 @@ function saiap_render_dashboard_status( $variant ) {
  */
 function saiap_render_dashboard_status_steps( $variant ) {
 	$is_setup_in_progress = saiap_is_setup_in_progress();
-	$calendar_state       = saiap_calendar_state();
-
-	// THE THREE TICKS ARE ONE SIGNAL PRINTED THREE TIMES. The only evidence the
-	// dashboard holds is whether the backend returns calendar items right now,
-	// and both steps above the calendar are inferred from it. Two states turned
-	// that inference into a lie, and both are handled before any tick is drawn.
-	//
-	// 1. The backend did not answer. Every step went back to "1 Analyzing your
-	//    site" for a customer four days into a trial with a month of work
-	//    planned. We do not know, so we say we do not know.
-	if ( 'unknown' === $calendar_state ) {
-		// With a saved copy the chat's own bar says what is known and when (mock 6.3, 6.4).
-		$saved_copy = function_exists( 'saiap_agent_saved_get' ) ? saiap_agent_saved_get() : array();
-		if ( ! empty( $saved_copy['calendar'] ) ) {
-			return;
-		}
-		?>
-		<div class="saiap-dashboard-status saiap-dashboard-status--unknown" data-cp="sysbar">
-			<span class="dashicons dashicons-info-outline"></span>
-			<span class="saiap-dashboard-status__text"><?php esc_html_e( 'Setup status not known right now, so these steps are not shown.', 'clearpost-simple-ai-auto-post' ); ?></span>
-		</div>
-		<?php
-		return;
-	}
-
-	// 2. A session is running. A calendar left over from an earlier run ticked
-	//    all three green over the top of a live strategy session, and over one
-	//    that had just failed having written nothing. The stream below this is
-	//    the backend narrating itself, so it is the honest answer and this is
-	//    one line that points at it.
-	//
-	// The agent panel's head now carries this line ("Reading your site",
-	// "Waiting for you"), so neither a running run nor a finished one prints a
-	// status strip of its own here.
-	if ( $is_setup_in_progress || saiap_dashboard_chat_enabled() ) {
-		return;
-	}
-
-	// Past here the backend answered AND no session is running, so every step is
-	// either done or not started. Nothing on this screen can be in progress.
 
 	// Step 1: Analyzing your site
 	$step1_complete = saiap_trial_onboarding_step_complete( 'site_analyzed' );
-	$step1_state    = $step1_complete ? 'complete' : 'pending';
+	$step1_state    = $step1_complete ? 'complete' : ( $is_setup_in_progress ? 'in-progress' : 'pending' );
 
 	// Step 2: Creating SEO strategy
 	$step2_complete = saiap_trial_onboarding_step_complete( 'strategy_created' );
-	$step2_state    = $step2_complete ? 'complete' : 'pending';
+	if ( $step2_complete ) {
+		$step2_state = 'complete';
+	} elseif ( $step1_complete ) {
+		// Step 2 can only be in-progress or pending if step 1 is complete
+		$step2_state = $is_setup_in_progress ? 'in-progress' : 'pending';
+	} else {
+		// Step 1 not complete yet, so step 2 is pending
+		$step2_state = 'pending';
+	}
 
 	// Step 3: Managing content calendar
-	$step3_complete = ( 'has_items' === $calendar_state );
-	$step3_state    = $step3_complete ? 'complete' : 'pending';
+	$step3_complete = saiap_calendar_items_exist();
+	if ( $step3_complete ) {
+		$step3_state = 'complete';
+	} elseif ( $step2_complete ) {
+		// Step 3 can only be in-progress or pending if step 2 is complete
+		$step3_state = $is_setup_in_progress ? 'in-progress' : 'pending';
+	} else {
+		// Step 2 not complete yet, so step 3 is pending
+		$step3_state = 'pending';
+	}
 
 	?>
 	<div class="saiap-dashboard-status saiap-dashboard-status--running">
@@ -430,7 +365,7 @@ function saiap_render_dashboard_status_step( $key, $label, $state, $is_complete 
 	}
 
 	?>
-	<div class="<?php echo esc_attr( $step_class ); ?>" data-cp="list.row" data-cp-state="<?php echo 'complete' === $state ? 'done' : 'todo'; ?>">
+	<div class="<?php echo esc_attr( $step_class ); ?>">
 		<div class="saiap-dashboard-status-step__icon">
 			<?php if ( 'complete' === $state ) : ?>
 				<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -449,47 +384,159 @@ function saiap_render_dashboard_status_step( $key, $label, $state, $is_complete 
 
 
 /**
- * Decide which option the model dropdown must arrive selected on.
+ * Render the top row with metrics and autopilot settings.
  *
- * NO MODEL ID IS WRITTEN DOWN IN THIS FILE, and that is the fix rather than a
- * style choice. The default used to be the literal 'claude-opus-4-5', which
- * saiap_get_ai_models() has not listed since the 4.6 refresh. `selected()`
- * therefore matched no <option>, the browser fell back to rendering the first
- * one in the list, and a paying customer on Anthropic was told GPT-5.4 writes
- * their posts. A stale literal here fails silently and points at another
- * vendor, so the list itself is now the only source of a default: when this
- * file cannot name a model, it cannot name the wrong one.
- *
- * The fallback also never crosses providers. If the stored model is gone from
- * the list, the customer's own provider still picks the replacement.
- *
- * @param array $models Provider => ( model_id => label ), from saiap_get_ai_models().
- * @return array A two-element list: provider, model id. Both are guaranteed to
- *               exist in $models whenever $models is non-empty.
+ * @param string $variant The dashboard content variant.
  */
-function saiap_dashboard_model_choice( $models ) {
-	$provider = (string) get_option( 'saiap_default_provider', '' );
+function saiap_render_dashboard_top_row( $variant ) {
+	$total_generated = saiap_get_generated_posts_count();
+	$scheduled_count = saiap_get_planned_calendar_items_count();
+	$is_active       = in_array( $variant, array( 'trial_active', 'paid' ), true );
 
-	if ( ! isset( $models[ $provider ] ) || ! is_array( $models[ $provider ] ) || empty( $models[ $provider ] ) ) {
-		$provider = '';
-		foreach ( $models as $name => $list ) {
-			if ( is_array( $list ) && ! empty( $list ) ) {
-				$provider = (string) $name;
-				break;
-			}
-		}
-		if ( '' === $provider ) {
-			return array( '', '' );
-		}
+	// For trial, also show trial-specific count.
+	$trial_generated = 0;
+	if ( 'trial_active' === $variant || 'trial_expired' === $variant ) {
+		$trial_generated = saiap_get_trial_generated_posts_count();
 	}
 
-	$model = (string) get_option( "saiap_{$provider}_model", '' );
-	if ( ! isset( $models[ $provider ][ $model ] ) ) {
-		$keys  = array_keys( $models[ $provider ] );
-		$model = (string) $keys[0];
-	}
+	?>
+	<div class="saiap-dashboard-top-row">
+		<!-- Metrics -->
+		<div class="saiap-metric-card">
+			<div class="saiap-metric-card__value"><?php echo esc_html( number_format_i18n( $total_generated ) ); ?></div>
+			<div class="saiap-metric-card__label"><?php echo esc_html( _n( 'Post Generated', 'Posts Generated', $total_generated, 'clearpost-simple-ai-auto-post' ) ); ?></div>
+		</div>
 
-	return array( $provider, $model );
+		<div class="saiap-metric-card">
+			<div class="saiap-metric-card__value"><?php echo esc_html( number_format_i18n( $scheduled_count ) ); ?></div>
+			<div class="saiap-metric-card__label"><?php echo esc_html( _n( 'Post Scheduled', 'Posts Scheduled', $scheduled_count, 'clearpost-simple-ai-auto-post' ) ); ?></div>
+		</div>
+
+		<!-- Toggleable Panel: GSC Chart / Autopilot Settings -->
+		<?php
+		$license_key     = get_option( 'saiap_license_key', '' );
+		$has_license     = ! empty( $license_key );
+		$domain          = saiap_get_server_host();
+		$premium_api_url = str_replace( 'host.docker.internal', 'localhost', SAIAP_PREMIUM_API_URL );
+		$gsc_nonce       = wp_create_nonce( 'saiap_gsc_nonce' );
+		$gsc_status_url  = admin_url( 'admin-ajax.php?action=saiap_gsc_status&_wpnonce=' . $gsc_nonce );
+		$gsc_chart_url   = admin_url( 'admin-ajax.php?action=saiap_gsc_chart&_wpnonce=' . $gsc_nonce );
+		$gsc_connect_url = $premium_api_url . '/api/gsc/oauth/start?' . http_build_query(
+			array(
+				'domain'     => $domain,
+				'return_url' => admin_url( 'admin.php?page=saiap&tab=dashboard' ),
+			)
+		);
+		?>
+		<div class="saiap-panel-toggle" data-gsc-status-url="<?php echo esc_attr( $gsc_status_url ); ?>" data-gsc-chart-url="<?php echo esc_attr( $gsc_chart_url ); ?>" data-gsc-connect-url="<?php echo esc_attr( $gsc_connect_url ); ?>" data-has-license="<?php echo $has_license ? '1' : '0'; ?>">
+			<!-- Toggle icons (top-right corner) -->
+			<div class="saiap-panel-toggle__icons">
+				<button type="button" class="saiap-panel-toggle__icon saiap-panel-toggle__icon--active" data-panel="chart" title="<?php esc_attr_e( 'Search Performance', 'clearpost-simple-ai-auto-post' ); ?>">
+					<span class="dashicons dashicons-chart-area"></span>
+				</button>
+				<button type="button" class="saiap-panel-toggle__icon" data-panel="settings" title="<?php esc_attr_e( 'Settings', 'clearpost-simple-ai-auto-post' ); ?>">
+					<span class="dashicons dashicons-admin-generic"></span>
+				</button>
+			</div>
+
+			<!-- Panel: GSC Chart -->
+			<div class="saiap-panel-toggle__content saiap-panel-toggle__content--active" data-panel="chart">
+				<div id="saiap-gsc-chart-area">
+					<div id="saiap-gsc-chart-loading" style="display: flex; align-items: center; justify-content: center; height: 100%; color: var(--saiap-text-muted, #888);">
+						<span class="spinner is-active" style="float: none; margin: 0 8px 0 0;"></span>
+						<?php esc_html_e( 'Loading...', 'clearpost-simple-ai-auto-post' ); ?>
+					</div>
+					<div id="saiap-gsc-chart-root" style="display: none; width: 100%; height: 100%;"></div>
+					<p id="saiap-gsc-chart-tagline" class="saiap-gsc-chart-tagline" style="display: none;"><?php esc_html_e( 'ClearPost AI uses real search performance data to improve its results over time.', 'clearpost-simple-ai-auto-post' ); ?></p>
+					<div id="saiap-gsc-chart-cta" style="display: none;">
+						<div class="saiap-gsc-cta">
+							<span class="dashicons dashicons-chart-area saiap-gsc-cta__icon"></span>
+							<div class="saiap-gsc-cta__text">
+								<strong><?php esc_html_e( 'See your search performance', 'clearpost-simple-ai-auto-post' ); ?></strong>
+								<span><?php esc_html_e( 'Connect Google Search Console to track clicks, impressions, and rankings.', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+							<a href="<?php echo esc_url( $gsc_connect_url ); ?>" class="button button-primary button-small" style="text-decoration: none; white-space: nowrap;">
+								<?php esc_html_e( 'Connect GSC', 'clearpost-simple-ai-auto-post' ); ?>
+							</a>
+						</div>
+					</div>
+					<div id="saiap-gsc-chart-empty" style="display: none;">
+						<div class="saiap-gsc-cta">
+							<span class="dashicons dashicons-chart-area saiap-gsc-cta__icon"></span>
+							<span><?php esc_html_e( 'No search data yet. Data usually appears 2-3 days after connecting.', 'clearpost-simple-ai-auto-post' ); ?></span>
+						</div>
+					</div>
+				</div>
+			</div>
+
+			<!-- Panel: Autopilot Settings -->
+			<div class="saiap-panel-toggle__content" data-panel="settings" style="display: none;">
+				<div class="saiap-autopilot-inline <?php echo ! $is_active ? 'saiap-autopilot-inline--disabled' : ''; ?>">
+					<div class="saiap-autopilot-inline__control">
+						<label for="saiap-autopilot-enabled" class="saiap-toggle-label">
+							<input type="checkbox" id="saiap-autopilot-enabled"
+									<?php disabled( ! $is_active ); ?>
+									<?php checked( get_option( 'saiap_autopilot_enabled', true ) ); ?>>
+							<span class="saiap-toggle-text"><?php esc_html_e( 'Autopilot', 'clearpost-simple-ai-auto-post' ); ?></span>
+						</label>
+					</div>
+
+					<div class="saiap-autopilot-inline__control">
+						<label for="saiap-posts-per-week" class="saiap-select-label">
+							<?php esc_html_e( 'Posts/week', 'clearpost-simple-ai-auto-post' ); ?>
+						</label>
+						<select id="saiap-posts-per-week" <?php disabled( ! $is_active ); ?>>
+							<?php for ( $i = 1; $i <= 14; $i++ ) : ?>
+								<option value="<?php echo esc_attr( $i ); ?>"
+									<?php selected( get_option( 'saiap_posts_per_week', 7 ), $i ); ?>>
+									<?php echo esc_html( $i ); ?>
+								</option>
+							<?php endfor; ?>
+						</select>
+					</div>
+
+					<div class="saiap-autopilot-inline__control">
+						<label for="saiap-review-before-publish" class="saiap-toggle-label">
+							<input type="checkbox" id="saiap-review-before-publish"
+									<?php disabled( ! $is_active ); ?>
+									<?php checked( get_option( 'saiap_review_before_publish', false ) ); ?>>
+							<span class="saiap-toggle-text"><?php esc_html_e( 'Review first', 'clearpost-simple-ai-auto-post' ); ?></span>
+						</label>
+					</div>
+
+					<?php
+					$models           = saiap_get_ai_models();
+					$current_provider = get_option( 'saiap_default_provider', 'anthropic' );
+					$current_model    = get_option( "saiap_{$current_provider}_model", 'claude-opus-4-5' );
+					?>
+					<div class="saiap-autopilot-inline__control">
+						<label for="saiap-model-select" class="saiap-select-label">
+							<?php esc_html_e( 'Model', 'clearpost-simple-ai-auto-post' ); ?>
+						</label>
+						<select id="saiap-model-select" <?php disabled( ! $is_active ); ?>>
+							<?php foreach ( $models as $provider => $provider_models ) : ?>
+								<optgroup label="<?php echo esc_attr( ucfirst( $provider ) ); ?>">
+									<?php foreach ( $provider_models as $model_id => $model_name ) : ?>
+										<option value="<?php echo esc_attr( $provider . ':' . $model_id ); ?>"
+											<?php selected( $current_provider . ':' . $current_model, $provider . ':' . $model_id ); ?>>
+											<?php echo esc_html( $model_name ); ?>
+										</option>
+									<?php endforeach; ?>
+								</optgroup>
+							<?php endforeach; ?>
+						</select>
+					</div>
+
+					<?php if ( $is_active ) : ?>
+						<button type="button" class="button button-primary button-small saiap-save-autopilot-settings">
+							<?php esc_html_e( 'Save', 'clearpost-simple-ai-auto-post' ); ?>
+						</button>
+					<?php endif; ?>
+				</div>
+			</div>
+		</div>
+	</div>
+	<?php
 }
 
 /**
@@ -498,7 +545,8 @@ function saiap_dashboard_model_choice( $models ) {
  * @param string $variant The dashboard content variant.
  */
 function saiap_render_dashboard_metrics( $variant ) {
-	// Kept for backward compatibility. It does nothing: the Dashboard has no metric cards (Christian, 2026-10-07).
+	// Now handled by saiap_render_dashboard_top_row().
+	// This function is kept for backward compatibility but does nothing.
 }
 
 /**
@@ -548,93 +596,245 @@ function saiap_render_upcoming_posts( $limit = 5 ) {
  * - no_trial_has_keys: Acknowledges their setup, trial is primary, Generate tab link as secondary
  */
 function saiap_render_dashboard_trial_cta() {
-	// What WordPress already knows about the site, counted here: nothing is sent anywhere before the trial.
-	$host     = function_exists( 'saiap_get_server_host' ) ? saiap_get_server_host() : wp_parse_url( home_url(), PHP_URL_HOST );
-	$seen     = array();
-	$products = post_type_exists( 'product' ) ? (int) wp_count_posts( 'product' )->publish : 0;
-	$pages    = (int) wp_count_posts( 'page' )->publish;
-	$posts    = (int) wp_count_posts( 'post' )->publish;
-	if ( $products ) {
-		/* translators: %s: number of products. */
-		$seen[] = sprintf( _n( '%s product', '%s products', $products, 'clearpost-simple-ai-auto-post' ), number_format_i18n( $products ) );
-	}
-	if ( $pages ) {
-		/* translators: %s: number of pages. */
-		$seen[] = sprintf( _n( '%s page', '%s pages', $pages, 'clearpost-simple-ai-auto-post' ), number_format_i18n( $pages ) );
-	}
-	if ( $posts ) {
-		/* translators: %s: number of blog posts. */
-		$line   = sprintf( _n( '%s blog post', '%s blog posts', $posts, 'clearpost-simple-ai-auto-post' ), number_format_i18n( $posts ) );
-		$latest = get_posts( array( 'numberposts' => 1, 'post_status' => 'publish', 'orderby' => 'date', 'order' => 'DESC', 'fields' => 'ids' ) );
-		if ( $latest ) {
-			$ts    = (int) get_post_time( 'U', true, $latest[0] );
-			$month = wp_date( wp_date( 'Y', $ts ) === wp_date( 'Y' ) ? 'F' : 'F Y', $ts );
-			/* translators: 1: "11 blog posts", 2: a month, such as "March". */
-			$line = sprintf( __( '%1$s, the latest in %2$s', 'clearpost-simple-ai-auto-post' ), $line, $month );
-		}
-		$seen[] = $line;
-	}
-	// An ended trial whose comeback is open: the same invite, saying the fresh trial is ready and until when.
-	$comeback = saiap_comeback_offer_open();
-	$last_day = $comeback ? saiap_comeback_last_day() : '';
-	$steps    = array(
-		array( __( 'I read your site', 'clearpost-simple-ai-auto-post' ), __( 'minutes 0 to 3', 'clearpost-simple-ai-auto-post' ), __( 'Pages, products and posts. What I learn fills a card you can correct.', 'clearpost-simple-ai-auto-post' ) ),
-		array( __( "I ask what the site can't tell me", 'clearpost-simple-ai-auto-post' ), __( 'minute 3', 'clearpost-simple-ai-auto-post' ), __( 'Three quick multiple-choice questions. Skip any of them.', 'clearpost-simple-ai-auto-post' ) ),
-		array( __( "I build your first month's plan", 'clearpost-simple-ai-auto-post' ), __( 'minutes 5 to 10', 'clearpost-simple-ai-auto-post' ), __( 'New posts, plus fixes to pages that are close to ranking, laid out on your calendar.', 'clearpost-simple-ai-auto-post' ) ),
-		array( __( 'I show what it could do', 'clearpost-simple-ai-auto-post' ), __( 'minute 10', 'clearpost-simple-ai-auto-post' ), __( 'The plan arrives with a traffic projection from your own numbers, and what that traffic could add in revenue.', 'clearpost-simple-ai-auto-post' ) ),
-		array( __( 'I do the first piece of work', 'clearpost-simple-ai-auto-post' ), __( 'minute 15', 'clearpost-simple-ai-auto-post' ), __( 'A new post or a page fix, whichever is worth more. I ask before it goes on your site: allow it once, or always for that kind of change.', 'clearpost-simple-ai-auto-post' ) ),
-	);
+	$scenario    = saiap_get_user_scenario();
+	$has_api_keys = ( 'no_trial_has_keys' === $scenario );
 	?>
-	<section class="cp-agent cp-agent--solo saiap-trial-invite" style="grid-template-rows:auto" data-cp="agent" data-cp-state="solo">
-		<div class="cp-invite">
-			<div class="cp-invite__pitch">
-				<div class="cp-invite__eyebrow" data-cp="invite.eyebrow"><span class="cp-mark" aria-hidden="true"><svg viewBox="0 0 461 279" fill="#fff" aria-hidden="true"><rect x="17" y="236" width="426" height="43" rx="21.5"/><rect x="13.3154" y="142" width="65" height="43" rx="21.5" transform="rotate(18.0386 13.3154 142)"/><rect x="108.858" y="32.6328" width="65" height="43" rx="21.5" transform="rotate(52.5368 108.858 32.6328)"/><rect x="251.577" y="0.382324" width="65" height="43" rx="21.5" transform="rotate(90.5097 251.577 0.382324)"/><rect x="384.875" y="56.9009" width="65" height="43" rx="21.5" transform="rotate(123.768 384.875 56.9009)"/><rect x="460.145" y="182.293" width="65" height="43" rx="21.5" transform="rotate(160.788 460.145 182.293)"/><path d="M230.5 108C295.393 108 348 160.83 348 226C348 245.06 343.498 263.064 335.507 279H125.493C117.502 263.064 113 245.06 113 226C113 160.83 165.607 108 230.5 108Z"/></svg></span><b style="color:var(--cp-text)">ClearPost</b><span class="cp-pill" data-cp="pill"><?php echo esc_html( $comeback ? __( 'Fresh trial ready', 'clearpost-simple-ai-auto-post' ) : __( 'Not started', 'clearpost-simple-ai-auto-post' ) ); ?></span></div>
-				<h2 data-cp="invite.title"><?php esc_html_e( 'Finally get found on Google.', 'clearpost-simple-ai-auto-post' ); ?><br><?php esc_html_e( 'Get recommended by ChatGPT.', 'clearpost-simple-ai-auto-post' ); ?></h2>
-				<p class="cp-invite__lede" data-cp="invite.lede">
-					<?php
-					/* translators: %s: the site's domain. */
-					echo esc_html( sprintf( __( "Start a trial and I'll get to work on %s, right here on this page. I'll read your site, plan a month of posts and page fixes, and do the first piece of work today. You can watch, steer, or leave me to it.", 'clearpost-simple-ai-auto-post' ), $host ) );
-					?>
-				</p>
-				<?php if ( $seen ) : ?>
-					<div style="font-size:12px;color:var(--cp-muted);margin-bottom:8px" data-cp="invite.label"><?php esc_html_e( 'What WordPress already tells me', 'clearpost-simple-ai-auto-post' ); ?></div>
-					<div class="cp-invite__seen" data-cp="invite.seen">
-						<?php foreach ( $seen as $item ) : ?>
-							<span><?php echo esc_html( $item ); ?></span>
-						<?php endforeach; ?>
+	<div class="saiap-trial-welcome-hero <?php echo $has_api_keys ? 'saiap-trial-welcome-hero--has-keys' : ''; ?>">
+		<div class="saiap-trial-welcome-hero__content">
+			<div class="saiap-trial-welcome-hero__text">
+				<?php if ( $has_api_keys ) : ?>
+					<h1 class="saiap-trial-welcome-hero__headline">
+						<?php esc_html_e( 'Unlock Automated SEO Publishing', 'clearpost-simple-ai-auto-post' ); ?>
+					</h1>
+					<p class="saiap-trial-welcome-hero__subhead">
+						<?php esc_html_e( 'Your API keys are configured for manual generation. Start a free trial to unlock automated SEO research, content calendars, and autopilot publishing.', 'clearpost-simple-ai-auto-post' ); ?>
+					</p>
+
+					<div class="saiap-trial-welcome-hero__actions">
+						<button type="button" class="button button-primary button-hero saiap-start-trial-btn">
+							<?php esc_html_e( 'Start 7-Day Free Trial', 'clearpost-simple-ai-auto-post' ); ?>
+						</button>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=generate' ) ); ?>" class="saiap-trial-welcome-hero__secondary-link">
+							<?php esc_html_e( 'Or start creating content now →', 'clearpost-simple-ai-auto-post' ); ?>
+						</a>
 					</div>
+
+					<p class="saiap-trial-welcome-hero__footnote">
+						<?php esc_html_e( 'No credit card required. Cancel anytime.', 'clearpost-simple-ai-auto-post' ); ?>
+					</p>
+				<?php else : ?>
+					<h1 class="saiap-trial-welcome-hero__headline">
+						<?php esc_html_e( 'Organic Traffic on Autopilot', 'clearpost-simple-ai-auto-post' ); ?>
+					</h1>
+					<p class="saiap-trial-welcome-hero__subhead">
+						<?php esc_html_e( 'ClearPost researches what your audience is searching for, writes SEO content, and publishes it — every day, without you lifting a finger.', 'clearpost-simple-ai-auto-post' ); ?>
+					</p>
+
+					<div class="saiap-trial-welcome-hero__features">
+						<div class="saiap-trial-welcome-hero__feature">
+							<span class="dashicons dashicons-chart-line"></span>
+							<span><?php esc_html_e( 'Keywords picked for your niche', 'clearpost-simple-ai-auto-post' ); ?></span>
+						</div>
+						<div class="saiap-trial-welcome-hero__feature">
+							<span class="dashicons dashicons-calendar-alt"></span>
+							<span><?php esc_html_e( '30 posts planned and scheduled', 'clearpost-simple-ai-auto-post' ); ?></span>
+						</div>
+						<div class="saiap-trial-welcome-hero__feature">
+							<span class="dashicons dashicons-superhero-alt"></span>
+							<span><?php esc_html_e( 'Written and published automatically', 'clearpost-simple-ai-auto-post' ); ?></span>
+						</div>
+						<div class="saiap-trial-welcome-hero__feature">
+							<span class="dashicons dashicons-admin-site-alt3"></span>
+							<span><?php esc_html_e( 'Sounds like you, not a robot', 'clearpost-simple-ai-auto-post' ); ?></span>
+						</div>
+					</div>
+
+					<div class="saiap-trial-welcome-hero__actions">
+						<button type="button" class="button button-primary button-hero saiap-start-trial-btn">
+							<?php esc_html_e( 'Get My Calendar', 'clearpost-simple-ai-auto-post' ); ?>
+						</button>
+					</div>
+
+					<p class="saiap-trial-welcome-hero__footnote">
+						<?php esc_html_e( '7-day free trial. No credit card required.', 'clearpost-simple-ai-auto-post' ); ?>
+					</p>
 				<?php endif; ?>
-				<div class="cp-invite__cta">
-					<button type="button" class="cp-btn cp-btn--primary cp-btn--lg saiap-start-trial-btn" data-cp="btn" data-cp-state="primary"><?php esc_html_e( 'Start my free 7-day trial', 'clearpost-simple-ai-auto-post' ); ?></button>
-					<?php $price = saiap_plan_price_label(); ?>
-					<span class="cp-invite__price" data-cp="invite.price"><b><?php esc_html_e( 'Free for 7 days, no card.', 'clearpost-simple-ai-auto-post' ); ?></b>
-						<?php if ( '' !== $last_day ) : ?>
-							<?php
-							/* translators: %s: the last day the fresh trial can be started, such as December 31. */
-							echo esc_html( sprintf( __( 'Start by %s.', 'clearpost-simple-ai-auto-post' ), $last_day ) );
-							?>
-						<?php endif; ?>
-						<?php if ( '' !== $price ) : ?>
-							<br>
-							<?php
-							/* translators: %s: the plan's monthly price, such as $99 */
-							echo esc_html( sprintf( __( 'Then %s a month if you keep it.', 'clearpost-simple-ai-auto-post' ), $price ) );
-							?>
-						<?php endif; ?>
-					</span>
+			</div>
+
+			<?php if ( ! $has_api_keys ) : ?>
+			<div class="saiap-trial-welcome-hero__visual">
+				<div class="saiap-trial-welcome-hero__preview">
+					<div class="saiap-trial-welcome-hero__preview-header">
+						<span class="saiap-trial-welcome-hero__preview-dot"></span>
+						<span class="saiap-trial-welcome-hero__preview-dot"></span>
+						<span class="saiap-trial-welcome-hero__preview-dot"></span>
+					</div>
+					<div class="saiap-trial-welcome-hero__preview-content">
+						<div class="saiap-trial-welcome-hero__preview-calendar">
+							<div class="saiap-trial-welcome-hero__preview-day saiap-trial-welcome-hero__preview-day--active">
+								<span class="saiap-trial-welcome-hero__preview-day-num">15</span>
+								<span class="saiap-trial-welcome-hero__preview-day-dot"></span>
+							</div>
+							<div class="saiap-trial-welcome-hero__preview-day">
+								<span class="saiap-trial-welcome-hero__preview-day-num">16</span>
+								<span class="saiap-trial-welcome-hero__preview-day-dot"></span>
+							</div>
+							<div class="saiap-trial-welcome-hero__preview-day">
+								<span class="saiap-trial-welcome-hero__preview-day-num">17</span>
+								<span class="saiap-trial-welcome-hero__preview-day-dot"></span>
+							</div>
+							<div class="saiap-trial-welcome-hero__preview-day">
+								<span class="saiap-trial-welcome-hero__preview-day-num">18</span>
+								<span class="saiap-trial-welcome-hero__preview-day-dot"></span>
+							</div>
+							<div class="saiap-trial-welcome-hero__preview-day">
+								<span class="saiap-trial-welcome-hero__preview-day-num">19</span>
+								<span class="saiap-trial-welcome-hero__preview-day-dot"></span>
+							</div>
+						</div>
+						<div class="saiap-trial-welcome-hero__preview-stats">
+							<div class="saiap-trial-welcome-hero__preview-stat">
+								<span class="saiap-trial-welcome-hero__preview-stat-value">29</span>
+								<span class="saiap-trial-welcome-hero__preview-stat-label"><?php esc_html_e( 'posts scheduled', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+							<div class="saiap-trial-welcome-hero__preview-stat">
+								<span class="saiap-trial-welcome-hero__preview-stat-value">57</span>
+								<span class="saiap-trial-welcome-hero__preview-stat-label"><?php esc_html_e( 'keywords tracked', 'clearpost-simple-ai-auto-post' ); ?></span>
+							</div>
+						</div>
+					</div>
 				</div>
-				<div class="cp-invite__fine" data-cp="invite.fine"><?php esc_html_e( "About 15 minutes to a finished plan and a first draft. Leave whenever you like; I'll email you when there's something to see. Nothing changes on your site until you say yes.", 'clearpost-simple-ai-auto-post' ); ?></div>
 			</div>
-			<div class="cp-invite__steps" data-cp="invite.steps">
-				<h4 data-cp="invite.h"><?php esc_html_e( 'Your first 15 minutes', 'clearpost-simple-ai-auto-post' ); ?></h4>
-				<ol class="cp-tl">
-					<?php foreach ( $steps as $i => $step ) : ?>
-						<li data-cp="tl.row"><span class="cp-tl__n" data-cp="tl.n"><?php echo esc_html( (string) ( $i + 1 ) ); ?></span><div><div class="cp-tl__t" data-cp="tl.t"><?php echo esc_html( $step[0] ); ?><span class="cp-tl__when" data-cp="tl.when"><?php echo esc_html( $step[1] ); ?></span></div><div class="cp-tl__d" data-cp="tl.d"><?php echo esc_html( $step[2] ); ?></div></div></li>
-					<?php endforeach; ?>
-				</ol>
-			</div>
+			<?php endif; ?>
 		</div>
-	</section>
+	</div>
+	<?php
+}
+
+/**
+ * Render a small, collapsible license key input for the dashboard.
+ *
+ * Only shown when user has no trial and no license key saved.
+ * Provides a subtle way to enter a license key without dominating the UI.
+ */
+function saiap_render_license_key_input_mini() {
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	// Don't show if license key already exists.
+	if ( ! empty( $license_key ) ) {
+		return;
+	}
+
+	?>
+	<div class="saiap-license-mini">
+		<button type="button" class="saiap-license-mini__toggle" aria-expanded="false">
+			<span class="dashicons dashicons-admin-network"></span>
+			<?php esc_html_e( 'Already have a license key?', 'clearpost-simple-ai-auto-post' ); ?>
+			<span class="dashicons dashicons-arrow-down-alt2 saiap-license-mini__arrow"></span>
+		</button>
+		<div class="saiap-license-mini__form" style="display: none;">
+			<form id="saiap-license-mini-form" method="post">
+				<?php wp_nonce_field( 'saiap_save_license_action', 'saiap_license_form_nonce' ); ?>
+				<div class="saiap-license-mini__input-row">
+					<input type="text"
+						id="saiap-license-key"
+						name="license_key"
+						class="saiap-license-mini__input"
+						placeholder="<?php esc_attr_e( 'Enter license key...', 'clearpost-simple-ai-auto-post' ); ?>"
+						autocomplete="off">
+					<button type="submit" id="saiap-activate-license" name="saiap_activate_license" class="button button-primary saiap-license-mini__submit">
+						<?php esc_html_e( 'Activate', 'clearpost-simple-ai-auto-post' ); ?>
+					</button>
+				</div>
+				<p class="saiap-license-mini__help">
+					<?php esc_html_e( 'Purchased a subscription? Enter your license key to unlock premium features.', 'clearpost-simple-ai-auto-post' ); ?>
+				</p>
+			</form>
+		</div>
+	</div>
+	<style>
+		.saiap-license-mini {
+			margin: 1.5rem 0;
+			text-align: center;
+		}
+		.saiap-license-mini__toggle {
+			background: none;
+			border: none;
+			color: var(--text-secondary, #6b7280);
+			font-size: 0.875rem;
+			cursor: pointer;
+			display: inline-flex;
+			align-items: center;
+			gap: 0.5rem;
+			padding: 0.5rem 1rem;
+			border-radius: 0.375rem;
+			transition: color 0.2s, background 0.2s;
+		}
+		.saiap-license-mini__toggle:hover {
+			color: var(--text-primary, #1f2937);
+			background: var(--surface-secondary, #f3f4f6);
+		}
+		.saiap-license-mini__toggle .dashicons {
+			font-size: 1rem;
+			width: 1rem;
+			height: 1rem;
+		}
+		.saiap-license-mini__arrow {
+			transition: transform 0.2s;
+		}
+		.saiap-license-mini__toggle[aria-expanded="true"] .saiap-license-mini__arrow {
+			transform: rotate(180deg);
+		}
+		.saiap-license-mini__form {
+			margin-top: 1rem;
+			padding: 1rem;
+			background: var(--surface-secondary, #f9fafb);
+			border-radius: 0.5rem;
+			max-width: 500px;
+			margin-left: auto;
+			margin-right: auto;
+		}
+		.saiap-license-mini__input-row {
+			display: flex;
+			gap: 0.5rem;
+		}
+		.saiap-license-mini__input {
+			flex: 1;
+			padding: 0.5rem 0.75rem;
+			border: 1px solid var(--border-color, #d1d5db);
+			border-radius: 0.375rem;
+			font-size: 0.875rem;
+		}
+		.saiap-license-mini__input:focus {
+			outline: none;
+			border-color: var(--primary-color, #4f46e5);
+			box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.1);
+		}
+		.saiap-license-mini__submit {
+			white-space: nowrap;
+		}
+		.saiap-license-mini__help {
+			margin: 0.75rem 0 0;
+			font-size: 0.8125rem;
+			color: var(--text-secondary, #6b7280);
+		}
+	</style>
+	<script>
+		(function() {
+			var toggle = document.querySelector('.saiap-license-mini__toggle');
+			var form = document.querySelector('.saiap-license-mini__form');
+			if (toggle && form) {
+				toggle.addEventListener('click', function() {
+					var expanded = toggle.getAttribute('aria-expanded') === 'true';
+					toggle.setAttribute('aria-expanded', !expanded);
+					form.style.display = expanded ? 'none' : 'block';
+					if (!expanded) {
+						form.querySelector('input').focus();
+					}
+				});
+			}
+		})();
+	</script>
 	<?php
 }
 
@@ -723,47 +923,32 @@ function saiap_render_locked_calendar_preview() {
 	$days_in_month = (int) gmdate( 't' );
 	$current_day   = (int) gmdate( 'j' );
 	?>
-	<?php
-	/*
-	 * `data-variant="locked"` IS LOAD-BEARING, not decoration. The dashboard
-	 * script finds `.saiap-seo-calendar`, and this preview is one. Without a
-	 * variant it defaulted to 'locked' in the script too, but nothing checked
-	 * it: the script asked the backend for a calendar this visitor has no
-	 * licence for, and renderCalendar() then cleared every cell PHP had just
-	 * drawn. The 22 titles below have never reached a customer's screen.
-	 *
-	 * The refusal was the lucky half. A domain the backend DOES answer for (a
-	 * lapsed customer, a reinstall, a domain somebody else ran a trial on)
-	 * filled this "locked preview" with that site's real posts and clickable
-	 * View Post links. The gate in dashboard.js reads these two attributes.
-	 */
-	?>
-	<div class="saiap-seo-calendar saiap-seo-calendar--preview" data-variant="locked" data-preview="true" data-cp="cal">
+	<div class="saiap-seo-calendar saiap-seo-calendar--preview">
 		<div class="saiap-seo-calendar__header">
-			<h3 data-cp="cal.title"><?php esc_html_e( '30-Day Content Calendar', 'clearpost-simple-ai-auto-post' ); ?></h3>
+			<h3><?php esc_html_e( '30-Day Content Calendar', 'clearpost-simple-ai-auto-post' ); ?></h3>
 		</div>
 
 		<div class="saiap-seo-calendar__nav">
-			<button type="button" class="saiap-calendar-nav-btn" data-cp="btn" disabled>&lt;</button>
-			<span class="saiap-calendar-month-label" data-cp="cal.range"><?php echo esc_html( date_i18n( 'F Y' ) ); ?></span>
-			<button type="button" class="saiap-calendar-nav-btn" data-cp="btn" disabled>&gt;</button>
+			<button type="button" class="saiap-calendar-nav-btn" disabled>&lt;</button>
+			<span class="saiap-calendar-month-label"><?php echo esc_html( date_i18n( 'F Y' ) ); ?></span>
+			<button type="button" class="saiap-calendar-nav-btn" disabled>&gt;</button>
 		</div>
 
 		<div class="saiap-seo-calendar__weekdays">
-			<span data-cp="cal.dow"><?php esc_html_e( 'Sun', 'clearpost-simple-ai-auto-post' ); ?></span>
-			<span data-cp="cal.dow"><?php esc_html_e( 'Mon', 'clearpost-simple-ai-auto-post' ); ?></span>
-			<span data-cp="cal.dow"><?php esc_html_e( 'Tue', 'clearpost-simple-ai-auto-post' ); ?></span>
-			<span data-cp="cal.dow"><?php esc_html_e( 'Wed', 'clearpost-simple-ai-auto-post' ); ?></span>
-			<span data-cp="cal.dow"><?php esc_html_e( 'Thu', 'clearpost-simple-ai-auto-post' ); ?></span>
-			<span data-cp="cal.dow"><?php esc_html_e( 'Fri', 'clearpost-simple-ai-auto-post' ); ?></span>
-			<span data-cp="cal.dow"><?php esc_html_e( 'Sat', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Sun', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Mon', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Tue', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Wed', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Thu', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Fri', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Sat', 'clearpost-simple-ai-auto-post' ); ?></span>
 		</div>
 
 		<div class="saiap-seo-calendar__grid">
 			<?php
 			// Empty cells before first day (Sunday-start grid).
 			for ( $i = 0; $i < $day_of_week; $i++ ) {
-				echo '<div class="saiap-calendar-day saiap-calendar-day--other-month" data-cp="day"><span class="saiap-calendar-day__number" data-cp="day.n"></span></div>';
+				echo '<div class="saiap-calendar-day saiap-calendar-day--other-month"><span class="saiap-calendar-day__number"></span></div>';
 			}
 
 			for ( $day = 1; $day <= $days_in_month; $day++ ) {
@@ -778,13 +963,13 @@ function saiap_render_locked_calendar_preview() {
 					$classes .= ' saiap-calendar-day--has-item';
 				}
 
-				echo '<div class="' . esc_attr( $classes ) . '" data-cp="day"' . ( $is_today ? ' data-cp-state="today"' : ( $day < $current_day ? ' data-cp-state="past"' : '' ) ) . '>';
-				echo '<span class="saiap-calendar-day__number" data-cp="day.n">' . esc_html( $day ) . '</span>';
+				echo '<div class="' . esc_attr( $classes ) . '">';
+				echo '<span class="saiap-calendar-day__number">' . esc_html( $day ) . '</span>';
 
 				if ( $has_item ) {
 					echo '<div class="saiap-calendar-day__items">';
-					echo '<div class="saiap-calendar-item-card saiap-calendar-item-card--scheduled saiap-calendar-item-card--mock" data-cp="item" data-cp-state="post">';
-					echo '<span class="saiap-calendar-item-card__keyword" data-cp="item.title">' . esc_html( $schedule[ $day ] ) . '</span>';
+					echo '<div class="saiap-calendar-item-card saiap-calendar-item-card--scheduled saiap-calendar-item-card--mock">';
+					echo '<span class="saiap-calendar-item-card__keyword">' . esc_html( $schedule[ $day ] ) . '</span>';
 					echo '</div>';
 					echo '</div>';
 				}
@@ -796,8 +981,8 @@ function saiap_render_locked_calendar_preview() {
 
 		<div class="saiap-seo-calendar__preview-cta">
 			<span class="dashicons dashicons-info-outline"></span>
-			<span data-cp="cal.over"><?php esc_html_e( 'This is a preview. Start your trial to get organic traffic on autopilot.', 'clearpost-simple-ai-auto-post' ); ?></span>
-			<button type="button" class="button button-primary button-small saiap-start-trial-btn" data-cp="btn" data-cp-state="primary">
+			<span><?php esc_html_e( 'This is a preview — start your trial to get organic traffic on autopilot.', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<button type="button" class="button button-primary button-small saiap-start-trial-btn">
 				<?php esc_html_e( 'Get My Calendar', 'clearpost-simple-ai-auto-post' ); ?>
 			</button>
 		</div>
@@ -817,17 +1002,17 @@ function saiap_render_expired_trial_cta() {
 
 	?>
 	<div class="saiap-dashboard-expired-notice saiap-dashboard-expired-notice--frozen-world">
-		<div class="saiap-expired-notice__content" data-cp="end">
-			<h3 data-cp="end.title"><?php esc_html_e( 'Your trial has ended', 'clearpost-simple-ai-auto-post' ); ?></h3>
-			<p class="saiap-expired-notice__message" id="saiap-expired-message" data-cp="end.row">
+		<div class="saiap-expired-notice__content">
+			<h3><?php esc_html_e( 'Your trial has ended', 'clearpost-simple-ai-auto-post' ); ?></h3>
+			<p class="saiap-expired-notice__message" id="saiap-expired-message">
 				<?php esc_html_e( 'Subscribe to continue publishing with ClearPost.', 'clearpost-simple-ai-auto-post' ); ?>
 			</p>
 
-			<a href="<?php echo esc_url( $checkout_url ); ?>" class="button button-primary button-hero" target="_blank" data-cp="btn" data-cp-state="primary" data-saiap-upgrade="dashboard_expired">
+			<a href="<?php echo esc_url( $checkout_url ); ?>" class="button button-primary button-hero" target="_blank">
 				<?php esc_html_e( 'Subscribe to Continue', 'clearpost-simple-ai-auto-post' ); ?>
 			</a>
 
-			<p class="saiap-expired-secondary" data-cp="end.fine">
+			<p class="saiap-expired-secondary">
 				<?php esc_html_e( 'Or continue manually with your own API keys.', 'clearpost-simple-ai-auto-post' ); ?>
 			</p>
 		</div>
@@ -836,108 +1021,66 @@ function saiap_render_expired_trial_cta() {
 }
 
 /**
- * Render trial generation cap progress bar + upgrade CTA when cap reached.
- *
- * BOTH FIGURES ARE THE BACKEND'S, not this site's. They are written by the last
- * validate call that got an answer (trial.php:382) and read back from options
- * here, so on a render where the backend is not answering they are the last
- * reading, never the current one. This meter printed them as current anyway,
- * which is how "6 / 10 free posts used" came to sit beside "0 Posts Generated"
- * on a screen where nothing had been read at all.
- *
- * Same rule the scheduled metric already uses in assets/js/dashboard.js: a
- * non-zero figure is real and only stale, so it is kept and labelled; a zero
- * cannot be told apart from a counter that never synced, so it reads "?".
+ * Render the subscribe CTA for trial users.
  */
-function saiap_render_trial_cap_banner() {
-	$post_cap        = (int) get_option( 'saiap_trial_post_cap', 0 );
-	$posts_generated = (int) get_option( 'saiap_trial_posts_generated', 0 );
-
-	if ( ! $post_cap ) {
-		return;
-	}
-
-	// Cached for the request, and the status steps above have already paid for
-	// it, so this costs no extra round trip.
-	$stale   = ( 'unknown' === saiap_calendar_state() );
-	$unknown = ( $stale && 0 === $posts_generated );
-
-	// Usage does not go down, so a stale count that had already reached the cap
-	// is still true. A stale zero cannot reach it.
-	$cap_reached = $posts_generated >= $post_cap;
-	$percentage  = min( 100, round( ( $posts_generated / $post_cap ) * 100 ) );
+function saiap_render_trial_subscribe_cta() {
+	$days_remaining = saiap_get_trial_days_remaining();
 	?>
-	<div class="saiap-trial-cap-banner" data-cp="calm" style="margin-bottom: 16px; padding: 12px 16px; border-radius: 8px; background: <?php echo $cap_reached ? '#fef2f2' : '#f0f9ff'; ?>; border: 1px solid <?php echo $cap_reached ? '#fecaca' : '#bae6fd'; ?>;">
-		<?php if ( $cap_reached ) : ?>
-			<p style="margin: 0 0 8px; font-weight: 600; color: #991b1b;" data-cp="calm.row">
-				<?php
-				printf(
-					/* translators: %d: number of posts included in the free trial */
-					esc_html__( "You've used all %d free trial posts.", 'clearpost-simple-ai-auto-post' ),
-					absint( $post_cap )
-				);
-				?>
-			</p>
-			<p style="margin: 0 0 8px; color: #7f1d1d;" data-cp="calm.row">
-				<?php esc_html_e( 'Upgrade to Premium for unlimited AI-generated posts.', 'clearpost-simple-ai-auto-post' ); ?>
-			</p>
-			<a href="<?php echo esc_url( saiap_get_checkout_url() ); ?>" class="button button-primary" target="_blank" data-cp="btn" data-cp-state="primary" data-saiap-upgrade="trial_cap_banner">
-				<?php
-				$price = saiap_plan_price_label();
-				echo esc_html(
-					'' !== $price
-						/* translators: %s: the plan's monthly price, such as $99 */
-						? sprintf( __( 'Upgrade to Premium, %s/mo', 'clearpost-simple-ai-auto-post' ), $price )
-						: __( 'Upgrade to Premium', 'clearpost-simple-ai-auto-post' )
-				);
-				?>
-			</a>
-		<?php else : ?>
-			<p style="margin: 0 0 6px; font-size: 13px; color: #1e40af;" data-cp="calm.row">
-				<?php
-				if ( $unknown ) {
-					printf(
-						/* translators: %d: total number of free trial posts */
-						esc_html__( '? / %d free posts used', 'clearpost-simple-ai-auto-post' ),
-						absint( $post_cap )
-					);
-				} else {
-					printf(
-						/* translators: %1$d: free posts used, %2$d: total free posts */
-						esc_html__( '%1$d / %2$d free posts used', 'clearpost-simple-ai-auto-post' ),
-						absint( $posts_generated ),
-						absint( $post_cap )
-					);
-				}
-				?>
-			</p>
-			<div style="height: 6px; background: #e0f2fe; border-radius: 3px; overflow: hidden;">
-				<?php if ( ! $unknown ) : ?>
-					<div style="height: 100%; width: <?php echo absint( $percentage ); ?>%; background: #3b82f6; border-radius: 3px;"></div>
-				<?php endif; ?>
-			</div>
-		<?php endif; ?>
-
-		<?php if ( $stale ) : ?>
-			<p style="margin: 8px 0 0; font-size: 12px; color: #4b5563;" data-cp="calm.foot">
-				<?php esc_html_e( 'Your site could not reach ClearPost just now, so this is the last count that loaded.', 'clearpost-simple-ai-auto-post' ); ?>
-			</p>
-		<?php endif; ?>
+	<div class="saiap-dashboard-subscribe-cta">
+		<p>
+			<?php
+			printf(
+				/* translators: %d: days remaining in trial */
+				esc_html__( 'Your trial ends in %d days. Subscribe now to continue after trial ends.', 'clearpost-simple-ai-auto-post' ),
+				absint( $days_remaining )
+			);
+			?>
+		</p>
+		<a href="<?php echo esc_url( saiap_get_checkout_url() ); ?>" class="button button-secondary" target="_blank">
+			<?php esc_html_e( 'Upgrade Now', 'clearpost-simple-ai-auto-post' ); ?>
+		</a>
 	</div>
 	<?php
 }
 
 /**
- * Safety net: auto-trigger setup if Start trial's own setup request did not start it.
+ * Check if the GSC onboarding interstitial should be shown.
  *
- * Prevents dead trials when that request never arrived (a timeout) or the
- * owner left before it finished. If setup hasn't
- * triggered within 10 minutes of trial start (with or without wizard data: the
- * start that failed may have had none), trigger it on the next dashboard load. A recorded refusal stands the
- * net down: the service already answered, and the chat's Retry is the path
- * that asks again. Only a definitive 4xx records: the transient 408 and 429
- * never record (the service was busy, not refusing this site), so after them
- * the net stays armed and a later load tries again.
+ * Returns true if:
+ * - The gsc_prompt=1 query param is present (just came from wizard)
+ * - OR wizard data exists but setup hasn't been triggered yet (navigated away and came back)
+ * AND:
+ * - User has a license/trial
+ * - Setup hasn't been triggered yet
+ *
+ * @return bool
+ */
+function saiap_should_show_gsc_interstitial() {
+	// Setup already triggered — no interstitial needed.
+	if ( get_option( 'saiap_setup_triggered_at', 0 ) ) {
+		return false;
+	}
+
+	// Must have wizard data (trial was started and wizard was completed).
+	if ( ! get_option( 'saiap_onboarding_wizard_data', null ) ) {
+		return false;
+	}
+
+	// Must have a license key (trial or paid).
+	if ( empty( get_option( 'saiap_license_key', '' ) ) ) {
+		return false;
+	}
+
+	return true;
+}
+
+/**
+ * Safety net: auto-trigger setup if the GSC interstitial has been pending too long.
+ *
+ * Prevents dead trials when JS fails, user navigates away, or an old plugin
+ * version doesn't have the saiap_ajax_trigger_setup endpoint. If wizard data
+ * exists and setup hasn't triggered within 10 minutes of trial start, trigger
+ * it automatically on the next dashboard load.
  */
 function saiap_maybe_auto_trigger_setup() {
 	// Only relevant if setup hasn't been triggered yet.
@@ -945,13 +1088,8 @@ function saiap_maybe_auto_trigger_setup() {
 		return;
 	}
 
-	// The service already answered no (an ended trial, an invalid key): firing
-	// again on every dashboard load cannot change that answer, so the net stands
-	// down. The chat's Retry button is the path that tries again, and a retry
-	// that lands clears the refusal and re-arms this net for the run after it.
-	// A transient 408 or 429 never records, so this check never sees one and the
-	// net stays armed for them.
-	if ( get_option( 'saiap_setup_refused_at', 0 ) ) {
+	$wizard_data = get_option( 'saiap_onboarding_wizard_data', null );
+	if ( ! $wizard_data ) {
 		return;
 	}
 
@@ -966,56 +1104,119 @@ function saiap_maybe_auto_trigger_setup() {
 		return;
 	}
 
-	if ( saiap_setup_window_open() ) {
-		// Still within the grace period: Start trial's own request may still be on its way.
+	$elapsed_seconds = time() - strtotime( $trial_started_at );
+	if ( $elapsed_seconds < 10 * MINUTE_IN_SECONDS ) {
+		// Still within the grace period — let the interstitial do its job.
 		return;
 	}
 
-	// Trial started >10 minutes ago but setup never triggered: fire the safety
-	// net, and report only what actually happened. A start is marked as one; a
-	// refusal leaves the flag unset (the honest "not running") and is recorded
-	// by the shared helper, so this fires once for a refusal, not per load;
-	// a transport failure recorded nothing, so a later load can still fire.
-	// No wizard data is needed (N2): setup reads the site and the agent asks in the chat.
-	$result = saiap_trigger_automated_setup( saiap_setup_wizard_data() );
-	if ( saiap_setup_trigger_ok( $result ) ) {
-		saiap_setup_trigger_mark_started();
-		return;
-	}
-	saiap_setup_trigger_refusal_reason( $result );
+	// Trial started >10 minutes ago but setup never triggered — fire the safety net.
+	saiap_trigger_automated_setup( $wizard_data );
+	update_option( 'saiap_setup_triggered_at', time() );
 }
 
 /**
- * The quiet notice a recorded refusal earns on the dashboard.
+ * Render the GSC onboarding interstitial.
  *
- * A refusal recorded while no stream ever started (the safety net's fire, a
- * licence save the customer never saw the answer to) is otherwise silent:
- * there is no chat and no Retry button to carry the service's reason. The
- * dashboard says it itself, in the same notice style the other refusal
- * surfaces use; a start clears the record, and this notice with it.
+ * Shown after wizard submit but before setup triggers. Gives users the
+ * opportunity to connect Google Search Console so the strategy session
+ * can use real search data.
  */
-function saiap_render_setup_refused_notice() {
-	if ( get_option( 'saiap_setup_triggered_at', 0 ) ) {
-		return;
+function saiap_render_gsc_interstitial() {
+	$domain          = saiap_get_server_host();
+	$premium_api_url = str_replace( 'host.docker.internal', 'localhost', SAIAP_PREMIUM_API_URL );
+	$gsc_status_url  = admin_url( 'admin-ajax.php?action=saiap_gsc_status&_wpnonce=' . wp_create_nonce( 'saiap_gsc_nonce' ) );
+	$gsc_connect_url = $premium_api_url . '/api/gsc/oauth/start?' . http_build_query(
+		array(
+			'domain'     => $domain,
+			'return_url' => admin_url( 'admin.php?page=saiap&tab=dashboard&gsc_connected=1' ),
+		)
+	);
+
+	// Calculate remaining seconds before the safety net auto-triggers setup.
+	$grace_seconds     = 10 * MINUTE_IN_SECONDS;
+	$trial_started_at  = get_option( 'saiap_trial_started_at', '' );
+	$remaining_seconds = $grace_seconds;
+	if ( ! empty( $trial_started_at ) ) {
+		$elapsed           = time() - strtotime( $trial_started_at );
+		$remaining_seconds = max( 0, $grace_seconds - $elapsed );
 	}
-	if ( ! get_option( 'saiap_setup_refused_at', 0 ) ) {
-		return;
-	}
-	$reason = get_option( 'saiap_setup_refusal_reason', '' );
-	if ( '' === $reason ) {
-		return;
-	}
+
 	?>
-	<div class="notice notice-error inline" style="margin: 16px 0;" data-cp="event">
-		<p>
-		<?php
-		printf(
-			/* translators: %s: the reason the service refused to start setup, in its own words. */
-			esc_html__( 'Setup did not start: %s', 'clearpost-simple-ai-auto-post' ),
-			esc_html( $reason )
-		);
-		?>
+	<div class="saiap-gsc-interstitial" id="saiap-gsc-interstitial"
+		data-gsc-status-url="<?php echo esc_attr( $gsc_status_url ); ?>"
+		data-remaining-seconds="<?php echo esc_attr( $remaining_seconds ); ?>">
+		<div class="saiap-gsc-interstitial__icon">
+			<span class="dashicons dashicons-chart-area"></span>
+		</div>
+		<h3 class="saiap-gsc-interstitial__title">
+			<?php esc_html_e( 'Connect Google Search Console for a smarter strategy', 'clearpost-simple-ai-auto-post' ); ?>
+		</h3>
+		<p class="saiap-gsc-interstitial__description">
+			<?php esc_html_e( 'ClearPost will use your real search data — rankings, clicks, and top queries — to build a content strategy tailored to what\'s actually working.', 'clearpost-simple-ai-auto-post' ); ?>
 		</p>
+		<div class="saiap-gsc-interstitial__actions">
+			<a href="<?php echo esc_url( $gsc_connect_url ); ?>" class="button button-primary button-hero saiap-gsc-interstitial__connect">
+				<?php esc_html_e( 'Connect Google Search Console', 'clearpost-simple-ai-auto-post' ); ?>
+			</a>
+			<button type="button" class="button button-hero saiap-gsc-interstitial__skip" id="saiap-gsc-interstitial-skip">
+				<?php esc_html_e( 'Skip — start without GSC', 'clearpost-simple-ai-auto-post' ); ?>
+			</button>
+		</div>
+		<p class="saiap-gsc-interstitial__footnote">
+			<?php esc_html_e( 'You can always connect Google Search Console later from Settings.', 'clearpost-simple-ai-auto-post' ); ?>
+		</p>
+		<p class="saiap-gsc-interstitial__countdown" id="saiap-gsc-countdown">
+			<?php
+			/* translators: %s is a time string like "9:45" */
+			printf( esc_html__( 'Setup will start automatically in %s', 'clearpost-simple-ai-auto-post' ), '<span id="saiap-gsc-countdown-time"></span>' );
+			?>
+		</p>
+	</div>
+	<?php
+}
+
+/**
+ * Render the setup progress loader.
+ *
+ * Shows animated status text while the automated setup is running.
+ */
+function saiap_render_setup_loader() {
+	$setup_triggered = get_option( 'saiap_setup_triggered_at', 0 );
+	$time_elapsed    = $setup_triggered ? ( time() - $setup_triggered ) : 0;
+	$timeout_minutes = 10;
+
+	?>
+	<div class="saiap-setup-loader" 
+		data-setup-triggered="<?php echo esc_attr( $setup_triggered ); ?>"
+		data-timeout-minutes="<?php echo esc_attr( $timeout_minutes ); ?>">
+		
+		<div class="saiap-setup-loader__content">
+			<div class="saiap-setup-loader__spinner">
+				<svg class="saiap-spinner-svg" viewBox="0 0 50 50">
+					<circle class="saiap-spinner-path" cx="25" cy="25" r="20" fill="none" stroke-width="4"></circle>
+				</svg>
+			</div>
+			
+			<div class="saiap-setup-loader__text">
+				<span class="saiap-setup-loader__status"><?php esc_html_e( 'Analyzing your content...', 'clearpost-simple-ai-auto-post' ); ?></span>
+			</div>
+			
+			<p class="saiap-setup-loader__hint">
+				<?php esc_html_e( 'This usually takes 2-5 minutes.', 'clearpost-simple-ai-auto-post' ); ?>
+			</p>
+		</div>
+		
+		<div class="saiap-setup-loader__timeout" style="display: none;">
+			<span class="dashicons dashicons-clock"></span>
+			<h4><?php esc_html_e( 'Taking longer than expected', 'clearpost-simple-ai-auto-post' ); ?></h4>
+			<p><?php esc_html_e( 'Your content calendar is still being generated. This can happen for sites with lots of content.', 'clearpost-simple-ai-auto-post' ); ?></p>
+			<p>
+				<a href="mailto:support@clearpostplugin.com" class="saiap-setup-loader__support-link">
+					<?php esc_html_e( 'Contact support if this persists', 'clearpost-simple-ai-auto-post' ); ?>
+				</a>
+			</p>
+		</div>
 	</div>
 	<?php
 }
@@ -1029,11 +1230,8 @@ function saiap_render_setup_refused_notice() {
  * - No full overlay - individual item locking based on status
  *
  * @param string $variant The dashboard content variant.
- * @param string $view    `month`: Home without the chat (before the trial, or a site with no chat), legend kept;
- *                        `strip`: Home with the chat, where the calendar is not shown and only feeds This week and the
- *                        item panel; `calendar`: the Calendar tab.
  */
-function saiap_render_seo_calendar( $variant, $view = 'month' ) {
+function saiap_render_seo_calendar( $variant ) {
 	// Only fully lock for 'locked' (no trial started) - trial_expired uses per-item locking
 	$is_locked       = ( 'locked' === $variant );
 	$trial_day_limit = 7; // Days visible during trial before lock.
@@ -1041,126 +1239,64 @@ function saiap_render_seo_calendar( $variant, $view = 'month' ) {
 	// Check if setup is still running. Route through the helper so the
 	// first_post_created short-circuit also applies here.
 	$is_setup_running = saiap_is_setup_in_progress();
-	// Before the trial: the month the plan will fill, as loading shapes, with nothing fetched.
-	$is_pre = $is_locked;
-	if ( $is_pre ) {
-		$is_locked        = false;
-		$is_setup_running = true;
-	}
 
-	// The plan's first month starts on the Monday of the week setup ran, in the
-	// site's own time zone. Later months follow in 35-day steps.
-	$plan_anchor = (int) get_option( 'saiap_setup_triggered_at', 0 );
-	if ( ! $plan_anchor ) {
-		$trial_started = get_option( 'saiap_trial_started_at', '' );
-		$plan_anchor   = $trial_started ? (int) strtotime( $trial_started ) : time();
-		// No start stored (an older plugin, a reinstall): the plan began no later than the first post
-		// ClearPost wrote here, so a site in its ninth month never reads "Your first month" (pilot defect 11).
-		$first = get_posts(
-			array(
-				'post_type'      => 'post',
-				'post_status'    => array( 'publish', 'future', 'draft', 'pending', 'private' ),
-				'posts_per_page' => 1,
-				'orderby'        => 'date',
-				'order'          => 'ASC',
-				'fields'         => 'ids',
-				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- One row, by the meta the generator writes.
-				'meta_key'       => '_saiap_calendar_item_id',
-			)
-		);
-		$first_at = $first ? (int) get_post_time( 'U', true, $first[0] ) : 0;
-		if ( $first_at && $first_at < $plan_anchor ) {
-			$plan_anchor = $first_at;
-		}
-	}
-	$over_text = $is_pre
-		? __( 'Your plan appears here, day by day, once you start.', 'clearpost-simple-ai-auto-post' )
-		: __( 'Your plan fills in here, day by day, once I have asked my questions and done the research. About 10 minutes.', 'clearpost-simple-ai-auto-post' );
-
-	// A day picked in This week, highlighted on the Calendar tab.
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation.
-	$pick = 'calendar' === $view && isset( $_GET['day'] ) ? sanitize_text_field( wp_unslash( $_GET['day'] ) ) : '';
-	$pick = preg_match( '/^\d{4}-\d{2}-\d{2}$/', $pick ) ? $pick : '';
 	?>
-	<section class="cp-cal saiap-seo-calendar saiap-agent-cal<?php echo $is_locked ? ' saiap-seo-calendar--locked' : ''; ?><?php echo $is_setup_running ? ' cp-cal--empty' : ''; ?>" data-cp="cal"<?php echo $is_setup_running ? ' data-cp-state="empty"' : ''; ?>
-		<?php echo 'strip' === $view ? 'hidden' : ''; ?>
-		data-view="<?php echo esc_attr( $view ); ?>"
-		<?php echo $pick ? 'data-pick="' . esc_attr( $pick ) . '"' : ''; ?>
+	<div class="saiap-seo-calendar <?php echo $is_locked ? 'saiap-seo-calendar--locked' : ''; ?>" 
 		data-variant="<?php echo esc_attr( $variant ); ?>"
 		data-trial-day-limit="<?php echo esc_attr( $trial_day_limit ); ?>"
-		data-setup-running="<?php echo $is_setup_running ? 'true' : 'false'; ?>"
-		<?php echo $is_pre ? 'data-pre="true"' : ''; ?>
-		data-plan-start="<?php echo esc_attr( wp_date( 'Y-m-d', $plan_anchor ) ); ?>"
-		data-today="<?php echo esc_attr( wp_date( 'Y-m-d' ) ); ?>"
-		<?php
-		// After the trial, the plan is paused from the day it ended.
-		$trial_end = 'trial_expired' === $variant ? saiap_get_trial_expires_at() : null;
-		if ( $trial_end ) :
-			?>
-			data-paused-from="<?php echo esc_attr( wp_date( 'Y-m-d', strtotime( $trial_end ) ) ); ?>"
-		<?php endif; ?>
-		<?php
-		// Usage is used up (mock 8.3): the plan waits from today until it resets.
-		$usage = function_exists( 'saiap_get_usage' ) && ! $is_pre ? saiap_get_usage() : null;
-		if ( $usage && $usage['full'] ) :
-			?>
-			data-usage-paused="<?php echo esc_attr( wp_date( 'Y-m-d' ) ); ?>"
-			data-usage-resets="<?php echo esc_attr( wp_date( 'Y-m-d', $usage['resets_at'] ) ); ?>"
-			data-usage-until="<?php echo esc_attr( wp_date( 'M j', $usage['resets_at'] ) ); ?>"
-		<?php endif; ?>
-		<?php
-		// The trial's last day, marked once the agent has made its end offer (mock 4.8, 5.1).
-		$trial_last = 'trial_active' === $variant ? saiap_get_trial_expires_at() : null;
-		if ( $trial_last ) :
-			?>
-			data-trial-ends="<?php echo esc_attr( wp_date( 'Y-m-d', strtotime( $trial_last ) ) ); ?>"
-		<?php endif; ?>>
-		<div class="cp-cal__head saiap-seo-calendar__header">
-			<h3 data-cp="cal.title"><?php esc_html_e( 'Your first month', 'clearpost-simple-ai-auto-post' ); ?></h3>
-			<?php
-			// The Calendar tab has no legend (Christian, 2026-10-30); the month shown before the trial keeps it.
-			if ( 'calendar' !== $view ) :
-				?>
-			<div class="cp-cal__legend" data-cp="cal.legend">
-				<span data-cp="legend"><i style="background:#fff;border:1px solid var(--cp-border);border-left:3px solid var(--cp-indigo-border)"></i><?php esc_html_e( 'Page fix or change', 'clearpost-simple-ai-auto-post' ); ?></span>
-				<span data-cp="legend"><i style="background:var(--cp-surface-2);border:1px solid var(--cp-border)"></i><?php esc_html_e( 'New post', 'clearpost-simple-ai-auto-post' ); ?></span>
-				<?php if ( 'trial_expired' === $variant ) : ?>
-					<span data-cp="legend"><i style="background:var(--cp-surface-2);border:1px dashed var(--cp-border)"></i><?php esc_html_e( 'Paused', 'clearpost-simple-ai-auto-post' ); ?></span>
-				<?php else : ?>
-					<span data-cp="legend"><i style="background:var(--cp-warning-bg);border:1px solid var(--cp-warning)"></i><?php esc_html_e( 'Waiting for you', 'clearpost-simple-ai-auto-post' ); ?></span>
-				<?php endif; ?>
-			</div>
+		data-setup-running="<?php echo $is_setup_running ? 'true' : 'false'; ?>">
+		
+		<div class="saiap-seo-calendar__header">
+			<h3><?php esc_html_e( '30-Day Content Calendar', 'clearpost-simple-ai-auto-post' ); ?></h3>
+			
+			<?php if ( ! $is_locked ) : ?>
+				<div class="saiap-seo-calendar__actions">
+					<button type="button" class="button saiap-pipeline-rerun" title="<?php esc_attr_e( 'Re-run keyword research and rebuild calendar from scratch', 'clearpost-simple-ai-auto-post' ); ?>">
+						<span class="dashicons dashicons-image-rotate"></span>
+						<?php esc_html_e( 'Regenerate', 'clearpost-simple-ai-auto-post' ); ?>
+					</button>
+				</div>
 			<?php endif; ?>
-			<div class="cp-cal__right saiap-calendar-month-label" data-cp="cal.range"></div>
 		</div>
 
-		<div class="cp-cal__week">
-			<?php foreach ( array( __( 'Mon', 'clearpost-simple-ai-auto-post' ), __( 'Tue', 'clearpost-simple-ai-auto-post' ), __( 'Wed', 'clearpost-simple-ai-auto-post' ), __( 'Thu', 'clearpost-simple-ai-auto-post' ), __( 'Fri', 'clearpost-simple-ai-auto-post' ), __( 'Sat', 'clearpost-simple-ai-auto-post' ), __( 'Sun', 'clearpost-simple-ai-auto-post' ) ) as $dow ) : ?>
-				<div class="cp-cal__dow" data-cp="cal.dow"><?php echo esc_html( $dow ); ?></div>
-			<?php endforeach; ?>
+		<div class="saiap-seo-calendar__nav">
+			<button type="button" class="saiap-calendar-nav-btn saiap-calendar-prev" title="<?php esc_attr_e( 'Previous month', 'clearpost-simple-ai-auto-post' ); ?>">
+				<span class="dashicons dashicons-arrow-left-alt2"></span>
+			</button>
+			<span class="saiap-calendar-month-label"></span>
+			<button type="button" class="saiap-calendar-nav-btn saiap-calendar-next" title="<?php esc_attr_e( 'Next month', 'clearpost-simple-ai-auto-post' ); ?>">
+				<span class="dashicons dashicons-arrow-right-alt2"></span>
+			</button>
 		</div>
 
-		<div class="cp-cal__grid saiap-seo-calendar__grid">
+		<div class="saiap-seo-calendar__weekdays">
+			<span><?php esc_html_e( 'Sun', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Mon', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Tue', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Wed', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Thu', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Fri', 'clearpost-simple-ai-auto-post' ); ?></span>
+			<span><?php esc_html_e( 'Sat', 'clearpost-simple-ai-auto-post' ); ?></span>
+		</div>
+
+		<div class="saiap-seo-calendar__grid">
 			<!-- Calendar days will be rendered by JavaScript -->
 			<div class="saiap-seo-calendar__loading">
 				<span class="spinner is-active"></span>
+				<span><?php esc_html_e( 'Loading calendar...', 'clearpost-simple-ai-auto-post' ); ?></span>
 			</div>
 		</div>
 
 		<?php if ( $is_setup_running ) : ?>
-			<div class="cp-cal__over" data-cp="cal.over"><?php echo esc_html( $over_text ); ?></div>
+			<?php saiap_render_setup_loader(); ?>
 		<?php endif; ?>
-	</section>
-	<?php // The calendar on a phone: the days from today as a list (filled by dashboard.js), on the Calendar tab. ?>
-	<?php if ( 'strip' !== $view ) : ?>
-	<section class="cp-agenda saiap-agenda" data-cp="agenda" hidden></section>
-	<?php endif; ?>
+	</div>
 
 	<!-- Calendar Item Modal -->
 	<div id="saiap-calendar-modal" class="saiap-modal" style="display:none;">
 		<div class="saiap-modal__backdrop"></div>
 		<div class="saiap-modal__content">
-			<button type="button" class="saiap-modal__close" data-cp="btn">&times;</button>
+			<button type="button" class="saiap-modal__close">&times;</button>
 			<div class="saiap-modal__body">
 				<!-- Modal content populated by JS -->
 			</div>
@@ -1170,110 +1306,31 @@ function saiap_render_seo_calendar( $variant, $view = 'month' ) {
 }
 
 /**
- * Home's This week strip, under the chat (Christian, 2026-10-30): yesterday, today and the five days after, one mark
- * per action. dashboard.js draws the days from the calendar's own data; until then the strip keeps its height, so the
- * chat panel above it (which gives up the strip's height) does not jump.
- */
-function saiap_render_week_strip() {
-	$cal = admin_url( 'admin.php?page=saiap&tab=calendar' );
-	?>
-	<section class="cp-wk saiap-wk" data-cp="wk" data-calendar-url="<?php echo esc_url( $cal ); ?>">
-		<span class="cp-wk__h" data-cp="wk.h"><?php esc_html_e( 'This week', 'clearpost-simple-ai-auto-post' ); ?></span>
-		<div class="cp-wk__row"></div>
-		<a class="cp-wk__open" data-cp="wk.open" href="<?php echo esc_url( $cal ); ?>"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="1.5"/><path d="M2.5 6.5h11M5.5 2v3M10.5 2v3"/></svg><?php esc_html_e( 'Calendar', 'clearpost-simple-ai-auto-post' ); ?></a>
-	</section>
-	<?php
-}
-
-/**
  * Render the autopilot controls (legacy, kept for backward compatibility).
  *
  * @param string $variant The dashboard content variant.
  */
 function saiap_render_autopilot_controls( $variant ) {
-	// Kept for backward compatibility. It does nothing.
+	// Now handled inline by saiap_render_dashboard_top_row().
+	// This function is kept for backward compatibility but does nothing.
 }
 
 /**
  * Render the main dashboard tab.
  */
-/**
- * Record one Dashboard visit per user per day (launch measurement).
- *
- * `agent_chat` when the Dashboard shows the agent chat (the live setup stream
- * or the Dashboard chat after it), `legacy` otherwise. Same conditions as the
- * render below. `day` counts from 1 at trial start and is not capped, so a
- * visit after the trial ended still reads as the day it happened.
- */
-function saiap_maybe_log_dashboard_visit() {
-	if ( ! function_exists( 'saiap_log_funnel_event' ) || ! saiap_has_tracking_consent() ) {
-		return;
-	}
-	$started = strtotime( (string) get_option( 'saiap_trial_started_at', '' ) );
-	if ( ! $started ) {
-		return;
-	}
-
-	$today   = gmdate( 'Y-m-d' );
-	$user_id = get_current_user_id();
-	if ( get_user_meta( $user_id, 'saiap_dashboard_visit_day', true ) === $today ) {
-		return;
-	}
-	update_user_meta( $user_id, 'saiap_dashboard_visit_day', $today );
-
-	$has_chat = function_exists( 'saiap_render_setup_stream_mount' )
-		&& ( saiap_is_setup_in_progress() || saiap_dashboard_chat_enabled() );
-
-	saiap_log_funnel_event(
-		'dashboard_visit',
-		array(
-			'surface' => $has_chat ? 'agent_chat' : 'legacy',
-			'day'     => (int) floor( max( 0, time() - $started ) / DAY_IN_SECONDS ) + 1,
-		)
-	);
-}
-
-/**
- * The Calendar tab (Christian, 2026-10-30): the whole plan at full width, with the item panel. A day picked in Home's
- * This week strip (`?day=YYYY-MM-DD`) is highlighted; `cp_item` / `cp_fix` open its panel (item-drawer.js).
- */
-function saiap_render_calendar_tab() {
-	saiap_maybe_sync_trial_state();
-	$variant = saiap_get_dashboard_content_variant();
-	$chat    = function_exists( 'saiap_dashboard_chat_enabled' ) && saiap_dashboard_chat_enabled();
-	?>
-	<div class="saiap-dashboard saiap-dashboard--<?php echo esc_attr( $variant ); ?> saiap-dashboard--calendar">
-		<?php
-		// The same offer and notice Home shows where it has no chat: before the trial, and after it without the chat.
-		if ( 'locked' === $variant ) {
-			saiap_render_dashboard_trial_cta();
-		} elseif ( 'trial_expired' === $variant && ! $chat ) {
-			saiap_render_expired_trial_cta();
-		}
-		?>
-		<?php saiap_render_seo_calendar( $variant, 'calendar' ); ?>
-	</div>
-	<?php
-}
-
-/**
- * Home (the Dashboard before 2026-10-30).
- */
 function saiap_render_dashboard_tab() {
 	// Sync trial state from server (throttled to once per hour).
 	saiap_maybe_sync_trial_state();
 
-	// Safety net: auto-trigger setup if Start trial's own request did not start it.
+	// Safety net: auto-trigger setup if interstitial has been pending too long.
 	saiap_maybe_auto_trigger_setup();
 
 	$variant = saiap_get_dashboard_content_variant();
 
-	saiap_maybe_log_dashboard_visit();
-
-	// Check for GSC-related query params. Search Console is offered once, as the agent's question in the chat (N6):
-	// there is no full-screen offer before setup.
-	$gsc_connected = isset( $_GET['gsc_connected'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$gsc_error     = isset( $_GET['gsc_error'] ) ? sanitize_text_field( wp_unslash( $_GET['gsc_error'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	// Check for GSC-related query params.
+	$show_gsc_interstitial = saiap_should_show_gsc_interstitial();
+	$gsc_connected         = isset( $_GET['gsc_connected'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$gsc_error             = isset( $_GET['gsc_error'] ) ? sanitize_text_field( wp_unslash( $_GET['gsc_error'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 	// Determine if this is an existing user connecting GSC (setup already ran).
 	$setup_already_ran  = ! empty( get_option( 'saiap_setup_triggered_at', 0 ) );
@@ -1281,10 +1338,18 @@ function saiap_render_dashboard_tab() {
 	$auto_trigger_setup = $gsc_connected && ! $setup_already_ran;
 
 	// Output JS flags for dashboard.js to handle.
-	if ( $auto_trigger_setup ) :
+	if ( $auto_gsc_review || $auto_trigger_setup || $show_gsc_interstitial ) :
 		?>
 		<script>
+		<?php if ( $auto_gsc_review ) : ?>
+			window.saiapAutoGscReview = true;
+		<?php endif; ?>
+		<?php if ( $auto_trigger_setup ) : ?>
 			window.saiapAutoTriggerSetup = true;
+		<?php endif; ?>
+		<?php if ( $show_gsc_interstitial ) : ?>
+			window.saiapGscInterstitial = true;
+		<?php endif; ?>
 			window.saiapTriggerSetupNonce = <?php echo wp_json_encode( wp_create_nonce( 'saiap_trigger_setup_nonce' ) ); ?>;
 		</script>
 		<?php
@@ -1292,25 +1357,18 @@ function saiap_render_dashboard_tab() {
 
 	?>
 	<div class="saiap-dashboard saiap-dashboard--<?php echo esc_attr( $variant ); ?>">
+		<div class="saiap-dashboard__header">
+			<h2><?php esc_html_e( 'Dashboard', 'clearpost-simple-ai-auto-post' ); ?></h2>
+
+			<?php if ( 'trial_active' === $variant ) : ?>
+				<?php saiap_render_trial_status_badge(); ?>
+			<?php endif; ?>
+		</div>
+
 		<?php saiap_render_dashboard_status( $variant ); ?>
 
-		<?php saiap_render_setup_refused_notice(); ?>
-
-		<?php
-		// The return from Google for a site whose setup already ran. The
-		// dashboard says it itself: nothing else on the page does.
-		if ( $auto_gsc_review ) :
-			?>
-			<div class="notice notice-success inline saiap-gsc-connected-notice" style="margin: 16px 0;" data-cp="event">
-				<p>
-					<strong><?php esc_html_e( 'Search Console is connected.', 'clearpost-simple-ai-auto-post' ); ?></strong>
-					<?php esc_html_e( 'Your clicks and impressions from Google now show on Results. Search Console runs two to three days behind, so the newest days fill in last.', 'clearpost-simple-ai-auto-post' ); ?>
-				</p>
-			</div>
-		<?php endif; ?>
-
 		<?php if ( $gsc_error ) : ?>
-			<div class="notice notice-error inline" style="margin: 16px 0;" data-cp="event">
+			<div class="notice notice-error inline" style="margin: 16px 0;">
 				<p>
 				<?php
 				switch ( $gsc_error ) {
@@ -1333,43 +1391,35 @@ function saiap_render_dashboard_tab() {
 
 		<?php if ( 'locked' === $variant ) : ?>
 			<?php saiap_render_dashboard_trial_cta(); ?>
-			<?php saiap_render_seo_calendar( $variant ); ?>
+			<?php saiap_render_license_key_input_mini(); ?>
+			<?php saiap_render_locked_calendar_preview(); ?>
 		<?php else : ?>
-			<?php
-			// After the trial the agent says what pauses and offers to pick up in its own chat, and the header pill
-			// keeps Subscribe (mock 5.3), so the old notice shows only where that chat does not.
-			if ( 'trial_expired' === $variant && ! ( function_exists( 'saiap_dashboard_chat_enabled' ) && saiap_dashboard_chat_enabled() ) ) :
-				?>
+			<?php if ( $show_gsc_interstitial ) : ?>
+				<?php saiap_render_gsc_interstitial(); ?>
+			<?php endif; ?>
+
+			<?php if ( 'trial_expired' === $variant ) : ?>
 				<?php saiap_render_expired_trial_cta(); ?>
 			<?php endif; ?>
 
 			<?php if ( saiap_is_setup_in_progress() && function_exists( 'saiap_render_setup_stream_mount' ) ) : ?>
 				<?php saiap_render_setup_stream_mount(); ?>
-				<?php saiap_render_week_strip(); ?>
-				<?php saiap_render_seo_calendar( $variant, 'strip' ); ?>
 			<?php else : ?>
-				<?php
-				// The setup chat stays as the top of Home once setup is over, with This week under it; the month is the
-				// Calendar tab. Without the chat, Home keeps the calendar.
-				$home_chat = function_exists( 'saiap_render_setup_stream_mount' ) && saiap_dashboard_chat_enabled();
-				if ( $home_chat ) {
-					saiap_render_setup_stream_mount( 'dashboard' );
-					saiap_render_week_strip();
-				}
-				?>
-				<?php saiap_render_seo_calendar( $variant, $home_chat ? 'strip' : 'month' ); ?>
-
-				<?php if ( 'trial_active' === $variant ) : ?>
-					<?php saiap_render_trial_cap_banner(); ?>
-				<?php endif; ?>
+				<?php saiap_render_dashboard_top_row( $variant ); ?>
 
 				<?php
-				// Under This week, clear of the chat (Christian, 2026-10-28: it sat jammed against the chat's edge).
 				if ( function_exists( 'saiap_render_review_nudge' ) ) {
 					saiap_render_review_nudge();
 				}
 				?>
 
+				<?php saiap_render_seo_calendar( $variant ); ?>
+
+				<?php if ( 'trial_active' === $variant ) : ?>
+					<?php saiap_render_trial_subscribe_cta(); ?>
+				<?php endif; ?>
+
+				<?php saiap_render_rank_tracker( $variant ); ?>
 			<?php endif; ?>
 
 			<?php // MCP card moved to Edit with AI tab. ?>
@@ -1381,6 +1431,390 @@ function saiap_render_dashboard_tab() {
 	if ( function_exists( 'saiap_render_review_modal' ) ) {
 		saiap_render_review_modal();
 	}
+
+	// Mount point for the SEO Agent Chat floating drawer.
+	if ( function_exists( 'saiap_render_seo_agent_chat_mount' ) ) {
+		saiap_render_seo_agent_chat_mount();
+	}
+}
+
+/**
+ * Render the Keyword Rank Tracker section.
+ *
+ * Shows tracked keywords with rank badges, changes, and sparklines.
+ *
+ * @param string $variant The dashboard content variant.
+ */
+function saiap_render_rank_tracker( $variant ) {
+	$is_active = in_array( $variant, array( 'trial_active', 'paid' ), true );
+
+	if ( ! $is_active ) {
+		return;
+	}
+	?>
+	<div class="saiap-rank-tracker">
+		<div class="saiap-rank-tracker__header">
+			<h3><?php esc_html_e( 'Keyword Rank Tracker', 'clearpost-simple-ai-auto-post' ); ?></h3>
+			<button type="button" class="button saiap-add-keyword-btn">
+				<span class="dashicons dashicons-plus-alt2"></span>
+				<?php esc_html_e( 'Add Keyword', 'clearpost-simple-ai-auto-post' ); ?>
+			</button>
+		</div>
+
+		<p class="saiap-rank-tracker__desc">
+			<?php esc_html_e( 'Track up to 10 keywords to monitor your SERP positions daily.', 'clearpost-simple-ai-auto-post' ); ?>
+			<span class="saiap-rank-tracker__count">
+				<span id="saiap-tracked-count">0</span>/10 <?php esc_html_e( 'tracked', 'clearpost-simple-ai-auto-post' ); ?>
+			</span>
+		</p>
+
+		<div class="saiap-rank-tracker__table">
+			<div class="saiap-rank-tracker__thead">
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--keyword"><?php esc_html_e( 'Keyword', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--volume"><?php esc_html_e( 'Volume', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--difficulty"><?php esc_html_e( 'Difficulty', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--rank"><?php esc_html_e( 'Rank', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--change"><?php esc_html_e( 'Change', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--trend"><?php esc_html_e( '30d Trend', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span class="saiap-rank-tracker__th saiap-rank-tracker__th--track"><?php esc_html_e( 'Track', 'clearpost-simple-ai-auto-post' ); ?></span>
+			</div>
+			<div class="saiap-rank-tracker__list">
+				<div class="saiap-rank-tracker__loading">
+					<span class="spinner is-active"></span>
+					<span><?php esc_html_e( 'Loading tracked keywords...', 'clearpost-simple-ai-auto-post' ); ?></span>
+				</div>
+			</div>
+		</div>
+
+		<div class="saiap-rank-tracker__empty" style="display: none;">
+			<p><?php esc_html_e( 'No keywords being tracked yet. Click "Add Keyword" to start monitoring your SERP positions.', 'clearpost-simple-ai-auto-post' ); ?></p>
+		</div>
+	</div>
+
+	<!-- Add Keyword Modal -->
+	<div class="saiap-add-keyword-modal" style="display: none;">
+		<div class="saiap-add-keyword-modal__backdrop"></div>
+		<div class="saiap-add-keyword-modal__content">
+			<div class="saiap-add-keyword-modal__header">
+				<h3><?php esc_html_e( 'Add Keyword to Track', 'clearpost-simple-ai-auto-post' ); ?></h3>
+				<button type="button" class="saiap-add-keyword-modal__close" aria-label="<?php esc_attr_e( 'Close', 'clearpost-simple-ai-auto-post' ); ?>">
+					<span class="dashicons dashicons-no-alt"></span>
+				</button>
+			</div>
+			<div class="saiap-add-keyword-modal__body">
+				<div class="saiap-add-keyword-modal__tabs">
+					<button type="button" class="saiap-add-keyword-tab active" data-tab="existing">
+						<?php esc_html_e( 'Select Existing', 'clearpost-simple-ai-auto-post' ); ?>
+					</button>
+					<button type="button" class="saiap-add-keyword-tab" data-tab="new">
+						<?php esc_html_e( 'Add New', 'clearpost-simple-ai-auto-post' ); ?>
+					</button>
+				</div>
+				<div class="saiap-add-keyword-panel" data-panel="existing">
+					<p class="description"><?php esc_html_e( 'Select from keywords we discovered during your site analysis:', 'clearpost-simple-ai-auto-post' ); ?></p>
+					<select id="saiap-existing-keyword-select" class="saiap-add-keyword-select">
+						<option value=""><?php esc_html_e( 'Loading keywords...', 'clearpost-simple-ai-auto-post' ); ?></option>
+					</select>
+				</div>
+				<div class="saiap-add-keyword-panel" data-panel="new" style="display: none;">
+					<p class="description"><?php esc_html_e( 'Enter a keyword you want to track:', 'clearpost-simple-ai-auto-post' ); ?></p>
+					<input type="text" id="saiap-new-keyword-input" class="regular-text" placeholder="<?php esc_attr_e( 'e.g., orthopedic surgeon atlanta', 'clearpost-simple-ai-auto-post' ); ?>">
+				</div>
+			</div>
+			<div class="saiap-add-keyword-modal__footer">
+				<button type="button" class="button saiap-add-keyword-cancel"><?php esc_html_e( 'Cancel', 'clearpost-simple-ai-auto-post' ); ?></button>
+				<button type="button" class="button button-primary saiap-add-keyword-submit"><?php esc_html_e( 'Add & Track', 'clearpost-simple-ai-auto-post' ); ?></button>
+			</div>
+		</div>
+	</div>
+
+	<style>
+		.saiap-rank-tracker {
+			margin-top: 2rem;
+			background: var(--surface-primary, #fff);
+			border: 1px solid var(--border-color, #e5e7eb);
+			border-radius: 0.5rem;
+			padding: 1.5rem;
+		}
+		.saiap-rank-tracker__header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			margin-bottom: 0.5rem;
+		}
+		.saiap-rank-tracker__header h3 {
+			margin: 0;
+			font-size: 1.125rem;
+			font-weight: 600;
+		}
+		.saiap-add-keyword-btn {
+			display: flex !important;
+			align-items: center !important;
+			justify-content: center;
+			gap: 4px;
+			height: 32px;
+			padding: 0 12px !important;
+		}
+		.saiap-add-keyword-btn .dashicons {
+			font-size: 16px;
+			width: 16px;
+			height: 16px;
+		}
+		.saiap-rank-tracker__desc {
+			color: var(--text-secondary, #6b7280);
+			font-size: 0.875rem;
+			margin: 0 0 1rem;
+		}
+		.saiap-rank-tracker__count {
+			font-weight: 500;
+			color: var(--text-primary, #1f2937);
+		}
+		.saiap-rank-tracker__loading {
+			display: flex;
+			align-items: center;
+			gap: 0.5rem;
+			padding: 1rem;
+			color: var(--text-secondary, #6b7280);
+		}
+		.saiap-rank-tracker__empty {
+			padding: 2rem;
+			text-align: center;
+			color: var(--text-secondary, #6b7280);
+		}
+		.saiap-rank-tracker__table {
+			border: 1px solid var(--border-color, #e5e7eb);
+			border-radius: 0.375rem;
+			overflow: hidden;
+		}
+		.saiap-rank-tracker__thead {
+			display: grid;
+			grid-template-columns: 1fr 55px 65px 80px 55px 80px 50px;
+			gap: 0.5rem;
+			padding: 0.625rem 1rem;
+			background: var(--surface-secondary, #f9fafb);
+			border-bottom: 1px solid var(--border-color, #e5e7eb);
+		}
+		.saiap-rank-tracker__th {
+			font-size: 0.6875rem;
+			font-weight: 600;
+			color: var(--text-secondary, #6b7280);
+			text-transform: uppercase;
+			letter-spacing: 0.025em;
+		}
+		.saiap-rank-tracker__th--volume,
+		.saiap-rank-tracker__th--difficulty,
+		.saiap-rank-tracker__th--rank,
+		.saiap-rank-tracker__th--change,
+		.saiap-rank-tracker__th--trend,
+		.saiap-rank-tracker__th--track {
+			text-align: center;
+		}
+		.saiap-rank-tracker__list {
+			display: flex;
+			flex-direction: column;
+		}
+		.saiap-rank-keyword {
+			display: grid;
+			grid-template-columns: 1fr 55px 65px 80px 55px 80px 50px;
+			gap: 0.5rem;
+			align-items: center;
+			padding: 0.75rem 1rem;
+			border-bottom: 1px solid var(--border-color, #e5e7eb);
+			transition: background 0.15s;
+		}
+		.saiap-rank-keyword:last-child {
+			border-bottom: none;
+		}
+		.saiap-rank-keyword:hover {
+			background: var(--surface-secondary, #f9fafb);
+		}
+		.saiap-rank-keyword__name {
+			font-weight: 500;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			white-space: nowrap;
+			min-width: 0;
+		}
+		.saiap-rank-keyword__badge {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			padding: 0.25rem 0.5rem;
+			font-size: 0.8125rem;
+			font-weight: 600;
+			border-radius: 0.25rem;
+		}
+		.saiap-rank-keyword__badge--top10 {
+			background: #dcfce7;
+			color: #166534;
+		}
+		.saiap-rank-keyword__badge--top20 {
+			background: #fef9c3;
+			color: #854d0e;
+		}
+		.saiap-rank-keyword__badge--other {
+			background: #fee2e2;
+			color: #991b1b;
+		}
+		.saiap-rank-keyword__badge--unranked {
+			background: transparent;
+			color: #9ca3af;
+			font-size: 0.6875rem;
+			font-weight: 400;
+			padding: 0;
+			white-space: nowrap;
+		}
+		.saiap-rank-keyword__change {
+			font-size: 0.8125rem;
+			font-weight: 600;
+			text-align: center;
+		}
+		.saiap-rank-keyword__change--up {
+			color: #16a34a;
+		}
+		.saiap-rank-keyword__change--down {
+			color: #dc2626;
+		}
+		.saiap-rank-keyword__change--none {
+			color: #d1d5db;
+		}
+		.saiap-rank-keyword__sparkline-wrap {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.saiap-rank-keyword__sparkline {
+			width: 80px;
+			height: 24px;
+			flex-shrink: 0;
+		}
+		.saiap-rank-keyword__sparkline--empty {
+			background: #f3f4f6;
+			border-radius: 0.125rem;
+		}
+		.saiap-rank-keyword__no-data {
+			font-size: 0.6875rem;
+			color: #9ca3af;
+			text-align: center;
+		}
+		.saiap-rank-keyword__track-toggle {
+			display: flex;
+			justify-content: center;
+		}
+		/* Volume and KD column styles */
+		.saiap-rank-keyword__volume,
+		.saiap-rank-keyword__difficulty {
+			font-size: 0.8125rem;
+			text-align: center;
+			color: #6b7280;
+		}
+		.saiap-rank-keyword__difficulty--easy {
+			color: #16a34a;
+		}
+		.saiap-rank-keyword__difficulty--medium {
+			color: #d97706;
+		}
+		.saiap-rank-keyword__difficulty--hard {
+			color: #dc2626;
+		}
+		/* Add Keyword Modal */
+		.saiap-add-keyword-modal {
+			position: fixed;
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			z-index: 100000;
+			display: flex;
+			align-items: center;
+			justify-content: center;
+		}
+		.saiap-add-keyword-modal__backdrop {
+			position: absolute;
+			top: 0;
+			left: 0;
+			right: 0;
+			bottom: 0;
+			background: rgba(0, 0, 0, 0.5);
+		}
+		.saiap-add-keyword-modal__content {
+			position: relative;
+			background: #fff;
+			border-radius: 0.5rem;
+			box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+			width: 100%;
+			max-width: 28rem;
+			max-height: 90vh;
+			overflow: auto;
+		}
+		.saiap-add-keyword-modal__header {
+			display: flex;
+			justify-content: space-between;
+			align-items: center;
+			padding: 1rem 1.5rem;
+			border-bottom: 1px solid #e5e7eb;
+		}
+		.saiap-add-keyword-modal__header h3 {
+			margin: 0;
+			font-size: 1.125rem;
+		}
+		.saiap-add-keyword-modal__close {
+			background: none;
+			border: none;
+			cursor: pointer;
+			padding: 0.25rem;
+			color: #6b7280;
+		}
+		.saiap-add-keyword-modal__close:hover {
+			color: #111827;
+		}
+		.saiap-add-keyword-modal__body {
+			padding: 1.5rem;
+		}
+		.saiap-add-keyword-modal__tabs {
+			display: flex;
+			gap: 0.5rem;
+			margin-bottom: 1rem;
+		}
+		.saiap-add-keyword-tab {
+			flex: 1;
+			padding: 0.5rem 1rem;
+			border: 1px solid #d1d5db;
+			background: #f9fafb;
+			border-radius: 0.375rem;
+			cursor: pointer;
+			font-size: 0.875rem;
+			transition: all 0.15s;
+		}
+		.saiap-add-keyword-tab:hover {
+			background: #f3f4f6;
+		}
+		.saiap-add-keyword-tab.active {
+			background: #2271b1;
+			border-color: #2271b1;
+			color: #fff;
+		}
+		.saiap-add-keyword-panel .description {
+			margin-bottom: 0.75rem;
+			color: #6b7280;
+		}
+		.saiap-add-keyword-select {
+			width: 100%;
+			padding: 0.5rem;
+			border: 1px solid #d1d5db;
+			border-radius: 0.375rem;
+			font-size: 0.875rem;
+		}
+		.saiap-add-keyword-modal__footer {
+			display: flex;
+			justify-content: flex-end;
+			gap: 0.5rem;
+			padding: 1rem 1.5rem;
+			border-top: 1px solid #e5e7eb;
+			background: #f9fafb;
+		}
+	</style>
+	<?php
 }
 
 /**
@@ -1403,8 +1837,8 @@ function saiap_get_orphaned_posts( $existing_calendar_ids, $existing_wp_post_ids
 		'post_type'      => 'post',
 		'post_status'    => array( 'draft', 'publish', 'pending', 'future' ),
 		'posts_per_page' => 100, // Reasonable limit.
-		'meta_key'       => '_saiap_generated', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- the plugin's own posts by their marker, capped at 100 and limited to the calendar's date range.
-		'meta_value'     => '1', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- same capped query.
+		'meta_key'       => '_saiap_generated',
+		'meta_value'     => '1',
 		'date_query'     => array(
 			array(
 				'after'     => $start_date,
@@ -1454,36 +1888,6 @@ function saiap_get_orphaned_posts( $existing_calendar_ids, $existing_wp_post_ids
 }
 
 /**
- * Answer a failed dashboard read in one shape, and stop.
- *
- * Mirrors saiap_work_feed_send_error() in includes/work-feed.php on purpose.
- * The customer reads both surfaces and the two must not disagree about what a
- * dead backend looks like.
- *
- * `detail` is the transport string or the backend's own error. It is carried so
- * a customer can send it to us, never so it can be the headline: the browser
- * puts it behind a disclosure. It is escaped on output like every other value
- * that came off the wire.
- *
- * @param string $kind       One of: 'unreachable', 'licence', 'backend'.
- * @param string $message    One sentence naming what happened.
- * @param string $next       What the customer does about it.
- * @param string $detail     The raw string, for a support mail.
- * @param string $error_code The backend's own code, kept for existing callers.
- */
-function saiap_dashboard_send_error( $kind, $message, $next, $detail, $error_code = '' ) {
-	wp_send_json_error(
-		array(
-			'kind'       => $kind,
-			'message'    => $message,
-			'next'       => $next,
-			'detail'     => $detail,
-			'error_code' => $error_code,
-		)
-	);
-}
-
-/**
  * AJAX handler: Get SEO calendar items.
  */
 function saiap_ajax_get_calendar_items() {
@@ -1517,56 +1921,23 @@ function saiap_ajax_get_calendar_items() {
 		)
 	);
 
-	// ONE SHAPE FOR EVERY FAILURE, the same one the Work tab settled on:
-	// {kind, message, next, detail}. Before this, a dead backend and a refused
-	// licence produced the same screen down to the pixel: an empty month, "0
-	// Posts Scheduled", an offer to connect Search Console as though it never
-	// had been, and "No keywords being tracked yet". The one failure a customer
-	// can fix themselves was indistinguishable from the one they cannot, and
-	// neither was named. `kind` is what tells them apart; `detail` holds the
-	// transport string, which the browser keeps behind a disclosure.
-	// The Dashboard's own calendar asks for the saved copy (agent-saved-copy.php):
-	// a good read is kept, and a failed one is answered from the copy.
-	$saved = ! empty( $_POST['saved'] );
-
 	if ( is_wp_error( $response ) ) {
-		if ( $saved ) {
-			saiap_agent_saved_reply( 'calendar', 503 );
-		}
-		saiap_dashboard_send_error(
-			'unreachable',
-			__( 'Your site could not reach ClearPost.', 'clearpost-simple-ai-auto-post' ),
-			__( 'Your plan and your posts are safe: this is the connection between your server and ours, not your content. Reload this page in a minute. If it keeps happening, send us the detail below.', 'clearpost-simple-ai-auto-post' ),
-			$response->get_error_code() . ': ' . $response->get_error_message()
+		wp_send_json_error(
+			array(
+				'message' => 'Failed to fetch calendar: ' . $response->get_error_message(),
+			)
 		);
 	}
 
 	$body = json_decode( wp_remote_retrieve_body( $response ), true );
 	$code = wp_remote_retrieve_response_code( $response );
-	if ( $saved && 200 !== (int) $code ) {
-		// This route does not say whether the site is a copy, so a refusal asks a Site Agent route once.
-		saiap_agent_saved_reply( 'calendar', $code, true );
-	}
-
-	// A REFUSED LICENCE IS THE ONE FAILURE HERE THE CUSTOMER CAN FIX, and the
-	// fix is on another tab, so it is named and pointed at.
-	if ( 401 === $code || 403 === $code ) {
-		saiap_dashboard_send_error(
-			'licence',
-			__( 'ClearPost did not accept the license key on this site.', 'clearpost-simple-ai-auto-post' ),
-			__( 'Your calendar is still there and nothing has been deleted. Open the Premium tab to check the key on this site, or to subscribe if your trial has run out.', 'clearpost-simple-ai-auto-post' ),
-			( is_array( $body ) && ! empty( $body['error'] ) ) ? $body['error'] : 'HTTP ' . (int) $code,
-			isset( $body['error_code'] ) ? $body['error_code'] : 'license_invalid'
-		);
-	}
 
 	if ( 200 !== $code ) {
-		saiap_dashboard_send_error(
-			'backend',
-			__( 'ClearPost answered, but not with your calendar.', 'clearpost-simple-ai-auto-post' ),
-			__( 'Your plan and your posts are untouched. This usually clears itself: reload this page in a few minutes, and send us the detail below if it does not.', 'clearpost-simple-ai-auto-post' ),
-			( is_array( $body ) && ! empty( $body['error'] ) ) ? $body['error'] : 'HTTP ' . (int) $code,
-			isset( $body['error_code'] ) ? $body['error_code'] : 'unknown'
+		wp_send_json_error(
+			array(
+				'message'    => isset( $body['error'] ) ? $body['error'] : 'Failed to fetch calendar',
+				'error_code' => isset( $body['error_code'] ) ? $body['error_code'] : 'unknown',
+			)
 		);
 	}
 
@@ -1579,10 +1950,6 @@ function saiap_ajax_get_calendar_items() {
 			set_transient( 'saiap_planned_calendar_items_count', (int) $body['total_planned_count'], HOUR_IN_SECONDS );
 		}
 
-		if ( isset( $body['plan_cadence_cap'] ) ) {
-			update_option( 'saiap_plan_cadence_cap', (int) $body['plan_cadence_cap'] );
-		}
-
 		// Enrich calendar items with local WP post IDs.
 		// Look up WP posts that have matching _saiap_calendar_item_id meta.
 		$calendar_ids = array_filter( array_column( $body['items'], 'id' ) );
@@ -1590,10 +1957,9 @@ function saiap_ajax_get_calendar_items() {
 			$wp_posts = get_posts(
 				array(
 					'post_type'      => 'post',
-					// 'future': a written post WordPress publishes on its date ("Draft ready · Tue 9 AM").
-					'post_status'    => array( 'draft', 'publish', 'pending', 'future' ),
+					'post_status'    => array( 'draft', 'publish', 'pending' ),
 					'posts_per_page' => count( $calendar_ids ),
-					'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- finds the posts of the calendar items on screen, capped at that count.
+					'meta_query'     => array(
 						array(
 							'key'     => '_saiap_calendar_item_id',
 							'value'   => $calendar_ids,
@@ -1603,27 +1969,19 @@ function saiap_ajax_get_calendar_items() {
 				)
 			);
 
-			// Build a map of calendar_item_id => the WordPress post.
+			// Build a map of calendar_item_id => wp_post_id.
 			$calendar_to_wp = array();
 			foreach ( $wp_posts as $wp_post ) {
 				$cal_id = get_post_meta( $wp_post->ID, '_saiap_calendar_item_id', true );
 				if ( $cal_id ) {
-					$calendar_to_wp[ $cal_id ] = $wp_post;
+					$calendar_to_wp[ $cal_id ] = $wp_post->ID;
 				}
 			}
 
-			// Add the post's id, and WordPress's own word for where it stands: a post set to publish on
-			// its date is written and waiting (`future`), whatever the calendar row says.
+			// Add wp_post_id to matching calendar items.
 			foreach ( $body['items'] as &$item ) {
 				if ( isset( $item['id'] ) && isset( $calendar_to_wp[ $item['id'] ] ) ) {
-					$wp_post            = $calendar_to_wp[ $item['id'] ];
-					$item['wp_post_id'] = $wp_post->ID;
-					$item['wp_status']  = $wp_post->post_status;
-					if ( 'future' === $wp_post->post_status ) {
-						$item['wp_publish_at'] = $wp_post->post_date; // Site-local.
-						// She allowed it and it waits for its slot (update-post publish_at), not the plan's own early draft.
-						$item['wp_allowed'] = (bool) get_post_meta( $wp_post->ID, '_saiap_allowed_publish', true );
-					}
+					$item['wp_post_id'] = $calendar_to_wp[ $item['id'] ];
 				}
 			}
 			unset( $item );
@@ -1637,10 +1995,6 @@ function saiap_ajax_get_calendar_items() {
 		if ( ! empty( $orphaned_posts ) ) {
 			$body['items'] = array_merge( $body['items'], $orphaned_posts );
 		}
-	}
-
-	if ( $saved && is_array( $body ) ) {
-		saiap_agent_saved_put( 'calendar', $body );
 	}
 
 	wp_send_json_success( $body );
@@ -1664,37 +2018,6 @@ function saiap_ajax_clear_setup_flag() {
 	wp_send_json_success();
 }
 add_action( 'wp_ajax_saiap_clear_setup_flag', 'saiap_ajax_clear_setup_flag' );
-
-/**
- * Whether the first post is on its way but has not reached WordPress yet.
- *
- * @return bool
- */
-function saiap_first_post_in_flight() {
-	return ! get_option( 'saiap_first_post_created', 0 )
-		&& ( get_option( 'saiap_first_post_confirmed', 0 ) || get_option( 'saiap_setup_completed_at', 0 ) );
-}
-
-/**
- * AJAX handler: mark setup as completed.
- *
- * Called by the stream view on `session_complete`, so the PHP gate
- * (`saiap_is_setup_in_progress`) lets go whether or not the first-post push
- * to WordPress succeeded. Unlike `saiap_clear_setup_flag`, it keeps
- * `saiap_setup_triggered_at`, so the record that setup ran survives.
- */
-function saiap_ajax_mark_setup_completed() {
-	check_ajax_referer( 'saiap_setup_stream', 'nonce' );
-
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
-	}
-
-	update_option( 'saiap_setup_completed_at', time() );
-
-	wp_send_json_success();
-}
-add_action( 'wp_ajax_saiap_mark_setup_completed', 'saiap_ajax_mark_setup_completed' );
 
 /**
  * AJAX handler: Update calendar item.
@@ -1728,10 +2051,6 @@ function saiap_ajax_update_calendar_item() {
 	}
 	if ( isset( $_POST['scheduled_for'] ) ) {
 		$update_data['scheduled_for'] = sanitize_text_field( wp_unslash( $_POST['scheduled_for'] ) );
-	}
-	// "Skip this post" in the item drawer. Only skipping: no other status is the customer's to set.
-	if ( isset( $_POST['status'] ) && 'skipped' === $_POST['status'] ) {
-		$update_data['status'] = 'skipped';
 	}
 
 	$response = wp_remote_request(
@@ -1887,11 +2206,6 @@ function saiap_ajax_generate_from_calendar() {
 	$data = json_decode( $body, true );
 
 	if ( ! isset( $data['job_id'] ) ) {
-		$refusal = saiap_usage_refusal( $data );
-		if ( $refusal ) {
-			// Usage is full (mock ch. 8): the message and the backend's upgrade button.
-			wp_send_json_error( $refusal );
-		}
 		$error_msg = isset( $data['error'] ) ? $data['error'] : 'Failed to start generation';
 		wp_send_json_error( array( 'message' => $error_msg ), 500 );
 	}
@@ -1936,34 +2250,12 @@ function saiap_ajax_gsc_status() {
 		)
 	);
 
-	// "WE COULD NOT ASK" IS NOT "NOT CONNECTED". Both used to answer
-	// `connected: false`, so a customer whose Search Console has been connected
-	// for a week was shown "Connect Google Search Console" the moment our
-	// backend stopped answering. `reachable` is what lets the panel tell a
-	// missing connection from a missing answer.
 	if ( is_wp_error( $response ) ) {
-		wp_send_json(
-			array(
-				'connected' => false,
-				'reachable' => false,
-			)
-		);
+		wp_send_json( array( 'connected' => false ) );
 	}
 
-	$code = wp_remote_retrieve_response_code( $response );
 	$data = json_decode( wp_remote_retrieve_body( $response ), true );
-
-	if ( 200 !== $code || ! is_array( $data ) ) {
-		wp_send_json(
-			array(
-				'connected' => false,
-				'reachable' => false,
-			)
-		);
-	}
-
-	$data['reachable'] = true;
-	wp_send_json( $data );
+	wp_send_json( is_array( $data ) ? $data : array( 'connected' => false ) );
 }
 add_action( 'wp_ajax_saiap_gsc_status', 'saiap_ajax_gsc_status' );
 
@@ -2029,14 +2321,8 @@ function saiap_ajax_gsc_disconnect() {
 		wp_send_json_error( array( 'message' => 'Failed to disconnect' ), 500 );
 	}
 
-	// J23: only a 2xx is a disconnect. A 401, 404 or 500 used to come back as
-	// success, so Settings said "not connected" while the backend kept the link.
-	$code = (int) wp_remote_retrieve_response_code( $response );
-	if ( $code < 200 || $code >= 300 ) {
-		wp_send_json_error( array( 'message' => 'Failed to disconnect' ), 502 );
-	}
-
-	wp_send_json_success();
+	$data = json_decode( wp_remote_retrieve_body( $response ), true );
+	wp_send_json( is_array( $data ) ? $data : array( 'success' => true ) );
 }
 add_action( 'wp_ajax_saiap_gsc_disconnect', 'saiap_ajax_gsc_disconnect' );
 
@@ -2057,7 +2343,7 @@ function saiap_ajax_create_calendar_post() {
 	$link    = isset( $_POST['link'] ) ? esc_url_raw( wp_unslash( $_POST['link'] ) ) : '';
 	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- linkTitle can contain special chars.
 	$link_title          = isset( $_POST['linkTitle'] ) ? sanitize_text_field( wp_unslash( $_POST['linkTitle'] ) ) : '';
-	$inline_image_tasks  = isset( $_POST['inline_image_tasks'] ) ? json_decode( wp_unslash( $_POST['inline_image_tasks'] ), true ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- JSON from our own editor script (nonce and manage_options checked above); it is only stored re-encoded with wp_json_encode, never printed.
+	$inline_image_tasks  = isset( $_POST['inline_image_tasks'] ) ? json_decode( wp_unslash( $_POST['inline_image_tasks'] ), true ) : array();
 	$session_id          = isset( $_POST['session_id'] ) ? sanitize_text_field( wp_unslash( $_POST['session_id'] ) ) : '';
 
 	if ( empty( $item_id ) || empty( $content ) ) {
@@ -2072,9 +2358,9 @@ function saiap_ajax_create_calendar_post() {
 	// Prepare content.
 	$prepared_content = saiap_prepare_post_content( $content );
 
-	// N40: on a site the agent runs, publishing needs her permission; on her own AI keys, the old "review before
-	// publish" setting decides (generate.php saiap_agent_post_status()).
-	list( $post_status, $held_note ) = saiap_agent_post_status( 'publish' );
+	// Determine post status based on "Review first" setting.
+	$review_first = get_option( 'saiap_review_before_publish', false );
+	$post_status  = $review_first ? 'draft' : 'publish';
 
 	// Create post.
 	$post_data = array(
@@ -2177,12 +2463,16 @@ function saiap_ajax_create_calendar_post() {
 		)
 	);
 
+	// Mark premium onboarding step complete.
+	if ( function_exists( 'saiap_premium_onboarding_mark_step_complete' ) ) {
+		saiap_premium_onboarding_mark_step_complete( 2 );
+	}
+
 	wp_send_json_success(
 		array(
 			'post_id'     => $post_id,
 			'edit_url'    => get_edit_post_link( $post_id, 'raw' ),
 			'post_status' => $post_status,
-			'held_note'   => $held_note,
 		)
 	);
 }
@@ -2261,11 +2551,6 @@ function saiap_ajax_save_autopilot_settings() {
 		);
 	}
 
-	// Store plan cadence cap from backend so the dropdown can be limited on next load.
-	if ( isset( $body['plan_cadence_cap'] ) && is_numeric( $body['plan_cadence_cap'] ) ) {
-		update_option( 'saiap_plan_cadence_cap', absint( $body['plan_cadence_cap'] ) );
-	}
-
 	wp_send_json_success( $body );
 }
 add_action( 'wp_ajax_saiap_save_autopilot_settings', 'saiap_ajax_save_autopilot_settings' );
@@ -2302,16 +2587,8 @@ function saiap_ajax_get_tracked_keywords() {
 		)
 	);
 
-	// The rank tracker answered "No keywords being tracked yet" to every one of
-	// these, which is a statement about the customer's site made from a failure
-	// to read it. `kind` lets the panel say what it actually knows.
 	if ( is_wp_error( $response ) ) {
-		wp_send_json_error(
-			array(
-				'kind'    => 'unreachable',
-				'message' => $response->get_error_message(),
-			)
-		);
+		wp_send_json_error( array( 'message' => $response->get_error_message() ) );
 	}
 
 	$body = json_decode( wp_remote_retrieve_body( $response ), true );
@@ -2320,7 +2597,6 @@ function saiap_ajax_get_tracked_keywords() {
 	if ( 200 !== $code ) {
 		wp_send_json_error(
 			array(
-				'kind'    => ( 401 === $code || 403 === $code ) ? 'licence' : 'backend',
 				'message' => isset( $body['error'] ) ? $body['error'] : 'Failed to fetch tracked keywords',
 			)
 		);
@@ -2704,7 +2980,7 @@ function saiap_ajax_rerun_pipeline() {
 	$response = wp_remote_post(
 		SAIAP_PREMIUM_API_URL . '/api/seo/pipeline/rerun',
 		array(
-			'timeout' => 600, // 10 minute timeout, full pipeline takes a while.
+			'timeout' => 600, // 10 minute timeout — full pipeline takes a while.
 			'headers' => array(
 				'Content-Type' => 'application/json',
 			),

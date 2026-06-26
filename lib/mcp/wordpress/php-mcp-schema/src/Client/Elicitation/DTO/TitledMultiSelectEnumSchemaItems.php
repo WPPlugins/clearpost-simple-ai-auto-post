@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Client\Elicitation\DTO; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
+namespace WP\McpSchema\Client\Elicitation\DTO;
 
 use WP\McpSchema\Common\AbstractDataTransferObject;
 

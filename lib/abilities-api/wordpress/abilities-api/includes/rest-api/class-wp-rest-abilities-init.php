@@ -14,7 +14,7 @@ declare( strict_types = 1 );
  *
  * @since 0.1.0
  */
-class WP_REST_Abilities_Init { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedClassFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+class WP_REST_Abilities_Init {
 
 	/**
 	 * Registers the REST API routes for abilities.

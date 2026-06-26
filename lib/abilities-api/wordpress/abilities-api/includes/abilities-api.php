@@ -87,10 +87,6 @@
 
 declare( strict_types = 1 );
 
-if ( ! defined( 'ABSPATH' ) ) {
-	exit;
-}
-
 /**
  * Registers a new ability using the Abilities API. It requires three steps:
  *
@@ -279,13 +275,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * }
  * @return WP_Ability|null The registered ability instance on success, `null` on failure.
  */
-function wp_register_ability( string $name, array $args ): ?WP_Ability { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+function wp_register_ability( string $name, array $args ): ?WP_Ability {
 	if ( ! doing_action( 'wp_abilities_api_init' ) ) {
 		_doing_it_wrong(
 			__FUNCTION__,
 			sprintf(
 				/* translators: 1: wp_abilities_api_init, 2: string value of the ability name. */
-				esc_html__( 'Abilities must be registered on the %1$s action. The ability %2$s was not registered.', 'clearpost-simple-ai-auto-post' ),
+				__( 'Abilities must be registered on the %1$s action. The ability %2$s was not registered.' ),
 				'<code>wp_abilities_api_init</code>',
 				'<code>' . esc_html( $name ) . '</code>'
 			),
@@ -325,7 +321,7 @@ function wp_register_ability( string $name, array $args ): ?WP_Ability { // phpc
  *                     (e.g., 'my-plugin/my-ability').
  * @return WP_Ability|null The unregistered ability instance on success, `null` on failure.
  */
-function wp_unregister_ability( string $name ): ?WP_Ability { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+function wp_unregister_ability( string $name ): ?WP_Ability {
 	$registry = WP_Abilities_Registry::get_instance();
 	if ( null === $registry ) {
 		return null;
@@ -358,7 +354,7 @@ function wp_unregister_ability( string $name ): ?WP_Ability { // phpcs:ignore Wo
  *                     (e.g., 'my-plugin/my-ability').
  * @return bool `true` if the ability is registered, `false` otherwise.
  */
-function wp_has_ability( string $name ): bool { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+function wp_has_ability( string $name ): bool {
 	$registry = WP_Abilities_Registry::get_instance();
 	if ( null === $registry ) {
 		return false;
@@ -390,7 +386,7 @@ function wp_has_ability( string $name ): bool { // phpcs:ignore WordPress.Naming
  *                     (e.g., 'my-plugin/my-ability').
  * @return WP_Ability|null The registered ability instance, or `null` if not registered.
  */
-function wp_get_ability( string $name ): ?WP_Ability { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+function wp_get_ability( string $name ): ?WP_Ability {
 	$registry = WP_Abilities_Registry::get_instance();
 	if ( null === $registry ) {
 		return null;
@@ -420,7 +416,7 @@ function wp_get_ability( string $name ): ?WP_Ability { // phpcs:ignore WordPress
  * @return WP_Ability[] An array of registered WP_Ability instances. Returns an empty
  *                     array if no abilities are registered or if the registry is unavailable.
  */
-function wp_get_abilities(): array { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+function wp_get_abilities(): array {
 	$registry = WP_Abilities_Registry::get_instance();
 	if ( null === $registry ) {
 		return array();
@@ -468,13 +464,13 @@ function wp_get_abilities(): array { // phpcs:ignore WordPress.NamingConventions
  * }
  * @return WP_Ability_Category|null The registered ability category instance on success, `null` on failure.
  */
-function wp_register_ability_category( string $slug, array $args ): ?WP_Ability_Category { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+function wp_register_ability_category( string $slug, array $args ): ?WP_Ability_Category {
 	if ( ! doing_action( 'wp_abilities_api_categories_init' ) ) {
 		_doing_it_wrong(
 			__FUNCTION__,
 			sprintf(
 				/* translators: 1: wp_abilities_api_categories_init, 2: ability category slug. */
-				esc_html__( 'Ability categories must be registered on the %1$s action. The ability category %2$s was not registered.', 'clearpost-simple-ai-auto-post' ),
+				__( 'Ability categories must be registered on the %1$s action. The ability category %2$s was not registered.' ),
 				'<code>wp_abilities_api_categories_init</code>',
 				'<code>' . esc_html( $slug ) . '</code>'
 			),
@@ -513,7 +509,7 @@ function wp_register_ability_category( string $slug, array $args ): ?WP_Ability_
  * @param string $slug The slug of the ability category to unregister.
  * @return WP_Ability_Category|null The unregistered ability category instance on success, `null` on failure.
  */
-function wp_unregister_ability_category( string $slug ): ?WP_Ability_Category { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+function wp_unregister_ability_category( string $slug ): ?WP_Ability_Category {
 	$registry = WP_Ability_Categories_Registry::get_instance();
 	if ( null === $registry ) {
 		return null;
@@ -545,7 +541,7 @@ function wp_unregister_ability_category( string $slug ): ?WP_Ability_Category { 
  * @param string $slug The slug of the ability category to check.
  * @return bool `true` if the ability category is registered, `false` otherwise.
  */
-function wp_has_ability_category( string $slug ): bool { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+function wp_has_ability_category( string $slug ): bool {
 	$registry = WP_Ability_Categories_Registry::get_instance();
 	if ( null === $registry ) {
 		return false;
@@ -577,7 +573,7 @@ function wp_has_ability_category( string $slug ): bool { // phpcs:ignore WordPre
  * @param string $slug The slug of the ability category.
  * @return WP_Ability_Category|null The ability category instance, or `null` if not registered.
  */
-function wp_get_ability_category( string $slug ): ?WP_Ability_Category { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+function wp_get_ability_category( string $slug ): ?WP_Ability_Category {
 	$registry = WP_Ability_Categories_Registry::get_instance();
 	if ( null === $registry ) {
 		return null;
@@ -608,7 +604,7 @@ function wp_get_ability_category( string $slug ): ?WP_Ability_Category { // phpc
  * @return WP_Ability_Category[] An array of registered ability category instances. Returns an empty array
  *                               if no ability categories are registered or if the registry is unavailable.
  */
-function wp_get_ability_categories(): array { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+function wp_get_ability_categories(): array {
 	$registry = WP_Ability_Categories_Registry::get_instance();
 	if ( null === $registry ) {
 		return array();

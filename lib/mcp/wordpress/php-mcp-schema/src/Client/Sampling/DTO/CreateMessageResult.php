@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Client\Sampling\DTO; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
+namespace WP\McpSchema\Client\Sampling\DTO;
 
 use WP\McpSchema\Client\Lifecycle\Union\ClientResultInterface;
 use WP\McpSchema\Common\Protocol\DTO\Result;

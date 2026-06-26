@@ -1,5 +1,5 @@
 /*
- * Trial Setup Stream: live strategy narration UI
+ * Trial Setup Stream — live strategy narration UI
  *
  * Renders in place of the calendar grid while automated setup runs.
  * Part of FEAT-ChatDrivenSetup.
@@ -7,35 +7,6 @@
 
 .saiap-setup-stream-root {
 	margin: 16px 0;
-}
-
-/* Boot loader: visible only until React mounts and replaces it ---- */
-.saiap-stream-boot-loader {
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	padding: 80px 20px;
-	gap: 16px;
-}
-
-.saiap-stream-boot-spinner {
-	width: 28px;
-	height: 28px;
-	border: 3px solid #e2e8f0;
-	border-top-color: #6366f1;
-	border-radius: 50%;
-	animation: saiap-boot-spin 0.7s linear infinite;
-}
-
-@keyframes saiap-boot-spin {
-	to { transform: rotate(360deg); }
-}
-
-.saiap-stream-boot-text {
-	color: #94a3b8;
-	font-size: 14px;
-	margin: 0;
 }
 
 .saiap-setup-stream {
@@ -52,35 +23,40 @@
 /* Header ------------------------------------------------------------- */
 
 .saiap-setup-stream__header {
-	padding: 12px 20px;
+	padding: 20px 24px;
 	border-bottom: 1px solid var(--saiap-color-border-subtle, #f3f4f6);
 	background: linear-gradient(180deg, #fafbff 0%, #ffffff 100%);
 }
 
 .saiap-setup-stream__header-title {
-	font-size: 16px;
+	font-size: 18px;
 	font-weight: 600;
 	color: var(--saiap-color-text, #111827);
-	margin-bottom: 2px;
+	margin-bottom: 4px;
 }
 
 .saiap-setup-stream__header-sub {
-	font-size: 12px;
+	font-size: 13px;
 	color: var(--saiap-color-text-muted, #6b7280);
 }
 
 /* History (scrollable) ----------------------------------------------- */
-/* Capped so the whole card fits in the viewport and the live indicator
-   (`__current`) below stays on-screen without scrolling. History auto-
-   pins to the bottom on new content unless the user scrolls up. */
+
 .saiap-setup-stream__history {
 	max-height: min(60vh, 520px);
 	overflow-y: auto;
-	padding: 12px 20px 24px;
+	padding: 20px 24px;
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
+	gap: 10px;
 	scroll-behavior: smooth;
+}
+
+.saiap-setup-stream__empty {
+	color: var(--saiap-color-text-muted, #6b7280);
+	font-style: italic;
+	padding: 16px 0;
+	text-align: center;
 }
 
 /* Turn markers ------------------------------------------------------- */
@@ -88,15 +64,16 @@
 .saiap-setup-stream__turn-marker {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	margin-top: 4px;
+	gap: 10px;
+	padding: 6px 0;
+	margin-top: 8px;
 	color: var(--saiap-color-text-muted, #6b7280);
-	font-size: 11px;
+	font-size: 12px;
 	font-weight: 600;
 	text-transform: uppercase;
 	letter-spacing: 0.04em;
 	border-top: 1px dashed var(--saiap-color-border-subtle, #f3f4f6);
-	padding: 8px 0 4px;
+	padding-top: 14px;
 }
 
 .saiap-setup-stream__turn-marker:first-child {
@@ -128,48 +105,15 @@
 	word-wrap: break-word;
 }
 
-.saiap-setup-stream__text p,
-.saiap-setup-stream__current-text p {
-	margin: 0 0 8px;
-}
-
-.saiap-setup-stream__text p:last-child,
-.saiap-setup-stream__current-text p:last-child {
-	margin-bottom: 0;
-}
-
-.saiap-setup-stream__text strong,
-.saiap-setup-stream__current-text strong,
-.saiap-setup-stream__live-text strong {
-	font-weight: 600;
-}
-
-.saiap-setup-stream__live-text {
-	color: var(--saiap-color-text, #1f2937);
-	font-size: 14px;
-	line-height: 1.6;
-	padding: 10px 20px 14px;
-	white-space: pre-wrap;
-	word-wrap: break-word;
-}
-
-.saiap-setup-stream__live-text p {
-	margin: 0 0 8px;
-}
-
-.saiap-setup-stream__live-text p:last-child {
-	margin-bottom: 0;
-}
-
 /* Tool cards --------------------------------------------------------- */
 
 .saiap-setup-stream__tool {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	padding: 6px 12px;
+	padding: 10px 14px;
 	border: 1px solid var(--saiap-color-border-subtle, #f3f4f6);
-	border-radius: 6px;
+	border-radius: 8px;
 	background: #fafbfc;
 	cursor: pointer;
 	transition: border-color 120ms ease, background 120ms ease;
@@ -202,11 +146,6 @@
 	font-weight: 500;
 }
 
-.saiap-setup-stream__tool-count {
-	font-weight: 400;
-	color: var(--saiap-color-text-muted, #6b7280);
-}
-
 .saiap-setup-stream__tool-status {
 	color: var(--saiap-color-primary, #4f46e5);
 	display: inline-flex;
@@ -218,20 +157,6 @@
 
 .saiap-setup-stream__tool--complete .saiap-setup-stream__tool-status {
 	color: #10b981;
-}
-
-/* A tool that never got its result because the session ended. Not a spinner
-   (it will never finish) and not a check (it did not finish). */
-.saiap-setup-stream__tool--stopped,
-.saiap-setup-stream__tool--waiting {
-	background: #f9fafb;
-}
-
-.saiap-setup-stream__tool--stopped .saiap-setup-stream__tool-status,
-.saiap-setup-stream__tool--waiting .saiap-setup-stream__tool-status {
-	width: auto;
-	color: var(--saiap-color-text-muted, #6b7280);
-	font-size: 12px;
 }
 
 .saiap-setup-stream__spinner {
@@ -310,10 +235,10 @@
 /* Current state (pinned at bottom) ----------------------------------- */
 
 .saiap-setup-stream__current {
-	padding: 10px 20px;
+	padding: 16px 24px;
 	border-top: 1px solid var(--saiap-color-border-subtle, #f3f4f6);
 	background: #fafbff;
-	min-height: 40px;
+	min-height: 48px;
 	display: flex;
 	align-items: center;
 }
@@ -322,6 +247,7 @@
 	color: var(--saiap-color-text, #111827);
 	font-size: 14px;
 	line-height: 1.6;
+	white-space: pre-wrap;
 	word-wrap: break-word;
 }
 
@@ -331,91 +257,10 @@
 	font-size: 13px;
 }
 
-/* Inline "thinking" verb shown inside the live-text zone when the
-   model is between turns and hasn't started streaming text yet.
-   The verb + ellipsis share one text node so there is no gap. */
-.saiap-setup-stream__live-text--thinking {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	color: var(--saiap-color-text-muted, #6b7280);
-	font-style: italic;
-}
-
-/* Always-spinning affordance next to the gerund. The rotating word alone
-   changes only every 2.5s, which reads as frozen in between. */
-.saiap-setup-stream__thinking-spinner {
-	flex: none;
-	width: 12px;
-	height: 12px;
-	border: 2px solid currentColor;
-	border-top-color: transparent;
-	border-radius: 50%;
-	animation: saiap-setup-stream-spin 0.8s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.saiap-setup-stream__thinking-spinner {
-		animation-duration: 2.4s;
-	}
-}
-
-.saiap-setup-stream__thinking-inline {
-	display: inline-block;
-	animation: saiap-verb-fadein 200ms ease-out;
-}
-
-@keyframes saiap-verb-fadein {
-	from { opacity: 0.5; }
-	to { opacity: 1; }
-}
-
 .saiap-setup-stream__conn {
 	color: var(--saiap-color-text-muted, #6b7280);
 	font-size: 12px;
 	font-style: italic;
-}
-
-/* Silent stream: elapsed counter and the stall after the timeout ------ */
-
-.saiap-setup-stream__elapsed {
-	margin-top: 6px;
-	font-style: normal;
-	font-variant-numeric: tabular-nums;
-	font-size: 12px;
-}
-
-.saiap-setup-stream__timeout {
-	padding: 12px 14px;
-	background: #f9fafb;
-	border-left: 3px solid #9ca3af;
-	border-radius: 6px;
-	color: var(--saiap-color-text, #111827);
-	font-size: 13px;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 4px;
-}
-
-.saiap-setup-stream__timeout .saiap-setup-stream__retry,
-.saiap-setup-stream__error-banner .saiap-setup-stream__retry {
-	margin-top: 6px;
-}
-
-.saiap-setup-stream__conn .saiap-setup-stream__retry {
-	margin-left: 8px;
-	font-style: normal;
-}
-
-/* An answer the customer did not give: neutral, not the green "You:" */
-.saiap-setup-stream__answer-marker--auto {
-	background: #f9fafb;
-	border-left-color: #9ca3af;
-}
-
-.saiap-setup-stream__answer-marker--auto .saiap-setup-stream__answer-text {
-	color: var(--saiap-color-text, #374151);
 }
 
 /* Error banner ------------------------------------------------------- */
@@ -429,7 +274,6 @@
 	font-size: 13px;
 	display: flex;
 	flex-direction: column;
-	align-items: flex-start;
 	gap: 4px;
 }
 
@@ -441,32 +285,6 @@
 	background: linear-gradient(180deg, #ffffff 0%, #fefce8 100%);
 	border: 2px solid #fde68a;
 	border-radius: 12px;
-	position: relative;
-	overflow: hidden;  /* keeps the countdown bar inside the rounded corners */
-}
-
-/* Countdown bar: pinned to the top of the card, shrinks to 0 over the
-   auto-confirm window. Any user interaction with the card cancels it. */
-.saiap-setup-stream__countdown {
-	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	height: 4px;
-	background: rgba(245, 158, 11, 0.15);
-}
-
-.saiap-setup-stream__countdown-bar {
-	height: 100%;
-	background: linear-gradient(90deg, #f59e0b 0%, #d97706 100%);
-	transition: width 100ms linear;
-}
-
-.saiap-setup-stream__countdown-label {
-	margin: -8px 0 12px;  /* tuck under the bar, above the question */
-	color: #92400e;
-	font-size: 12px;
-	font-style: italic;
 }
 
 .saiap-setup-stream__confirmation-q {
@@ -525,29 +343,6 @@
 	cursor: not-allowed;
 }
 
-/* Was `__confirmation-customize`, the second free-text affordance that sat
-   below the option buttons. The non-affirmative option button now opens the
-   textarea directly, so this is only the way back out of it. */
-.saiap-setup-stream__confirmation-cancel {
-	background: none;
-	border: none;
-	color: #6b7280;
-	font-size: 13px;
-	padding: 8px 4px;
-	cursor: pointer;
-	text-decoration: underline;
-	text-decoration-style: dotted;
-	text-underline-offset: 2px;
-	white-space: nowrap;
-}
-.saiap-setup-stream__confirmation-cancel:hover {
-	color: #374151;
-}
-.saiap-setup-stream__confirmation-cancel:disabled {
-	opacity: 0.5;
-	cursor: not-allowed;
-}
-
 .saiap-setup-stream__confirmation-freetext {
 	display: flex;
 	gap: 8px;
@@ -598,181 +393,14 @@
 	font-weight: 500;
 }
 
-
-/* The Dashboard chat: the same view once setup is over ---------------- */
-
-.saiap-setup-stream--dashboard {
-	max-width: none;
-	margin-bottom: 20px;
-}
-
-.saiap-setup-stream--dashboard .saiap-setup-stream__history {
-	/* offsetTop of the "since" marker is measured against this box. */
-	position: relative;
-}
-
-.saiap-setup-stream__since {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	margin: 14px 0 6px;
-	color: #4338ca;
-	font-size: 12px;
-	font-weight: 600;
-	letter-spacing: 0.02em;
-}
-
-.saiap-setup-stream__since::before,
-.saiap-setup-stream__since::after {
-	content: "";
-	flex: 1;
-	height: 1px;
-	background: #c7d2fe;
-}
-
-.saiap-setup-stream__finished {
-	margin: 10px 0 4px;
-	padding: 10px 14px;
-	border-top: 1px solid var(--saiap-color-border, #e5e7eb);
-	font-size: 13px;
-	color: var(--saiap-color-text, #374151);
-}
-
-.saiap-setup-stream__finished-label {
-	font-size: 11px;
-	font-weight: 600;
-	letter-spacing: 0.04em;
-	text-transform: uppercase;
-	color: var(--saiap-color-text-muted, #6b7280);
-	margin-bottom: 2px;
-}
-
-.saiap-setup-stream__work {
-	display: flex;
-	align-items: flex-start;
-	gap: 10px;
-	padding: 10px 14px;
-	border: 1px solid var(--saiap-color-border, #e5e7eb);
+.saiap-setup-stream__confirmation-done {
+	margin: 16px 24px 20px;
+	padding: 14px 16px;
+	background: #ecfdf5;
+	border: 1px solid #a7f3d0;
 	border-radius: 8px;
-	background: #fff;
-	font-size: 13px;
-}
-
-.saiap-setup-stream__work--proposed {
-	border-color: #fcd34d;
-	background: #fffbeb;
-}
-
-.saiap-setup-stream__work-icon {
-	flex: 0 0 auto;
-	line-height: 1.5;
-}
-
-.saiap-setup-stream__work-body {
-	flex: 1 1 auto;
-	min-width: 0;
-	line-height: 1.5;
-}
-
-.saiap-setup-stream__work-why,
-.saiap-setup-stream__work-note {
-	color: var(--saiap-color-text-muted, #6b7280);
-	margin-top: 2px;
-}
-
-.saiap-setup-stream__work-note--waiting {
-	color: #92400e;
-}
-
-.saiap-setup-stream__work-actions {
-	display: flex;
-	gap: 8px;
-	margin-top: 8px;
-}
-
-.saiap-setup-stream__work-error {
-	margin-top: 6px;
-	color: #b91c1c;
-}
-
-/* The permission ask on a waiting change: Allow once, Always allow, or leave it. */
-.saiap-setup-stream__permit {
-	margin-top: 10px;
-	padding-top: 10px;
-	border-top: 1px solid #fde68a;
-}
-
-.saiap-setup-stream__permit-q {
-	font-weight: 600;
-	color: var(--saiap-color-text, #374151);
-}
-
-.saiap-setup-stream__permit .button-link {
-	box-shadow: none;
-}
-
-.saiap-setup-stream__permit-note {
-	margin-top: 8px;
-	font-size: 12px;
-	color: var(--saiap-color-text-muted, #6b7280);
-}
-
-/* A change that ran under Always allow says so. */
-.saiap-setup-stream__work-allowed {
-	margin-top: 2px;
-	font-size: 12px;
-	color: #047857;
-}
-
-/* The trial ended: the chat is history only. Sits where a reply box would. */
-.saiap-setup-stream__paused {
-	margin: 0 14px 14px;
-	padding: 10px 14px;
-	border: 1px solid var(--saiap-color-border, #e5e7eb);
-	border-radius: 8px;
-	background: #f9fafb;
-	font-size: 13px;
-	color: var(--saiap-color-text-muted, #6b7280);
-}
-
-.saiap-setup-stream__work--writing {
-	color: var(--saiap-color-text, #374151);
-	background: #f9fafb;
-}
-
-.saiap-setup-stream__work-side {
-	flex: 0 0 auto;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-end;
-	gap: 2px;
-	white-space: nowrap;
-	font-size: 12px;
-}
-
-.saiap-setup-stream__work-time {
-	color: var(--saiap-color-text-muted, #6b7280);
-}
-
-.saiap-setup-stream__nothing-new {
-	margin-top: 10px;
-	color: var(--saiap-color-text-muted, #6b7280);
-	font-size: 12px;
-}
-
-.saiap-setup-stream__history-error {
-	padding: 12px 14px;
-	background: #f9fafb;
-	border-left: 3px solid #9ca3af;
-	border-radius: 6px;
-	color: var(--saiap-color-text, #111827);
-	font-size: 13px;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 4px;
-}
-
-.saiap-setup-stream__history-error .saiap-setup-stream__retry {
-	margin-top: 6px;
+	color: #065f46;
+	font-size: 14px;
+	font-weight: 500;
+	text-align: center;
 }

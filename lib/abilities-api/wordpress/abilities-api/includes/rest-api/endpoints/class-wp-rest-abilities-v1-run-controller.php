@@ -48,7 +48,7 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 			array(
 				'args'   => array(
 					'name' => array(
-						'description' => __( 'Unique identifier for the ability.', 'clearpost-simple-ai-auto-post' ),
+						'description' => __( 'Unique identifier for the ability.' ),
 						'type'        => 'string',
 						'pattern'     => '^[a-zA-Z0-9\-\/]+$',
 					),
@@ -80,11 +80,11 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
 	 */
 	public function execute_ability( $request ) {
-		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $request['name'] ) : null;
+		$ability = wp_get_ability( $request['name'] );
 		if ( ! $ability ) {
 			return new WP_Error(
 				'rest_ability_not_found',
-				__( 'Ability not found.', 'clearpost-simple-ai-auto-post' ),
+				__( 'Ability not found.' ),
 				array( 'status' => 404 )
 			);
 		}
@@ -119,11 +119,11 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 			return true;
 		}
 
-		$error_message = __( 'Abilities that perform updates require POST method.', 'clearpost-simple-ai-auto-post' );
+		$error_message = __( 'Abilities that perform updates require POST method.' );
 		if ( 'GET' === $expected_method ) {
-			$error_message = __( 'Read-only abilities require GET method.', 'clearpost-simple-ai-auto-post' );
+			$error_message = __( 'Read-only abilities require GET method.' );
 		} elseif ( 'DELETE' === $expected_method ) {
-			$error_message = __( 'Abilities that perform destructive actions require DELETE method.', 'clearpost-simple-ai-auto-post' );
+			$error_message = __( 'Abilities that perform destructive actions require DELETE method.' );
 		}
 		return new WP_Error(
 			'rest_ability_invalid_method',
@@ -141,11 +141,11 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 	 * @return true|WP_Error True if the request has execution permission, WP_Error object otherwise.
 	 */
 	public function check_ability_permissions( $request ) {
-		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $request['name'] ) : null;
+		$ability = wp_get_ability( $request['name'] );
 		if ( ! $ability || ! $ability->get_meta_item( 'show_in_rest' ) ) {
 			return new WP_Error(
 				'rest_ability_not_found',
-				__( 'Ability not found.', 'clearpost-simple-ai-auto-post' ),
+				__( 'Ability not found.' ),
 				array( 'status' => 404 )
 			);
 		}
@@ -174,7 +174,7 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 		if ( ! $result ) {
 			return new WP_Error(
 				'rest_ability_cannot_execute',
-				__( 'Sorry, you are not allowed to execute this ability.', 'clearpost-simple-ai-auto-post' ),
+				__( 'Sorry, you are not allowed to execute this ability.' ),
 				array( 'status' => rest_authorization_required_code() )
 			);
 		}
@@ -212,7 +212,7 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 	public function get_run_args(): array {
 		return array(
 			'input' => array(
-				'description' => __( 'Input parameters for the ability execution.', 'clearpost-simple-ai-auto-post' ),
+				'description' => __( 'Input parameters for the ability execution.' ),
 				'type'        => array( 'integer', 'number', 'boolean', 'string', 'array', 'object', 'null' ),
 				'default'     => null,
 			),
@@ -233,7 +233,7 @@ class WP_REST_Abilities_V1_Run_Controller extends WP_REST_Controller {
 			'type'       => 'object',
 			'properties' => array(
 				'result' => array(
-					'description' => __( 'The result of the ability execution.', 'clearpost-simple-ai-auto-post' ),
+					'description' => __( 'The result of the ability execution.' ),
 					'type'        => array( 'integer', 'number', 'boolean', 'string', 'array', 'object', 'null' ),
 					'context'     => array( 'view', 'edit' ),
 					'readonly'    => true,

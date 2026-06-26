@@ -115,7 +115,6 @@ const EditorChatComponent = () => {
 		formData.append('action', 'saiap_chat_status');
 		formData.append('nonce', window.saiapEditorChat.nonce);
 		formData.append('job_id', jobId);
-		formData.append('post_id', postId);
 
 		const response = await fetch(window.saiapEditorChat.ajaxurl, {
 			method: 'POST',
@@ -163,11 +162,6 @@ const EditorChatComponent = () => {
 				direction: "incoming"
 			};
 			setMessages(prevMessages => [...prevMessages, editConfirmation]);
-		}
-
-		// Update featured image if one was set
-		if (data.featured_media) {
-			updatePost({ featured_media: data.featured_media });
 		}
 	};
 

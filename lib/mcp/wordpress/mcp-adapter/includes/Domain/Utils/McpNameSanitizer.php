@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Domain\Utils; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
+namespace WP\MCP\Domain\Utils;
 
 use WP_Error;
 
@@ -103,7 +103,7 @@ class McpNameSanitizer {
 				'mcp_name_invalid',
 				sprintf(
 				/* translators: %s: original ability name */
-					__( 'Unable to derive valid MCP name from: %s', 'clearpost-simple-ai-auto-post' ),
+					__( 'Unable to derive valid MCP name from: %s', 'mcp-adapter' ),
 					$original
 				)
 			);

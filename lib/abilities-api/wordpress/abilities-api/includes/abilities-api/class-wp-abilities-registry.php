@@ -81,8 +81,8 @@ final class WP_Abilities_Registry {
 		if ( ! preg_match( '/^[a-z0-9-]+\/[a-z0-9-]+$/', $name ) ) {
 			_doing_it_wrong(
 				__METHOD__,
-				esc_html__(
-					'Ability name must be a string containing a namespace prefix, i.e. "my-plugin/my-ability". It can only contain lowercase alphanumeric characters, dashes and the forward slash.', 'clearpost-simple-ai-auto-post'
+				__(
+					'Ability name must be a string containing a namespace prefix, i.e. "my-plugin/my-ability". It can only contain lowercase alphanumeric characters, dashes and the forward slash.'
 				),
 				'6.9.0'
 			);
@@ -93,7 +93,7 @@ final class WP_Abilities_Registry {
 			_doing_it_wrong(
 				__METHOD__,
 				/* translators: %s: Ability name. */
-				sprintf( esc_html__( 'Ability "%s" is already registered.', 'clearpost-simple-ai-auto-post' ), esc_html( $name ) ),
+				sprintf( __( 'Ability "%s" is already registered.' ), esc_html( $name ) ),
 				'6.9.0'
 			);
 			return null;
@@ -126,16 +126,16 @@ final class WP_Abilities_Registry {
 		 * }
 		 * @param string               $name The name of the ability, with its namespace.
 		 */
-		$args = apply_filters( 'wp_register_ability_args', $args, $name ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+		$args = apply_filters( 'wp_register_ability_args', $args, $name );
 
 		// Validate ability category exists if provided (will be validated as required in WP_Ability).
 		if ( isset( $args['category'] ) ) {
-			if ( ! function_exists( 'wp_has_ability_category' ) || ! wp_has_ability_category( $args['category'] ) ) {
+			if ( ! wp_has_ability_category( $args['category'] ) ) {
 				_doing_it_wrong(
 					__METHOD__,
 					sprintf(
 						/* translators: %1$s: ability category slug, %2$s: ability name */
-						esc_html__( 'Ability category "%1$s" is not registered. Please register the ability category before assigning it to ability "%2$s".', 'clearpost-simple-ai-auto-post' ),
+						__( 'Ability category "%1$s" is not registered. Please register the ability category before assigning it to ability "%2$s".' ),
 						esc_html( $args['category'] ),
 						esc_html( $name )
 					),
@@ -149,7 +149,7 @@ final class WP_Abilities_Registry {
 		if ( isset( $args['ability_class'] ) && ! is_a( $args['ability_class'], WP_Ability::class, true ) ) {
 			_doing_it_wrong(
 				__METHOD__,
-				esc_html__( 'The ability args should provide a valid `ability_class` that extends WP_Ability.', 'clearpost-simple-ai-auto-post' ),
+				__( 'The ability args should provide a valid `ability_class` that extends WP_Ability.' ),
 				'6.9.0'
 			);
 			return null;
@@ -165,7 +165,7 @@ final class WP_Abilities_Registry {
 		} catch ( InvalidArgumentException $e ) {
 			_doing_it_wrong(
 				__METHOD__,
-				esc_html( $e->getMessage() ),
+				$e->getMessage(),
 				'6.9.0'
 			);
 			return null;
@@ -192,7 +192,7 @@ final class WP_Abilities_Registry {
 			_doing_it_wrong(
 				__METHOD__,
 				/* translators: %s: Ability name. */
-				sprintf( esc_html__( 'Ability "%s" not found.', 'clearpost-simple-ai-auto-post' ), esc_html( $name ) ),
+				sprintf( __( 'Ability "%s" not found.' ), esc_html( $name ) ),
 				'6.9.0'
 			);
 			return null;
@@ -252,7 +252,7 @@ final class WP_Abilities_Registry {
 			_doing_it_wrong(
 				__METHOD__,
 				/* translators: %s: Ability name. */
-				sprintf( esc_html__( 'Ability "%s" not found.', 'clearpost-simple-ai-auto-post' ), esc_html( $name ) ),
+				sprintf( __( 'Ability "%s" not found.' ), esc_html( $name ) ),
 				'6.9.0'
 			);
 			return null;
@@ -275,7 +275,7 @@ final class WP_Abilities_Registry {
 				__METHOD__,
 				sprintf(
 					// translators: %s: init action.
-					esc_html__( 'Ability API should not be initialized before the %s action has fired.', 'clearpost-simple-ai-auto-post' ),
+					__( 'Ability API should not be initialized before the %s action has fired.' ),
 					'<code>init</code>'
 				),
 				'6.9.0'
@@ -300,7 +300,7 @@ final class WP_Abilities_Registry {
 			 *
 			 * @param WP_Abilities_Registry $instance Abilities registry object.
 			 */
-			do_action( 'wp_abilities_api_init', self::$instance ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+			do_action( 'wp_abilities_api_init', self::$instance );
 		}
 
 		return self::$instance;

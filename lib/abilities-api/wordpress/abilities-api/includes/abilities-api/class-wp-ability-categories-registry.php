@@ -59,7 +59,7 @@ final class WP_Ability_Categories_Registry {
 			_doing_it_wrong(
 				__METHOD__,
 				/* translators: %s: Ability category slug. */
-				sprintf( esc_html__( 'Ability category "%s" is already registered.', 'clearpost-simple-ai-auto-post' ), esc_html( $slug ) ),
+				sprintf( __( 'Ability category "%s" is already registered.' ), esc_html( $slug ) ),
 				'6.9.0'
 			);
 			return null;
@@ -68,7 +68,7 @@ final class WP_Ability_Categories_Registry {
 		if ( ! preg_match( '/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug ) ) {
 			_doing_it_wrong(
 				__METHOD__,
-				esc_html__( 'Ability category slug must contain only lowercase alphanumeric characters and dashes.', 'clearpost-simple-ai-auto-post' ),
+				__( 'Ability category slug must contain only lowercase alphanumeric characters and dashes.' ),
 				'6.9.0'
 			);
 			return null;
@@ -88,7 +88,7 @@ final class WP_Ability_Categories_Registry {
 		 * }
 		 * @param string               $slug The slug of the ability category.
 		 */
-		$args = apply_filters( 'wp_register_ability_category_args', $args, $slug ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+		$args = apply_filters( 'wp_register_ability_category_args', $args, $slug );
 
 		try {
 			// WP_Ability_Category::prepare_properties() will throw an exception if the properties are invalid.
@@ -96,7 +96,7 @@ final class WP_Ability_Categories_Registry {
 		} catch ( InvalidArgumentException $e ) {
 			_doing_it_wrong(
 				__METHOD__,
-				esc_html( $e->getMessage() ),
+				$e->getMessage(),
 				'6.9.0'
 			);
 			return null;
@@ -123,7 +123,7 @@ final class WP_Ability_Categories_Registry {
 			_doing_it_wrong(
 				__METHOD__,
 				/* translators: %s: Ability category slug. */
-				sprintf( esc_html__( 'Ability category "%s" not found.', 'clearpost-simple-ai-auto-post' ), esc_html( $slug ) ),
+				sprintf( __( 'Ability category "%s" not found.' ), esc_html( $slug ) ),
 				'6.9.0'
 			);
 			return null;
@@ -183,7 +183,7 @@ final class WP_Ability_Categories_Registry {
 			_doing_it_wrong(
 				__METHOD__,
 				/* translators: %s: Ability category slug. */
-				sprintf( esc_html__( 'Ability category "%s" not found.', 'clearpost-simple-ai-auto-post' ), esc_html( $slug ) ),
+				sprintf( __( 'Ability category "%s" not found.' ), esc_html( $slug ) ),
 				'6.9.0'
 			);
 			return null;
@@ -206,7 +206,7 @@ final class WP_Ability_Categories_Registry {
 				__METHOD__,
 				sprintf(
 					// translators: %s: init action.
-					esc_html__( 'Ability API should not be initialized before the %s action has fired.', 'clearpost-simple-ai-auto-post' ),
+					__( 'Ability API should not be initialized before the %s action has fired.' ),
 					'<code>init</code>'
 				),
 				'6.9.0'
@@ -226,7 +226,7 @@ final class WP_Ability_Categories_Registry {
 			 *
 			 * @param WP_Ability_Categories_Registry $instance Ability categories registry object.
 			 */
-			do_action( 'wp_abilities_api_categories_init', self::$instance ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
+			do_action( 'wp_abilities_api_categories_init', self::$instance );
 		}
 
 		return self::$instance;

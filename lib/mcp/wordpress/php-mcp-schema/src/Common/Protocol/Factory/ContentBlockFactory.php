@@ -2,8 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Common\Protocol\Factory; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
-// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Bundled php-mcp-schema: its exception text becomes plain-text MCP JSON-RPC error messages, never HTML, so it stays unescaped.
+namespace WP\McpSchema\Common\Protocol\Factory;
 
 use WP\McpSchema\Common\Protocol\Union\ContentBlockInterface;
 use WP\McpSchema\Common\Content\DTO\TextContent;

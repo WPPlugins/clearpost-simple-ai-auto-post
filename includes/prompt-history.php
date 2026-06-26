@@ -68,7 +68,6 @@ function saiap_render_prompt_history() {
 	global $wpdb;
 
 	// Get recent prompts (limit to 10)
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own prompt history tables; no WordPress API reads them, and the list must be current.
 	$prompts = $wpdb->get_results(
 		$wpdb->prepare(
 			"
@@ -88,7 +87,6 @@ function saiap_render_prompt_history() {
 	);
 
 	// Get total count to determine if we need the "Load More" button
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own prompt history table; the count must be current.
 	$total_count = $wpdb->get_var(
 		$wpdb->prepare(
 			"
@@ -169,18 +167,17 @@ function saiap_get_all_prompts() {
 
 	// Get prompts from database
 	global $wpdb;
+	$table_name = $wpdb->prefix . 'saiap_prompts';
 
 	// Get total count
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own prompt history table; the count must be current.
 	$total_prompts = $wpdb->get_var(
 		$wpdb->prepare(
-			"SELECT COUNT(id) FROM {$wpdb->prefix}saiap_prompts WHERE user_id = %d",
+			"SELECT COUNT(id) FROM {$table_name} WHERE user_id = %d",
 			get_current_user_id()
 		)
 	);
 
 	// Get prompts with pagination
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own prompt history tables; no WordPress API reads them, and the page must be current.
 	$prompts = $wpdb->get_results(
 		$wpdb->prepare(
 			"
@@ -239,7 +236,6 @@ function saiap_save_prompt( $prompt, $system_prompt, $model, $post_id ) {
 	}
 
 	// Insert the prompt
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- writes to the plugin's own prompt history table.
 	$result = $wpdb->insert(
 		$wpdb->prefix . 'saiap_prompts',
 		array(
@@ -259,7 +255,6 @@ function saiap_save_prompt( $prompt, $system_prompt, $model, $post_id ) {
 
 	// If we have a post ID, create the relationship
 	if ( $post_id ) {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- writes to the plugin's own prompt history table.
 		$wpdb->insert(
 			$wpdb->prefix . 'saiap_prompt_posts',
 			array(

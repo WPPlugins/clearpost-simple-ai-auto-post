@@ -2,10 +2,13 @@
 /**
  * Plugin deactivation reporter.
  *
- * The Deactivate link on the Plugins screen opens a small form with one
- * checkbox, "Send this to ClearPost", unchecked. Only when she checks it does
- * the link carry `saiap_send_report=1`, and only then is one best-effort report
- * posted. Nothing is sent otherwise: not from bulk actions, WP-CLI or a fatal.
+ * Posts a single best-effort report to the backend when the plugin is
+ * deactivated from wp-admin → Plugins. This lets us distinguish:
+ *   - manual deactivation (hook fires)
+ *   - WP fatal-error auto-deactivate (hook does NOT fire — WordPress 5.2+
+ *     "site health" recovery silently disables the plugin without running
+ *     the deactivation hook)
+ *   - uninstall / files removed (no PHP runs at all)
  *
  * The report is fire-and-forget: short timeout, non-blocking, swallow all
  * errors. Plugin deactivation must never be slowed or blocked by us.
@@ -20,13 +23,9 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 /**
- * Report deactivation to the backend, only with her check on the form.
+ * Report deactivation to the backend.
  */
 function saiap_report_deactivation_to_backend() {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- WordPress checked the deactivate link's nonce; this only says yes to a report.
-	if ( ! isset( $_GET['saiap_send_report'] ) || '1' !== $_GET['saiap_send_report'] || ! current_user_can( 'activate_plugins' ) ) {
-		return;
-	}
 	if ( ! defined( 'SAIAP_PREMIUM_API_URL' ) || ! SAIAP_PREMIUM_API_URL ) {
 		return;
 	}
@@ -39,7 +38,7 @@ function saiap_report_deactivation_to_backend() {
 	$license_key = get_option( 'saiap_license_key', '' );
 
 	// Active plugins (excluding ourselves). Helps test the H2 plugin-conflict
-	// hypothesis: if we see the same sibling repeatedly in deactivation
+	// hypothesis — if we see the same sibling repeatedly in deactivation
 	// reports, that's the lead.
 	$active_plugins = array();
 	if ( function_exists( 'get_option' ) ) {
@@ -61,6 +60,10 @@ function saiap_report_deactivation_to_backend() {
 		'wp_version'           => function_exists( 'get_bloginfo' ) ? get_bloginfo( 'version' ) : null,
 		'php_version'          => PHP_VERSION,
 		'active_plugins'       => $active_plugins,
+		// True when the current request has an admin user with the
+		// `activate_plugins` capability — i.e., an admin clicked Deactivate
+		// in wp-admin. False/null when WP itself or a CLI is calling.
+		'can_activate_plugins' => function_exists( 'current_user_can' ) ? current_user_can( 'activate_plugins' ) : null,
 	);
 
 	$url = trailingslashit( SAIAP_PREMIUM_API_URL ) . 'api/trial/plugin-deactivated';
@@ -84,33 +87,9 @@ function saiap_report_deactivation_to_backend() {
 }
 
 /**
- * The form, on the Plugins screen only.
- *
- * @param string $hook Admin page.
- */
-function saiap_deactivation_form_assets( $hook ) {
-	if ( 'plugins.php' !== $hook ) {
-		return;
-	}
-	wp_enqueue_script( 'saiap-deactivate-form', plugins_url( 'assets/js/deactivate-form.js', SAIAP_PLUGIN_FILE ), array(), SAIAP_VERSION, true );
-	wp_localize_script(
-		'saiap-deactivate-form',
-		'saiapDeactivateForm',
-		array(
-			'plugin'     => plugin_basename( SAIAP_PLUGIN_FILE ),
-			'title'      => __( 'Deactivate ClearPost', 'clearpost-simple-ai-auto-post' ),
-			'what'       => __( 'A short report helps us find plugin conflicts: your site\'s domain, its license key if it has one, the plugin, WordPress and PHP versions, and the list of other active plugins.', 'clearpost-simple-ai-auto-post' ),
-			'send'       => __( 'Send this to ClearPost', 'clearpost-simple-ai-auto-post' ),
-			'deactivate' => __( 'Deactivate', 'clearpost-simple-ai-auto-post' ),
-			'cancel'     => __( 'Cancel', 'clearpost-simple-ai-auto-post' ),
-		)
-	);
-}
-add_action( 'admin_enqueue_scripts', 'saiap_deactivation_form_assets' );
-
-/**
- * Register the deactivation hook. It fires on a deactivation from wp-admin → Plugins, and the report goes only if she
- * checked the box, so a missing report says nothing: most often she left it unchecked. WP's fatal-error auto-deactivate
- * doesn't fire it at all.
+ * Register the deactivation hook. This fires only on manual deactivation
+ * from wp-admin → Plugins. WP's fatal-error auto-deactivate path does NOT
+ * fire register_deactivation_hook, by design — absence of a report on a
+ * gone namespace is itself evidence.
  */
 register_deactivation_hook( SAIAP_PLUGIN_FILE, 'saiap_report_deactivation_to_backend' );

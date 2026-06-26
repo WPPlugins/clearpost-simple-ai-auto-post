@@ -581,187 +581,95 @@
 }
 
 /* ==========================================================================
-   Premium tab (the chat's cards)
-   The tab's offer is the chat's invite (cp-invite) and its licence management
-   is the chat rail's card (cp-card, cp-field), both from agent-surface.css,
-   inside the Settings column (cp-set). Only the Settings placements are
-   styled here, from the same tokens.
+   Premium Tab Trial Section
    ========================================================================== */
 
-/* The license key field: the storybook's cp-keyfield spec, promoted. The key
-   is her data, not a placeholder, so the value reads --cp-text-2 on white
-   and not the spec's faint, which does not pass on white. */
-.saiap-admin-page .cp-keyfield {
-	display: flex;
-	gap: 8px;
-	align-items: center;
-	padding: 12px 18px 14px;
-	border-top: 1px solid var(--cp-border-subtle);
+.saiap-premium-trial-section {
+	background: linear-gradient(135deg, #f8fafc 0%, #eef2ff 100%);
+	border: 1px solid #e2e8f0;
+	border-radius: 12px;
+	padding: 40px;
+	text-align: center;
+	margin: 0 0 24px;
 }
 
-.saiap-admin-page .cp-keyfield input {
-	flex: 1;
-	min-width: 0;
-	border: 1px solid var(--cp-border);
-	border-radius: 8px;
-	padding: 7px 10px;
-	font-family: var(--cp-mono);
-	font-size: 12.5px;
+.saiap-premium-trial-section__content h2 {
+	margin: 0 0 12px;
+	font-size: 24px;
+	font-weight: 700;
+	color: #1e1e1e;
+}
+
+.saiap-premium-trial-section__content p {
+	margin: 0 0 24px;
+	color: #64748b;
+	font-size: 16px;
+}
+
+.saiap-premium-trial-section .button-hero {
+	background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+	border-color: #4f46e5;
+	color: #fff;
+	font-size: 16px;
+	padding: 12px 40px;
+	height: auto;
 	line-height: 1.4;
-	color: var(--cp-text-2);
-	background: #fff;
+	box-shadow: 0 4px 14px rgba(99, 102, 241, 0.3);
 }
 
-.saiap-admin-page .cp-keyfield input:focus {
-	border-color: var(--cp-indigo);
-	box-shadow: 0 0 0 2px var(--cp-indigo-soft);
-	outline: none;
+.saiap-premium-trial-section .button-hero:hover {
+	background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+	border-color: #4338ca;
 }
 
-/* The Settings placements of those chat cards: the invite keeps the chat's
-   own grid (1.15fr/1fr) inside the tab's 900px column with the chat's card
-   spacing under it, a running trial gets the invite without its steps panel,
-   and the benefit list keeps the chat's list rhythm once the room before the
-   CTA is set. */
-.saiap-admin-page .saiap-premium-invite {
-	margin-bottom: 14px;
+.saiap-divider {
+	border: none;
+	border-top: 1px solid #e2e8f0;
+	margin: 24px 0;
 }
 
-.saiap-admin-page .saiap-premium-invite--solo .cp-invite {
-	grid-template-columns: 1fr;
+.saiap-premium-or-text {
+	text-align: center;
+	color: #64748b;
+	font-size: 14px;
+	margin: 0 0 16px;
 }
 
-.saiap-admin-page .cp-invite .cp-list {
-	margin: 0 0 18px;
+/* Active Trial State on Premium Tab */
+.saiap-premium-trial-active {
+	background: rgba(34, 197, 94, 0.08);
+	border: 1px solid rgba(34, 197, 94, 0.2);
+	border-radius: 12px;
+	padding: 24px;
+	text-align: center;
+	margin: 24px 0;
 }
 
-/* The licence card: the chat rail's card on the Settings tab. Its title reads
-   at the step the chat's rail titles do, and the key form sits inside its
-   field row, so it takes the row's own 12px edges and not the chat panel's
-   18. */
-.saiap-admin-page .saiap-license-card__title {
-	margin: 0 0 8px;
+.saiap-premium-trial-active__badge {
+	display: inline-block;
+	background: rgba(34, 197, 94, 0.15);
+	color: #166534;
+	padding: 6px 14px;
+	border-radius: 20px;
 	font-size: 13px;
-	font-weight: 600;
-}
-
-.saiap-admin-page .saiap-license-card .cp-keyfield {
-	border-top: 0;
-	padding: 5px 0 0;
-}
-
-/* The cancel line for a paid subscription: the card's footer row, on the
-   card's own edges. */
-.saiap-license-cancel {
-	padding: 11px 12px 13px;
-	border-top: 1px solid var(--cp-border-subtle);
-	font-size: 12.5px;
-	line-height: 1.5;
-	color: var(--cp-muted);
-}
-
-.saiap-license-cancel p {
-	margin: 0;
-}
-
-/* The CTA row at the bottom of an offer card: the wide button, then the fine
-   print at the system's secondary size and color. */
-.saiap-premium-cta {
-	padding: 14px 18px 16px;
-	border-top: 1px solid var(--cp-border-subtle);
-}
-
-.saiap-premium-cta .cp-btn--lg {
+	font-weight: 500;
 	margin-bottom: 12px;
 }
 
-.saiap-premium-cta p {
-	margin: 10px 0 0;
-	font-size: 12px;
-	line-height: 1.5;
-	color: var(--cp-muted);
-}
-
-/* Between the free-trial offer and the license card. */
-.saiap-premium-or {
-	margin: 0;
-	padding: 0 2px 10px;
-	font-size: 12.5px;
-	color: var(--cp-muted);
-}
-
-/* The no-trial pitch: a two-column body inside its card, with the callout
-   box taking the storybook's quiet-box pattern (subtle border, radius 10,
-   surface-2). */
-.saiap-premium-pitch {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	gap: 16px;
-	padding: 12px 18px 16px;
-	align-items: start;
-}
-
-.saiap-premium-pitch__text {
-	margin: 0 0 12px;
-	font-size: 13.5px;
-	line-height: 1.5;
-	color: var(--cp-text-2);
-}
-
-.saiap-premium-pitch__list {
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-.saiap-premium-pitch__list li {
-	padding: 5px 0;
-	font-size: 13px;
-	line-height: 1.5;
-	color: var(--cp-text-2);
-}
-
-.saiap-premium-pitch__box {
-	border: 1px solid var(--cp-border-subtle);
-	border-radius: 10px;
-	padding: 12px 14px;
-	background: var(--cp-surface-2);
-}
-
-.saiap-premium-pitch__box h4 {
-	margin: 0 0 6px;
-	font-size: 13px;
+.saiap-premium-trial-active__content h3 {
+	margin: 0 0 16px;
+	font-size: 18px;
 	font-weight: 600;
-	color: var(--cp-text);
+	color: #1e1e1e;
 }
 
-.saiap-premium-pitch__box ul {
-	margin: 0 0 8px;
-	padding-left: 16px;
+.saiap-premium-trial-active .button-primary {
+	background: #22c55e;
+	border-color: #16a34a;
 }
 
-.saiap-premium-pitch__box li {
-	margin: 2px 0;
-	font-size: 12.5px;
-	line-height: 1.5;
-	color: var(--cp-muted);
+.saiap-premium-trial-active .button-primary:hover {
+	background: #16a34a;
+	border-color: #15803d;
 }
 
-.saiap-premium-pitch__box p {
-	margin: 8px 0;
-	font-size: 12.5px;
-	line-height: 1.5;
-	color: var(--cp-muted);
-}
-
-.saiap-premium-pitch__start {
-	font-weight: 600;
-	color: var(--cp-text-2);
-}
-
-@media (max-width: 600px) {
-	.saiap-premium-pitch {
-		grid-template-columns: 1fr;
-		gap: 12px;
-	}
-}

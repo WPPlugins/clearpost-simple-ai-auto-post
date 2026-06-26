@@ -8,7 +8,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Domain\Resources; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
+namespace WP\MCP\Domain\Resources;
 
 use WP\MCP\Domain\Contracts\McpComponentInterface;
 use WP\MCP\Domain\Utils\McpValidator;
@@ -187,7 +187,7 @@ final class McpResource implements McpComponentInterface {
 				'mcp_resource_dto_creation_failed',
 				sprintf(
 				/* translators: %s: error message */
-					__( 'Failed to create Resource DTO: %s', 'clearpost-simple-ai-auto-post' ),
+					__( 'Failed to create Resource DTO: %s', 'mcp-adapter' ),
 					$e->getMessage()
 				),
 				array( 'exception' => $e )

@@ -23,7 +23,7 @@
 
 declare (strict_types = 1);
 
-namespace WP\MCP; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
+namespace WP\MCP;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit();
@@ -35,12 +35,12 @@ function constants(): void {
 	/**
 	 * Shortcut constant to the path of this file.
 	 */
-	define( 'WP_MCP_DIR', plugin_dir_path( __FILE__ ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Bundled wordpress/mcp-adapter keeps its own name.
+	define( 'WP_MCP_DIR', plugin_dir_path( __FILE__ ) );
 
 	/**
 	 * Version of the plugin.
 	 */
-	define( 'WP_MCP_VERSION', '0.5.0' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Bundled wordpress/mcp-adapter keeps its own name.
+	define( 'WP_MCP_VERSION', '0.5.0' );
 }
 
 constants();
