@@ -97,6 +97,18 @@ function saiap_register_insert_post_route() {
 					'default'           => '',
 					'sanitize_callback' => 'sanitize_textarea_field',
 				),
+				'seo_title'        => array(
+					'required'          => false,
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_text_field',
+				),
+				'seoTitle'         => array(
+					'required'          => false,
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_text_field',
+				),
 				'focus_keyword'    => array(
 					'required'          => false,
 					'type'              => 'string',
@@ -170,6 +182,10 @@ function saiap_handle_insert_post( $request ) {
 	$faq_schema       = $request->get_param( 'faq_schema' );
 	$excerpt          = $request->get_param( 'excerpt' );
 	$meta_description = $request->get_param( 'meta_description' );
+	$seo_title        = $request->get_param( 'seo_title' );
+	if ( '' === $seo_title || null === $seo_title ) {
+		$seo_title = $request->get_param( 'seoTitle' );
+	}
 	$focus_keyword    = $request->get_param( 'focus_keyword' );
 
 	// Dedup against the plugin pull path (FIX-PluginPullsContent). When backend
@@ -360,7 +376,7 @@ function saiap_handle_insert_post( $request ) {
 	// Map SEO fields into Yoast / RankMath meta keys, and set primary_category
 	// based on the final assigned taxonomy. Must run AFTER saiap_edit_post_taxonomy
 	// above so the category set is final.
-	saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword );
+	saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, null, $seo_title );
 
 	// Handle ACF link field if link provided.
 	if ( ! empty( $link ) ) {
@@ -567,25 +583,208 @@ function saiap_pick_primary_category_id( $post_id ) {
 }
 
 /**
- * Fill Yoast / RankMath SEO meta keys from backend-generated SEO copy, plus the
+ * Measure a UTF-8 string for SEO limits.
+ *
+ * @param string $text Text to measure.
+ * @return int
+ */
+function saiap_seo_strlen( $text ) {
+	return function_exists( 'mb_strlen' ) ? mb_strlen( $text, 'UTF-8' ) : strlen( $text );
+}
+
+/**
+ * Slice a UTF-8 string for SEO limits.
+ *
+ * @param string $text   Text to slice.
+ * @param int    $start  Start offset.
+ * @param int    $length Length.
+ * @return string
+ */
+function saiap_seo_substr( $text, $start, $length ) {
+	return function_exists( 'mb_substr' ) ? mb_substr( $text, $start, $length, 'UTF-8' ) : substr( $text, $start, $length );
+}
+
+/**
+ * Find the last space in a UTF-8 string.
+ *
+ * @param string $text Text to inspect.
+ * @return int|false
+ */
+function saiap_seo_strrpos_space( $text ) {
+	return function_exists( 'mb_strrpos' ) ? mb_strrpos( $text, ' ', 0, 'UTF-8' ) : strrpos( $text, ' ' );
+}
+
+/**
+ * Remove formulaic ClearPost-first openers from generated SEO text.
+ *
+ * @param string $text Raw text.
+ * @return string
+ */
+function saiap_remove_banned_clearpost_opener( $text ) {
+	$original = (string) $text;
+	$text     = preg_replace( '/^(?:at|here at)\s+ClearPost\s*,?\s+(?:we\s+|we(?:\'|’)?re\s+|we\s+are\s+)/iu', '', $original );
+	if ( null === $text || $text === $original ) {
+		return $original;
+	}
+
+	$text = trim( $text );
+	if ( '' === $text ) {
+		return $text;
+	}
+
+	$first = saiap_seo_substr( $text, 0, 1 );
+	$rest  = saiap_seo_substr( $text, 1, max( 0, saiap_seo_strlen( $text ) - 1 ) );
+	$first = function_exists( 'mb_strtoupper' ) ? mb_strtoupper( $first, 'UTF-8' ) : strtoupper( $first );
+
+	return $first . $rest;
+}
+
+/**
+ * Normalize plain SEO text and enforce a hard character ceiling.
+ *
+ * @param string $text       Raw SEO text.
+ * @param int    $max_length Maximum character length.
+ * @return string
+ */
+function saiap_prepare_limited_seo_text( $text, $max_length ) {
+	$text = wp_strip_all_tags( (string) $text );
+	$text = html_entity_decode( $text, ENT_QUOTES, get_bloginfo( 'charset' ) ?: 'UTF-8' );
+	$text = trim( preg_replace( '/\s+/u', ' ', $text ) );
+	$text = saiap_remove_banned_clearpost_opener( $text );
+
+	if ( '' === $text || saiap_seo_strlen( $text ) <= $max_length ) {
+		return $text;
+	}
+
+	$ellipsis  = function_exists( 'mb_strlen' ) ? '…' : '...';
+	$cut_limit = max( 1, $max_length - saiap_seo_strlen( $ellipsis ) );
+	$cut       = saiap_seo_substr( $text, 0, $cut_limit );
+	$last_space = saiap_seo_strrpos_space( $cut );
+
+	// Prefer a word boundary unless it would remove too much useful copy.
+	if ( false !== $last_space && $last_space >= (int) floor( $cut_limit * 0.6 ) ) {
+		$cut = saiap_seo_substr( $cut, 0, $last_space );
+	}
+
+	$cut = trim( $cut, " \t\n\r\0\x0B.,;:" );
+
+	return saiap_seo_substr( $cut . $ellipsis, 0, $max_length );
+}
+
+/**
+ * Strip site-name suffixes from SEO titles.
+ *
+ * @param string $title Raw title.
+ * @return string
+ */
+function saiap_strip_clearpost_title_suffix( $title ) {
+	$title = trim( preg_replace( '/\s+/u', ' ', wp_strip_all_tags( (string) $title ) ) );
+	$title = preg_replace( '/\s*(?:-|\||–|—)\s*ClearPost(?:\s+Plugin)?\s*$/iu', '', $title );
+	return trim( $title );
+}
+
+/**
+ * Prepare a per-post SEO title. Empty input falls back to the post title.
+ *
+ * @param int    $post_id   Post ID.
+ * @param string $seo_title Optional SEO title.
+ * @return string
+ */
+function saiap_prepare_seo_title( $post_id, $seo_title = '' ) {
+	$source = trim( (string) $seo_title );
+	if ( '' === $source ) {
+		$source = get_the_title( $post_id );
+	}
+
+	$source = saiap_strip_clearpost_title_suffix( $source );
+
+	return saiap_prepare_limited_seo_text( $source, 60 );
+}
+
+/**
+ * Identify posts whose AIOSEO output ClearPost should normalize.
+ *
+ * @param int $post_id Post ID.
+ * @return bool
+ */
+function saiap_should_limit_aioseo_output_for_post( $post_id ) {
+	$post_id = (int) $post_id;
+	if ( $post_id <= 0 || 'post' !== get_post_type( $post_id ) ) {
+		return false;
+	}
+
+	return (bool) get_post_meta( $post_id, '_saiap_generated', true ) ||
+		(bool) get_post_meta( $post_id, '_clearpost_calendar_item_id', true ) ||
+		(bool) get_post_meta( $post_id, '_clearpost_meta_description', true ) ||
+		(bool) get_post_meta( $post_id, '_clearpost_seo_title', true );
+}
+
+/**
+ * Enforce ClearPost's SERP title ceiling on AIOSEO-rendered output.
+ *
+ * This catches existing posts that still have long AIOSEO template output while
+ * saiap_apply_seo_meta() keeps future writes normalized at the database layer.
+ *
+ * @param string $title Rendered AIOSEO title.
+ * @return string
+ */
+function saiap_limit_aioseo_rendered_title( $title ) {
+	$post_id = function_exists( 'get_queried_object_id' ) ? (int) get_queried_object_id() : 0;
+	if ( ! $post_id || ! saiap_should_limit_aioseo_output_for_post( $post_id ) ) {
+		return $title;
+	}
+
+	$title = saiap_strip_clearpost_title_suffix( $title );
+
+	return saiap_prepare_limited_seo_text( $title, 60 );
+}
+add_filter( 'aioseo_title', 'saiap_limit_aioseo_rendered_title', 20 );
+
+/**
+ * Enforce ClearPost's SERP description ceiling on AIOSEO-rendered output.
+ *
+ * @param string $description Rendered AIOSEO meta description.
+ * @return string
+ */
+function saiap_limit_aioseo_rendered_description( $description ) {
+	$post_id = function_exists( 'get_queried_object_id' ) ? (int) get_queried_object_id() : 0;
+	if ( ! $post_id || ! saiap_should_limit_aioseo_output_for_post( $post_id ) ) {
+		return $description;
+	}
+
+	return saiap_prepare_limited_seo_text( $description, 155 );
+}
+add_filter( 'aioseo_description', 'saiap_limit_aioseo_rendered_description', 20 );
+
+/**
+ * Fill Yoast / RankMath / AIOSEO SEO meta keys from backend-generated SEO copy, plus the
  * primary category for posts in multiple categories.
  *
  * Always writes durable backup keys (_clearpost_meta_description,
- * _clearpost_focus_keyword) so the data isn't lost if the customer switches
- * SEO plugins later.
+ * _clearpost_focus_keyword, _clearpost_seo_title) so the data isn't lost if
+ * the customer switches SEO plugins later.
  *
  * Call AFTER any taxonomy reassignment so the category set is final.
  *
  * @param int      $post_id             Post ID.
  * @param string   $meta_description    Meta description copy.
- * @param string   $focus_keyword       Primary SEO keyword.
- * @param int|null $primary_category_id Optional explicit primary category term_id.
+ * @param string     $focus_keyword       Primary SEO keyword.
+ * @param int|null   $primary_category_id Optional explicit primary category term_id.
  *                                      If null, auto-picks first non-Uncategorized.
  *                                      If 0, skips primary category write entirely.
+ * @param string|false $seo_title           Optional SEO title. False skips title writes;
+ *                                          empty string derives from the post title.
  */
-function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $primary_category_id = null ) {
+function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $primary_category_id = null, $seo_title = false ) {
+	$meta_description      = saiap_prepare_limited_seo_text( $meta_description, 155 );
+	$should_write_seo_title = ( false !== $seo_title );
+	$seo_title             = $should_write_seo_title ? saiap_prepare_seo_title( $post_id, $seo_title ) : '';
+
 	if ( ! empty( $meta_description ) ) {
 		update_post_meta( $post_id, '_clearpost_meta_description', $meta_description );
+	}
+	if ( $should_write_seo_title && ! empty( $seo_title ) ) {
+		update_post_meta( $post_id, '_clearpost_seo_title', $seo_title );
 	}
 	if ( ! empty( $focus_keyword ) ) {
 		update_post_meta( $post_id, '_clearpost_focus_keyword', $focus_keyword );
@@ -601,6 +800,9 @@ function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $pri
 			if ( ! empty( $meta_description ) ) {
 				update_post_meta( $post_id, '_yoast_wpseo_metadesc', $meta_description );
 			}
+			if ( $should_write_seo_title && ! empty( $seo_title ) ) {
+				update_post_meta( $post_id, '_yoast_wpseo_title', $seo_title );
+			}
 			if ( ! empty( $focus_keyword ) ) {
 				update_post_meta( $post_id, '_yoast_wpseo_focuskw', $focus_keyword );
 			}
@@ -612,6 +814,9 @@ function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $pri
 		case 'rankmath':
 			if ( ! empty( $meta_description ) ) {
 				update_post_meta( $post_id, 'rank_math_description', $meta_description );
+			}
+			if ( $should_write_seo_title && ! empty( $seo_title ) ) {
+				update_post_meta( $post_id, 'rank_math_title', $seo_title );
 			}
 			if ( ! empty( $focus_keyword ) ) {
 				update_post_meta( $post_id, 'rank_math_focus_keyword', $focus_keyword );
@@ -650,6 +855,10 @@ function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $pri
 						if ( ! empty( $meta_description ) ) {
 							$aioseo_post->description = $meta_description;
 							$dirty                    = true;
+						}
+						if ( $should_write_seo_title && ! empty( $seo_title ) ) {
+							$aioseo_post->title = $seo_title;
+							$dirty             = true;
 						}
 						if ( ! empty( $focus_keyword ) ) {
 							$aioseo_post->keyphrases = wp_json_encode(

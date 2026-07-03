@@ -1,17 +1,17 @@
-=== ClearPost - SEO AI Agent, Content Generator and MCP ===
+=== ClearPost – AI Auto Blogging & SEO Agent for WordPress ===
 Contributors: purposego
-Tags: ai, ai content generator, ai blog writer, auto blogging, chatgpt
+Tags: auto blogging, autoblogger, ai blog writer, ai blogging tool, auto blogging plugin
 Requires at least: 5.3.1
 Tested up to: 7.0
-Stable tag: 2.0.59
+Stable tag: 2.0.61
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
-AI blog post generator that automatically writes and publishes SEO content for WordPress. Works with ChatGPT, Claude, and Gemini. Auto blogging on autopilot in 150+ languages. Free forever.
+The AI autoblogger for WordPress. Researches keywords, builds a content calendar, writes SEO posts, and publishes on schedule. 30+ posts per month on autopilot.
 
 == Description ==
 
-**ClearPost is the AI content generator that automatically writes and publishes SEO blog posts for WordPress.** Use ChatGPT, Claude, or Gemini to auto-generate blog content in 150+ languages. ClearPost handles keyword research, content writing, and auto publishing while you focus on your business. Replace your content agency with an AI blog writer that runs on autopilot.
+**ClearPost is the easiest to use AI SEO plugin that autonomously researches, writes and publishes SEO-optimized blog posts for WordPress.** Use ChatGPT, Claude, or Gemini to auto-generate blog content in 150+ languages. ClearPost handles keyword research, content writing, and auto publishing while you focus on your business. Replace your content agency with an AI SEO agent and blog writer that runs on autopilot.
 
 = Tired of Paying for Blog Content That Doesn't Rank? =
 
@@ -23,6 +23,13 @@ Too much time and money spent on SEO, with too little traffic to show for it:
 * You spend too much time learning SEO instead of growing your business
 * Or you spend thousands on agencies or freelancers only to get minimal results
 
+= Who Is ClearPost For? =
+
+* **Small business owners** who need blog content for SEO but don't have time to write. You want auto blogging that actually targets the right keywords for your niche.
+* **Marketing directors** replacing expensive content agencies. Your agency delivers 12 posts a year for $5,000. ClearPost delivers 30+ posts per month for $99.
+* **Solopreneurs and freelancers** who know SEO matters but are tired of the content treadmill. Set up autoblogging once and focus on your clients.
+* **WordPress site owners** looking for an AI blog writer that lives inside WordPress with zero learning curve. No new dashboards, no copy-pasting between tools.
+
 = What ClearPost does =
 
 ClearPost replaces expensive agencies and tools with a single, end-to-end AI content writer:
@@ -32,7 +39,7 @@ ClearPost replaces expensive agencies and tools with a single, end-to-end AI con
 * Creates posts you would actually be happy to publish, lined up in WordPress
 * Sit back while your posts rank and you cruise past your competition
 
-**Free forever.** All core features are free with your own AI provider API keys. Generate posts with no limits, with full prompt history saved, and chat with AI to edit your posts faster than ever. An optional premium add-on gives you access to our SEO Agent that indexes your site to ensure new posts fit your established style effortlessly, and autonomously orchestrates SEO research and content creation.
+**Free forever.** All core features are free with your own AI provider API keys. ClearPost is an AI content generator with no limits: generate posts freely, save your prompt history, and chat with AI to edit your posts faster than ever. An optional premium add-on gives you access to our SEO Agent that indexes your site to ensure new posts fit your established style effortlessly, and autonomously orchestrates SEO research and content creation.
 
 = Built for Yoast SEO, Rank Math, and AIOSEO =
 
@@ -47,7 +54,7 @@ Detection is automatic - ClearPost notices which SEO plugin is active and writes
 
 And once your posts are in place, you can have an AI agent help you get the most out of Yoast, Rank Math, or AIOSEO - see Agentic SEO below.
 
-= Agentic SEO - chat with Claude, ChatGPT, or Cursor (built-in MCP server) =
+= AI SEO Agent - chat with Claude, ChatGPT, or Cursor (built-in MCP server) =
 
 ClearPost is the only WordPress plugin we know of that ships a full SEO operator surface over **MCP (Model Context Protocol)** - the standard Claude Desktop, Claude Code, ChatGPT, and Cursor use to connect to your tools.
 
@@ -65,6 +72,16 @@ Behind the scenes, the agent uses ClearPost's built-in MCP tools to read your po
 Set it up once: the ClearPost dashboard shows your endpoint and a copy-pasteable config snippet for Claude Code, Claude Desktop, Cursor, and ChatGPT (Pro/Plus Developer Mode). Then chat with your site like it's a teammate.
 
 Authentication uses your ClearPost license key as a bearer token; every action respects your existing WordPress user permissions.
+
+= Generative Engine Optimization (GEO) Ready =
+
+Search is changing. Google still matters, but AI assistants like ChatGPT, Claude, and Perplexity now answer questions directly, pulling from structured content across the web. Generative engine optimization (also called answer engine optimization) is how your content gets cited by these AI systems.
+
+ClearPost is the first WordPress autoblogger built with GEO in mind:
+
+* **Structured content by default** - every generated post uses clean heading hierarchy, FAQ sections with JSON-LD schema, and concise answer paragraphs that AI assistants can extract and cite
+* **MCP tools for AI discoverability** - ClearPost's built-in MCP server means AI agents can read and interact with your content directly, making your site a first-class data source
+* **SEO + GEO in one workflow** - no separate tools for traditional SEO and answer engine optimization. The same AI SEO agent handles both, creating content that ranks on Google and gets cited by AI assistants
 
 = Free Version Features (Free Forever) =
 
@@ -125,15 +142,18 @@ ClearPost will always be free to use. Our premium cloud service gives users acce
 
 5. **Relax**: ClearPost generates and schedules posts automatically. You just review and publish when ready.
 
-= Automated Blog Post Generation That Runs While You Sleep =
+= Complete SEO Automation, Not Just Content Generation =
 
-**Your Dashboard shows everything at a glance.** See your content engine status, posts generated, scheduled content, and autopilot controls - all in one place.
+Most AI content generators stop at writing. ClearPost is full SEO automation: keyword research, competitor analysis, content calendar, writing, SEO metadata, and publishing in one end-to-end autoblogging pipeline.
 
-**An SEO expert lives inside your site.** Gathers context automatically to deeply understand your site, content, and audience. Then builds a custom content plan designed to outrank your competition.
+**What sets ClearPost apart as an autoblogger:**
 
-**A full AI content team writes for you.** Research, writing, formatting, images, links, categories, tags - all handled automatically. Just hit publish and watch the traffic roll in.
+* **Research-first content** - every post starts with real keyword research, not random topics. The AI SEO agent finds what your audience is actually searching for.
+* **SEO autopilot** - set your posting frequency and ClearPost runs on content autopilot. 30+ posts per month, each targeting a specific keyword with proper meta descriptions and focus keyphrases.
+* **Auto blogging with quality control** - unlike auto blogging tools that publish thin content, ClearPost generates long-form posts that match your site's established voice and style.
+* **One subscription replaces your stack** - no more juggling Semrush + Jasper + WordPress. One AI content generator handles the entire pipeline from keyword discovery to published post.
 
-**Your 30-day content calendar stays full, automatically.** The SEO Agent plans your entire month of content, keeps your posting schedule full, and pings you when each draft is ready. Relax while your business grows itself.
+Your Dashboard shows your content engine at a glance: posts generated, scheduled content, SEO performance, and autopilot controls in one place.
 
 = Ready to grow on autopilot? =
 
@@ -225,6 +245,34 @@ Yes! The free version supports all major AI models: OpenAI's GPT models (ChatGPT
 
 Yes. The premium version is a complete auto blogging solution. Set your posts per week (up to daily), and ClearPost handles everything: SEO keyword research, content writing, image selection, and publishing. You can review posts before they go live, or let it run fully on autopilot.
 
+= How do I start the 7-day premium trial? =
+
+Install the plugin, activate it, open the ClearPost dashboard, and click Start Free Trial. No credit card required.
+
+= Why does ClearPost have fewer reviews than older plugins? =
+
+ClearPost recently relaunched as a full 2.0 SEO agent, with weekly releases adding calendar, GSC, SEO metadata, and MCP tools. Try it risk-free for 7 days.
+
+= Will ClearPost publish without my approval? =
+
+You control publishing. ClearPost can draft posts for your review, or publish on schedule if you enable autopublish. Review-before-publish is the default.
+
+= Is ClearPost an SEO automation tool? =
+
+Yes. ClearPost automates the entire SEO content workflow: keyword research, content planning, writing, SEO metadata, and publishing. Most SEO automation tools handle one piece (like keyword tracking or meta tag optimization). ClearPost handles the full pipeline end-to-end, from discovering what your audience searches for to publishing optimized posts on schedule.
+
+= Can I use ClearPost as an autoblogger? =
+
+Yes. ClearPost is a full-featured autoblogger that goes beyond basic autoblogging. Instead of just scraping or spinning content, ClearPost's AI researches your niche, writes original long-form posts, fills in SEO metadata, and publishes on your schedule. Set it to SEO autopilot mode and it will maintain your content calendar indefinitely.
+
+= What is generative engine optimization and does ClearPost help? =
+
+Generative engine optimization (GEO), also called answer engine optimization, is optimizing your content so AI assistants like ChatGPT and Perplexity cite it when answering questions. ClearPost helps by generating structured content with FAQ schema, clean heading hierarchy, and concise answer paragraphs that AI systems can extract. ClearPost is also the only WordPress plugin with a built-in MCP server, making your site directly accessible to AI agents.
+
+= How is ClearPost different from other AI content generators? =
+
+Most AI content generators are writing assistants: you provide a topic, they generate text, you copy-paste into WordPress. ClearPost is an AI SEO agent: it researches your keywords, plans your content calendar, writes posts in your voice, fills in SEO metadata for Yoast/Rank Math/AIOSEO, and publishes on schedule. It replaces your content agency, not just your writing tool.
+
 == Screenshots ==
 
 1. The ClearPost Dashboard showing your content engine status, posts generated, and the 30-day SEO content calendar with scheduled posts.
@@ -283,6 +331,12 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 
 == Changelog ==
 
+= 2.0.61 =
+* Bug fixes and polish.
+
+= 2.0.60 =
+* Bug fixes and polish.
+
 = 2.0.59 =
 * Bug fixes and polish.
 
@@ -306,7 +360,7 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * Bug fixes and polish.
 
 = 2.0.49 =
-* New: built-in MCP server - connect Claude, Cursor, and other AI assistants to list, update, and bulk-edit your ClearPost posts and read Google Search Console performance per post (WordPress 6.9+, PHP 7.4+). Setup card on the ClearPost dashboard.
+* New: built-in MCP server - connect Claude, Cursor, and other AI assistants to list, update, and bulk-edit your ClearPost posts and read Google Search Console performance per post. Setup card on the ClearPost dashboard.
 
 = 2.0.48 =
 * Internal: plugin reports its own deactivation to our backend so we can tell manual deactivation apart from WordPress fatal-error auto-deactivation. No user-facing change.

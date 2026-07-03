@@ -150,6 +150,12 @@ function saiap_orchestrate_post_creation( $args ) {
 	// 6. Apply automatic taxonomy if taxonomy settings exist
 	saiap_edit_post_taxonomy( $post_id );
 
+	// Ensure manually generated posts also get a short per-post SEO title
+	// instead of inheriting long site-name title templates from SEO plugins.
+	if ( function_exists( 'saiap_apply_seo_meta' ) ) {
+		saiap_apply_seo_meta( $post_id, '', '', null, '' );
+	}
+
 	// 7. Image handling: use agentic pipeline if session_id available
 	$session_id = isset( $generated['session_id'] ) ? $generated['session_id'] : null;
 	$image_agent_status = 'none';
@@ -684,6 +690,10 @@ Claims and Sourcing Policy (STRICT):
   - In tables, use N/A or “Contact for current details” instead of a fabricated value.
 - Do NOT add citations in the output unless explicitly requested. Verify silently; the rendered content must remain professional and self-contained.
 - Never fabricate content to satisfy a structural slot; structure is secondary to accuracy.
+
+Opening quality rules:
+- Never start the first paragraph with the phrase "At ClearPost, we".
+- Do not use formulaic brand-first openers such as "At ClearPost" or "Here at ClearPost". Start with the reader\'s problem, a concrete benefit, or the topic itself.
 
 Rules:
 - Do NOT use Markdown (no **bold**, *italics*, backticks, or lists).

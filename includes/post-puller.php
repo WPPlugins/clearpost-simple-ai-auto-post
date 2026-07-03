@@ -130,6 +130,7 @@ function saiap_insert_pulled_post( $item, $domain, $license_key ) {
 	$content          = isset( $item['content'] ) ? $item['content'] : '';
 	$scheduled_for    = isset( $item['scheduledFor'] ) ? sanitize_text_field( $item['scheduledFor'] ) : '';
 	$meta_description = isset( $item['metaDescription'] ) ? sanitize_textarea_field( $item['metaDescription'] ) : '';
+	$seo_title        = isset( $item['seoTitle'] ) ? sanitize_text_field( $item['seoTitle'] ) : '';
 	$focus_keyword    = isset( $item['focusKeyword'] ) ? sanitize_text_field( $item['focusKeyword'] ) : '';
 	$excerpt          = isset( $item['excerpt'] ) ? sanitize_textarea_field( $item['excerpt'] ) : '';
 
@@ -205,7 +206,7 @@ function saiap_insert_pulled_post( $item, $domain, $license_key ) {
 	// _clearpost_* backup keys are handled identically to the push path.
 	// Defined in api-insert-post.php which loads before this file.
 	if ( function_exists( 'saiap_apply_seo_meta' ) ) {
-		saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword );
+		saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, null, $seo_title );
 	}
 
 	// Report back so the backend marks the calendar row as delivered (sets wp_post_id).

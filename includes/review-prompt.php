@@ -284,32 +284,22 @@ function saiap_ajax_review_prompt_feedback() {
 	update_user_meta( $user_id, 'saiap_review_prompt_status', 'sent_feedback' );
 	update_user_meta( $user_id, 'saiap_review_prompt_sentiment', 'negative' );
 
-	// Email feedback to founder via premium API.
-	$domain   = saiap_get_server_host();
+	// Send feedback via the public feedback endpoint (no API key needed).
+	$domain    = saiap_get_server_host();
 	$site_name = get_bloginfo( 'name' );
 	$user      = wp_get_current_user();
 
-	$html = sprintf(
-		'<p><strong>Plugin feedback from %s</strong> (%s)</p><p>User: %s (%s)</p><hr><p>%s</p>',
-		esc_html( $site_name ),
-		esc_html( $domain ),
-		esc_html( $user->display_name ),
-		esc_html( $user->user_email ),
-		nl2br( esc_html( $feedback ) )
-	);
-
 	wp_remote_post(
-		SAIAP_PREMIUM_API_URL . '/api/admin/send-email',
+		SAIAP_PREMIUM_API_URL . '/api/feedback',
 		array(
-			'headers' => array(
-				'Content-Type'  => 'application/json',
-				'Authorization' => 'Bearer YninVW5w5Q6ZwcN9UbO0jTOSJdMtACLhDLS1KIwGunY=',
-			),
+			'headers' => array( 'Content-Type' => 'application/json' ),
 			'body'    => wp_json_encode(
 				array(
-					'to'      => 'christian@clearpostplugin.com',
-					'subject' => 'ClearPost feedback from ' . $domain,
-					'html'    => $html,
+					'domain'     => $domain,
+					'site_name'  => $site_name,
+					'user_name'  => $user->display_name,
+					'user_email' => $user->user_email,
+					'feedback'   => $feedback,
 				)
 			),
 			'timeout' => 15,

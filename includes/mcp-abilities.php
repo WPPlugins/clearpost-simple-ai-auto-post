@@ -306,7 +306,7 @@ function saiap_register_mcp_abilities() {
 		'clearpost/update-seo-meta',
 		array(
 			'label'               => __( 'Update SEO meta on a post', 'clearpost-simple-ai-auto-post' ),
-			'description'         => __( 'Sets one or more SEO fields (meta description, focus keyword, excerpt, primary category) on an existing post. Only the fields you pass are changed. Writes to whichever SEO plugin is active on the site (Yoast, Rank Math, or AIOSEO). The user should confirm the change before you call this — read first, propose, then write.', 'clearpost-simple-ai-auto-post' ),
+			'description'         => __( 'Sets one or more SEO fields (SEO title, meta description, focus keyword, excerpt, primary category) on an existing post. Only the fields you pass are changed. Writes to whichever SEO plugin is active on the site (Yoast, Rank Math, or AIOSEO). The user should confirm the change before you call this — read first, propose, then write.', 'clearpost-simple-ai-auto-post' ),
 			'category'            => 'clearpost',
 			'input_schema'        => array(
 				'type'                 => 'object',
@@ -318,6 +318,10 @@ function saiap_register_mcp_abilities() {
 					'meta_description'    => array(
 						'type'        => 'string',
 						'description' => 'New meta description. Omit to leave unchanged.',
+					),
+					'seo_title'           => array(
+						'type'        => 'string',
+						'description' => 'New SEO title. Omit to leave unchanged.',
 					),
 					'focus_keyword'       => array(
 						'type'        => 'string',
@@ -1168,6 +1172,7 @@ function saiap_mcp_update_seo_meta( $input = array() ) {
 	}
 
 	$meta_description    = isset( $input['meta_description'] ) ? sanitize_textarea_field( (string) $input['meta_description'] ) : null;
+	$seo_title           = isset( $input['seo_title'] ) ? sanitize_text_field( (string) $input['seo_title'] ) : null;
 	$focus_keyword       = isset( $input['focus_keyword'] ) ? sanitize_text_field( (string) $input['focus_keyword'] ) : null;
 	$excerpt             = isset( $input['excerpt'] ) ? sanitize_textarea_field( (string) $input['excerpt'] ) : null;
 	$primary_category_id = isset( $input['primary_category_id'] ) ? (int) $input['primary_category_id'] : null;
@@ -1200,16 +1205,21 @@ function saiap_mcp_update_seo_meta( $input = array() ) {
 	}
 
 	if ( ( null !== $meta_description && '' !== $meta_description ) ||
+		( null !== $seo_title && '' !== $seo_title ) ||
 		( null !== $focus_keyword && '' !== $focus_keyword ) ||
 		null !== $primary_for_dispatcher ) {
 		saiap_apply_seo_meta(
 			$id,
 			(string) ( $meta_description ?? '' ),
 			(string) ( $focus_keyword ?? '' ),
-			$primary_for_dispatcher
+			$primary_for_dispatcher,
+			null !== $seo_title ? (string) $seo_title : false
 		);
 		if ( null !== $meta_description && '' !== $meta_description ) {
 			$updated[] = 'meta_description';
+		}
+		if ( null !== $seo_title && '' !== $seo_title ) {
+			$updated[] = 'seo_title';
 		}
 		if ( null !== $focus_keyword && '' !== $focus_keyword ) {
 			$updated[] = 'focus_keyword';

@@ -57,6 +57,11 @@ function saiap_register_seo_meta_routes() {
 						'type'              => 'string',
 						'sanitize_callback' => 'sanitize_textarea_field',
 					),
+					'seo_title'           => array(
+						'required'          => false,
+						'type'              => 'string',
+						'sanitize_callback' => 'sanitize_text_field',
+					),
 					'focus_keyword'       => array(
 						'required'          => false,
 						'type'              => 'string',
@@ -176,6 +181,7 @@ function saiap_handle_update_seo_meta( $request ) {
 	}
 
 	$meta_description    = $request->get_param( 'meta_description' );
+	$seo_title           = $request->get_param( 'seo_title' );
 	$focus_keyword       = $request->get_param( 'focus_keyword' );
 	$excerpt             = $request->get_param( 'excerpt' );
 	$primary_category_id = $request->get_param( 'primary_category_id' );
@@ -211,6 +217,7 @@ function saiap_handle_update_seo_meta( $request ) {
 	}
 
 	if ( ( null !== $meta_description && '' !== $meta_description ) ||
+		( null !== $seo_title && '' !== $seo_title ) ||
 		( null !== $focus_keyword && '' !== $focus_keyword ) ||
 		null !== $primary_for_dispatcher ) {
 		// Dispatcher expects strings, not nulls.
@@ -218,10 +225,14 @@ function saiap_handle_update_seo_meta( $request ) {
 			$post_id,
 			(string) ( $meta_description ?? '' ),
 			(string) ( $focus_keyword ?? '' ),
-			$primary_for_dispatcher
+			$primary_for_dispatcher,
+			null !== $seo_title ? (string) $seo_title : false
 		);
 		if ( null !== $meta_description && '' !== $meta_description ) {
 			$updated[] = 'meta_description';
+		}
+		if ( null !== $seo_title && '' !== $seo_title ) {
+			$updated[] = 'seo_title';
 		}
 		if ( null !== $focus_keyword && '' !== $focus_keyword ) {
 			$updated[] = 'focus_keyword';
@@ -318,6 +329,10 @@ function saiap_read_seo_meta( $post_id ) {
 			break;
 	}
 
+	if ( empty( $seo_title ) ) {
+		$seo_title = get_post_meta( $post_id, '_clearpost_seo_title', true );
+	}
+
 	// Find current primary category.
 	$primary_category_id   = saiap_pick_primary_category_id( $post_id );
 	$primary_category_name = '';
@@ -351,6 +366,7 @@ function saiap_read_seo_meta( $post_id ) {
 		'primary_category_name'       => $primary_category_name,
 		'categories'                  => $categories,
 		'_clearpost_meta_description' => (string) get_post_meta( $post_id, '_clearpost_meta_description', true ),
+		'_clearpost_seo_title'        => (string) get_post_meta( $post_id, '_clearpost_seo_title', true ),
 		'_clearpost_focus_keyword'    => (string) get_post_meta( $post_id, '_clearpost_focus_keyword', true ),
 	);
 }
