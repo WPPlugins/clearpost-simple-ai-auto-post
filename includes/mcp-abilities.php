@@ -6,8 +6,8 @@
  * abilities to any MCP client connected via the official WordPress/mcp-adapter
  * plugin. Falls back gracefully (no-op) when the Abilities API is not installed.
  *
- * Abilities registered (12 total):
- *   - clearpost/list-posts            (read)
+ * Abilities registered (14 total):
+ *   - clearpost/list-posts            (read, supports post_type: post/page/any)
  *   - clearpost/get-post              (read)
  *   - clearpost/update-post           (write)
  *   - clearpost/bulk-find-replace     (write, dry-run by default)
@@ -16,9 +16,11 @@
  *   - clearpost/get-keywords          (read, premium: keyword research/tracking)
  *   - clearpost/get-site-metrics      (read, premium: site-wide GSC metrics)
  *   - clearpost/get-strategy-context  (read, premium: site context & strategy)
- *   - clearpost/generate-post         (write, premium: full AI post generation)
+ *   - clearpost/generate-post         (write, premium: AI generation, supports post_type)
  *   - clearpost/add-to-calendar       (write, premium: add a calendar item)
  *   - clearpost/set-keyword-tracking  (write, premium: track/untrack keywords)
+ *   - clearpost/set-head-code         (write: inject code into wp_head)
+ *   - clearpost/get-head-code         (read: current custom head code)
  *
  * @package Simple_Ai_Auto_Post
  * @since 2.0.49
@@ -62,11 +64,17 @@ function saiap_register_mcp_abilities() {
 		'clearpost/list-posts',
 		array(
 			'label'               => __( 'List posts', 'clearpost-simple-ai-auto-post' ),
-			'description'         => __( 'Returns a paginated list of posts on this site with their metadata.', 'clearpost-simple-ai-auto-post' ),
+			'description'         => __( 'Returns a paginated list of posts or pages on this site with their metadata.', 'clearpost-simple-ai-auto-post' ),
 			'category'            => 'clearpost',
 			'input_schema'        => array(
 				'type'                 => 'object',
 				'properties'           => array(
+					'post_type' => array(
+						'type'        => 'string',
+						'enum'        => array( 'post', 'page', 'any' ),
+						'default'     => 'post',
+						'description' => 'Content type to list: post, page, or any',
+					),
 					'per_page' => array(
 						'type'        => 'integer',
 						'minimum'     => 1,
@@ -513,8 +521,8 @@ function saiap_register_mcp_abilities() {
 	wp_register_ability(
 		'clearpost/generate-post',
 		array(
-			'label'               => __( 'Generate a new post with AI', 'clearpost-simple-ai-auto-post' ),
-			'description'         => __( 'Generates a complete new post using the ClearPost AI pipeline (content, taxonomy, images) and creates it on this site. Respects the site\'s "review before publish" setting: the post is created as a draft when review-first is enabled, otherwise published. Consumes AI generation credits and can take 1-3 minutes. Requires a connected ClearPost license.', 'clearpost-simple-ai-auto-post' ),
+			'label'               => __( 'Generate a new post or page with AI', 'clearpost-simple-ai-auto-post' ),
+			'description'         => __( 'Generates a complete new post or page using the ClearPost AI pipeline (content, taxonomy, images) and creates it on this site. Respects the site\'s "review before publish" setting: the post is created as a draft when review-first is enabled, otherwise published. Consumes AI generation credits and can take 1-3 minutes. Requires a connected ClearPost license.', 'clearpost-simple-ai-auto-post' ),
 			'category'            => 'clearpost',
 			'input_schema'        => array(
 				'type'                 => 'object',
@@ -530,6 +538,12 @@ function saiap_register_mcp_abilities() {
 					'content_brief' => array(
 						'type'        => 'string',
 						'description' => 'Structured content brief (outline, must-cover points). Optional.',
+					),
+					'post_type'     => array(
+						'type'        => 'string',
+						'enum'        => array( 'post', 'page' ),
+						'default'     => 'post',
+						'description' => 'Create a post or a page. Defaults to post.',
 					),
 				),
 				'required'             => array( 'prompt' ),
@@ -621,6 +635,64 @@ function saiap_register_mcp_abilities() {
 			),
 			'execute_callback'    => 'saiap_mcp_set_keyword_tracking',
 			'permission_callback' => 'saiap_mcp_can_manage_premium',
+			'meta'                => array(
+				'mcp' => array( 'public' => true ),
+			),
+		)
+	);
+	// 13. clearpost/set-head-code
+	wp_register_ability(
+		'clearpost/set-head-code',
+		array(
+			'label'               => __( 'Set custom head code', 'clearpost-simple-ai-auto-post' ),
+			'description'         => __( 'Injects arbitrary code into the <head> of every page on this site. Use for structured data (JSON-LD schema), meta tags, analytics scripts, verification codes, or any other head-level markup. Supports replace (overwrite), append (add to existing), and clear modes.', 'clearpost-simple-ai-auto-post' ),
+			'category'            => 'clearpost',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'code' => array(
+						'type'        => 'string',
+						'description' => 'HTML/script code to inject into <head>. Required unless mode is "clear".',
+					),
+					'mode' => array(
+						'type'        => 'string',
+						'enum'        => array( 'replace', 'append', 'clear' ),
+						'default'     => 'replace',
+						'description' => 'replace: overwrite all custom head code. append: add to existing code. clear: remove all custom head code.',
+					),
+				),
+				'additionalProperties' => false,
+			),
+			'output_schema'       => array(
+				'type'        => 'object',
+				'description' => 'Confirmation message and the current full head code after the operation',
+			),
+			'execute_callback'    => 'saiap_mcp_set_head_code',
+			'permission_callback' => 'saiap_mcp_can_edit_posts',
+			'meta'                => array(
+				'mcp' => array( 'public' => true ),
+			),
+		)
+	);
+
+	// 14. clearpost/get-head-code
+	wp_register_ability(
+		'clearpost/get-head-code',
+		array(
+			'label'               => __( 'Get custom head code', 'clearpost-simple-ai-auto-post' ),
+			'description'         => __( 'Returns the current custom code injected into <head>. Use to inspect what structured data, meta tags, or scripts are installed before modifying.', 'clearpost-simple-ai-auto-post' ),
+			'category'            => 'clearpost',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'properties'           => array(),
+				'additionalProperties' => false,
+			),
+			'output_schema'       => array(
+				'type'        => 'object',
+				'description' => 'Current custom head code',
+			),
+			'execute_callback'    => 'saiap_mcp_get_head_code',
+			'permission_callback' => 'saiap_mcp_can_read_posts',
 			'meta'                => array(
 				'mcp' => array( 'public' => true ),
 			),
@@ -783,12 +855,16 @@ function saiap_mcp_premium_decode( $response, $label ) {
  * Handler: clearpost/list-posts
  */
 function saiap_mcp_list_posts( $input = array() ) {
-	$per_page = isset( $input['per_page'] ) ? (int) $input['per_page'] : 20;
-	$page     = isset( $input['page'] ) ? (int) $input['page'] : 1;
-	$status   = isset( $input['status'] ) ? (string) $input['status'] : 'publish';
+	$per_page  = isset( $input['per_page'] ) ? (int) $input['per_page'] : 20;
+	$page      = isset( $input['page'] ) ? (int) $input['page'] : 1;
+	$status    = isset( $input['status'] ) ? (string) $input['status'] : 'publish';
+	$post_type = isset( $input['post_type'] ) ? (string) $input['post_type'] : 'post';
+	if ( ! in_array( $post_type, array( 'post', 'page', 'any' ), true ) ) {
+		$post_type = 'post';
+	}
 
 	$query_args = array(
-		'post_type'      => 'post',
+		'post_type'      => ( 'any' === $post_type ) ? array( 'post', 'page' ) : $post_type,
 		'post_status'    => ( 'any' === $status ) ? 'any' : $status,
 		'posts_per_page' => $per_page,
 		'paged'          => $page,
@@ -1579,12 +1655,17 @@ function saiap_mcp_generate_post( $input = array() ) {
 		? saiap_get_model_for_provider( $provider )
 		: get_option( "saiap_{$provider}_model" );
 
+	$post_type = isset( $input['post_type'] ) ? sanitize_key( (string) $input['post_type'] ) : '';
+	if ( ! in_array( $post_type, array( 'post', 'page' ), true ) ) {
+		$post_type = get_option( 'saiap_post_type', 'post' );
+	}
+
 	$result = saiap_orchestrate_post_creation(
 		array(
 			'prompt'        => $prompt,
 			'provider'      => $provider,
 			'model'         => $model,
-			'post_type'     => get_option( 'saiap_post_type', 'post' ),
+			'post_type'     => $post_type,
 			'title'         => isset( $input['title'] ) ? sanitize_text_field( (string) $input['title'] ) : '',
 			'custom_fields' => array(),
 			'content_brief' => isset( $input['content_brief'] ) ? sanitize_textarea_field( (string) $input['content_brief'] ) : '',

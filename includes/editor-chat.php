@@ -224,6 +224,7 @@ Current content to work with:
                         'provider'    => $provider,
                         'model'       => $model,
                         'messages'    => $messages,
+                        'post_id'     => $post_id,
                     )
                 ),
                 'timeout' => 10, // Short timeout - just starting the job
@@ -600,12 +601,73 @@ function saiap_check_chat_status() {
 
 	// Return the status
 	if ( $data['status'] === 'completed' && isset( $data['result'] ) ) {
-		wp_send_json_success( array(
+		$chat_message   = isset( $data['result']['chat_message'] ) ? sanitize_textarea_field( $data['result']['chat_message'] ) : '';
+		$has_edit        = isset( $data['result']['has_edit'] ) ? (bool) $data['result']['has_edit'] : false;
+		$edited_content  = isset( $data['result']['edited_content'] ) ? wp_kses_post( $data['result']['edited_content'] ) : '';
+		$featured_media  = 0;
+
+		// Process image actions locally if present.
+		$post_id = isset( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
+		if ( $post_id > 0 && ! empty( $data['result']['image_actions'] ) && is_array( $data['result']['image_actions'] ) ) {
+			$post = get_post( $post_id );
+			if ( $post ) {
+				// Start with AI-edited content or current post content.
+				$working_content = ( $has_edit && '' !== $edited_content ) ? $edited_content : $post->post_content;
+
+				foreach ( $data['result']['image_actions'] as $action ) {
+					$type      = isset( $action['type'] ) ? sanitize_text_field( $action['type'] ) : '';
+					$image_url = isset( $action['image_url'] ) ? esc_url_raw( $action['image_url'] ) : '';
+					$alt_text  = isset( $action['alt_text'] ) ? sanitize_text_field( $action['alt_text'] ) : '';
+
+					if ( empty( $image_url ) ) {
+						continue;
+					}
+
+					if ( 'set_feature_image' === $type ) {
+						$attach_id = saiap_set_featured_image_from_url( $post_id, $image_url, $alt_text );
+						if ( ! is_wp_error( $attach_id ) ) {
+							$featured_media = (int) $attach_id;
+						}
+					} elseif ( 'insert_inline_image' === $type && ! empty( $action['after_heading'] ) ) {
+						$selector = array(
+							'level'      => isset( $action['after_heading']['level'] ) ? (int) $action['after_heading']['level'] : 2,
+							'occurrence' => isset( $action['after_heading']['occurrence'] ) ? (int) $action['after_heading']['occurrence'] : 1,
+						);
+						$position = ( isset( $action['position'] ) && 'after_first_paragraph' === $action['position'] )
+							? 'after_first_paragraph_in_section'
+							: 'after_heading';
+
+						$attach_id = saiap_create_image_attachment_from_url( $post_id, $image_url, $alt_text );
+						if ( ! is_wp_error( $attach_id ) ) {
+							$block_html = saiap_build_core_image_block_html( $attach_id, $alt_text, 'large' );
+							if ( '' !== $block_html ) {
+								$new_content = saiap_insert_block_by_selector( $working_content, $selector, $position, $block_html, 1 );
+								if ( ! is_wp_error( $new_content ) && $new_content !== $working_content ) {
+									$working_content = $new_content;
+								}
+							}
+						}
+					}
+				}
+
+				// If inline images were inserted, update the content to return.
+				if ( $working_content !== ( ( $has_edit && '' !== $edited_content ) ? $edited_content : $post->post_content ) ) {
+					$has_edit       = true;
+					$edited_content = wp_kses_post( $working_content );
+				}
+			}
+		}
+
+		$response_data = array(
 			'status'         => 'completed',
-			'chat_message'   => isset( $data['result']['chat_message'] ) ? sanitize_textarea_field( $data['result']['chat_message'] ) : '',
-			'has_edit'       => isset( $data['result']['has_edit'] ) ? (bool) $data['result']['has_edit'] : false,
-			'edited_content' => isset( $data['result']['edited_content'] ) ? wp_kses_post( $data['result']['edited_content'] ) : '',
-		) );
+			'chat_message'   => $chat_message,
+			'has_edit'       => $has_edit,
+			'edited_content' => $edited_content,
+		);
+		if ( $featured_media > 0 ) {
+			$response_data['featured_media'] = $featured_media;
+		}
+		wp_send_json_success( $response_data );
 	} elseif ( $data['status'] === 'error' ) {
 		wp_send_json_error( array(
 			'status'  => 'error',

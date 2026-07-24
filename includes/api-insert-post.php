@@ -143,6 +143,12 @@ function saiap_verify_insert_post_permission( $request ) {
 	$stored_license_key = get_option( 'saiap_license_key', '' );
 
 	if ( empty( $stored_license_key ) ) {
+		// Self-heal: plugin was likely deleted and reinstalled (uninstall.php
+		// wipes stored options). Validate the header key against the backend
+		// and re-store it if it matches what the backend has on file.
+		if ( saiap_try_recover_license_key( $license_key_header ) ) {
+			return true;
+		}
 		return new WP_Error(
 			'no_license_configured',
 			'No license key configured on this site',
@@ -158,6 +164,52 @@ function saiap_verify_insert_post_permission( $request ) {
 		);
 	}
 
+	return true;
+}
+
+/**
+ * Validate a license key against the backend and store it locally if valid.
+ *
+ * Used to recover from a missing stored key (e.g. after plugin
+ * delete/reinstall). Only stores the key if the backend confirms it
+ * matches the key on file for this domain.
+ *
+ * @param string $license_key The key from the X-License-Key header.
+ * @return bool True if the key was validated and stored.
+ */
+function saiap_try_recover_license_key( $license_key ) {
+	$domain = wp_parse_url( home_url(), PHP_URL_HOST );
+
+	$response = wp_remote_post(
+		SAIAP_PREMIUM_API_URL . '/api/trial/validate',
+		array(
+			'timeout' => 10,
+			'body'    => wp_json_encode(
+				array(
+					'domain'      => $domain,
+					'license_key' => $license_key,
+				)
+			),
+			'headers' => array( 'Content-Type' => 'application/json' ),
+		)
+	);
+
+	if ( is_wp_error( $response ) ) {
+		return false;
+	}
+
+	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+
+	if ( empty( $body['isValid'] ) ) {
+		return false;
+	}
+
+	$backend_key = isset( $body['trial']['license_key'] ) ? $body['trial']['license_key'] : '';
+	if ( empty( $backend_key ) || ! hash_equals( $backend_key, $license_key ) ) {
+		return false;
+	}
+
+	update_option( 'saiap_license_key', $license_key );
 	return true;
 }
 

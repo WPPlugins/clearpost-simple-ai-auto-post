@@ -1,9 +1,9 @@
 <?php
 /*
-Plugin Name: ClearPost - AI Auto Blogging & SEO Agent for WordPress
+Plugin Name: ClearPost - AI Auto Blogging & SEO Agent
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 2.0.61
+Version: 2.0.63
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,7 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '2.0.61' );
+define( 'SAIAP_VERSION', '2.0.63' );
 
 // Path to the main plugin file (used by includes/ modules that need to register
 // activation/deactivation hooks).
@@ -278,6 +278,9 @@ require_once plugin_dir_path( __FILE__ ) . 'includes/global-banner.php';
 require_once plugin_dir_path( __FILE__ ) . 'includes/dashboard-widget.php';
 
 require_once plugin_dir_path( __FILE__ ) . 'includes/post-puller.php';
+
+// AEO Tools — Custom head code injection (schema, meta tags, analytics).
+require_once plugin_dir_path( __FILE__ ) . 'includes/aeo-tools.php';
 
 // Deactivation reporter — POSTs a single best-effort signal when the plugin
 // is manually deactivated from wp-admin. See file header for the why.

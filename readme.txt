@@ -1,17 +1,17 @@
-=== ClearPost – AI Auto Blogging & SEO Agent for WordPress ===
+=== ClearPost - AI Auto Blogging & SEO Agent ===
 Contributors: purposego
-Tags: auto blogging, autoblogger, ai blog writer, ai blogging tool, auto blogging plugin
+Tags: ai blog writer, auto blogging, autoblogger, ai seo plugin, ai blogging tool
 Requires at least: 5.3.1
 Tested up to: 7.0
-Stable tag: 2.0.61
+Stable tag: 2.0.63
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
-The AI autoblogger for WordPress. Researches keywords, builds a content calendar, writes SEO posts, and publishes on schedule. 30+ posts per month on autopilot.
+The AI autoblogger for WordPress. Researches keywords, writes SEO posts, and publishes on schedule. 30+ posts/month.
 
 == Description ==
 
-**ClearPost is the easiest to use AI SEO plugin that autonomously researches, writes and publishes SEO-optimized blog posts for WordPress.** Use ChatGPT, Claude, or Gemini to auto-generate blog content in 150+ languages. ClearPost handles keyword research, content writing, and auto publishing while you focus on your business. Replace your content agency with an AI SEO agent and blog writer that runs on autopilot.
+**ClearPost is the easiest to use AI SEO plugin that autonomously researches, writes, and publishes SEO-optimized blog posts for WordPress.** Use ChatGPT, Claude, or Gemini to auto-generate blog content in 150+ languages. ClearPost handles keyword research, content writing, and auto publishing while you focus on your business. Replace your content agency with an AI SEO agent and blog writer that runs on autopilot.
 
 = Tired of Paying for Blog Content That Doesn't Rank? =
 
@@ -330,6 +330,12 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.63 =
+* Fixed: license key recovery after plugin reinstall.
+
+= 2.0.62 =
+* AI assistant can now search and add free images to your posts.
 
 = 2.0.61 =
 * Bug fixes and polish.

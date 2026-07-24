@@ -104,6 +104,9 @@
     $(document).on('click', '.saiap-change-date-save', handleChangeDateSave);
     $(document).on('click', '.saiap-change-date-cancel', handleChangeDateCancel);
     $(document).on('click', '.saiap-skip-item-btn', handleSkipItem);
+    $(document).on('click', '.saiap-edit-item-btn', handleEditItem);
+    $(document).on('click', '.saiap-edit-save-btn', handleEditSave);
+    $(document).on('click', '.saiap-edit-cancel-btn', handleEditCancel);
 
     // GSC onboarding init lives in the `$(document).ready` block at the bottom
     // of this file — calling it from here too binds the Skip handler twice and
@@ -1641,14 +1644,82 @@
     });
   }
 
-  /**
-   * Close modal.
-   */
+  function handleEditItem(e) {
+    e.preventDefault();
+    e.stopPropagation();
+
+    var $btn = $(this);
+    var itemId = $btn.data('item-id');
+    var $detail = $btn.closest('.saiap-calendar-item-detail');
+    var $titleEl = $detail.find('h3').first();
+    var currentTitle = $titleEl.text();
+
+    $titleEl.html(
+      '<input type="text" class="saiap-edit-title-input" value="' + escapeHtml(currentTitle) + '" style="width:100%;font-size:inherit;padding:4px 8px;" />'
+    );
+
+    $btn.closest('.saiap-calendar-item-detail__actions').html(
+      '<button type="button" class="button button-primary saiap-edit-save-btn" data-item-id="' + itemId + '">Save</button>' +
+      '<button type="button" class="button saiap-edit-cancel-btn" data-original-title="' + escapeHtml(currentTitle) + '">Cancel</button>'
+    );
+  }
+
+  function handleEditSave(e) {
+    e.preventDefault();
+    var $btn = $(this);
+    var itemId = $btn.data('item-id');
+    var $detail = $btn.closest('.saiap-calendar-item-detail');
+    var newTitle = $detail.find('.saiap-edit-title-input').val().trim();
+
+    if (!newTitle) {
+      showNotice('Title cannot be empty', 'error');
+      return;
+    }
+
+    $btn.prop('disabled', true).text('Saving...');
+
+    $.ajax({
+      url: saiapAdmin.ajaxurl,
+      type: 'POST',
+      data: {
+        action: 'saiap_update_calendar_item',
+        nonce: saiapAdmin.trialNonce,
+        item_id: itemId,
+        title: newTitle
+      },
+      success: function (response) {
+        if (response.success) {
+          showNotice('Title updated', 'success');
+          closeModal();
+          loadCalendarData();
+        } else {
+          showNotice(response.data?.message || 'Failed to update title', 'error');
+          $btn.prop('disabled', false).text('Save');
+        }
+      },
+      error: function () {
+        showNotice('Network error updating title', 'error');
+        $btn.prop('disabled', false).text('Save');
+      }
+    });
+  }
+
+  function handleEditCancel(e) {
+    e.preventDefault();
+    var $btn = $(this);
+    var originalTitle = $btn.data('original-title');
+    var $detail = $btn.closest('.saiap-calendar-item-detail');
+    $detail.find('h3').first().text(originalTitle);
+    closeModal();
+    loadCalendarData();
+  }
+
   function closeModal(e) {
-    // Close whichever .saiap-modal contains the clicked element (X button or
-    // backdrop). Hardcoding #saiap-calendar-modal here meant the same handler
-    // did nothing for #saiap-review-modal, which uses the same classes.
-    $(e.currentTarget).closest('.saiap-modal').css('display', 'none');
+    if (e && e.currentTarget) {
+      $(e.currentTarget).closest('.saiap-modal').css('display', 'none');
+    } else {
+      $('.saiap-modal:visible').css('display', 'none');
+    }
   }
 
   /**

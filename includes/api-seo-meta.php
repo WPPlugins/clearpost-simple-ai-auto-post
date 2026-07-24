@@ -105,6 +105,9 @@ function saiap_verify_seo_meta_permission( $request ) {
 
 	$stored_license_key = get_option( 'saiap_license_key', '' );
 	if ( empty( $stored_license_key ) ) {
+		if ( saiap_try_recover_license_key( $license_key_header ) ) {
+			return true;
+		}
 		return new WP_Error(
 			'no_license_configured',
 			'No license key configured on this site',

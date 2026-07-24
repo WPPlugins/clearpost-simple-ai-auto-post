@@ -1021,6 +1021,54 @@ function saiap_render_expired_trial_cta() {
 }
 
 /**
+ * Render trial generation cap progress bar + upgrade CTA when cap reached.
+ */
+function saiap_render_trial_cap_banner() {
+	$post_cap        = get_option( 'saiap_trial_post_cap', 0 );
+	$posts_generated = get_option( 'saiap_trial_posts_generated', 0 );
+
+	if ( ! $post_cap ) {
+		return;
+	}
+
+	$cap_reached = $posts_generated >= $post_cap;
+	$percentage  = min( 100, round( ( $posts_generated / $post_cap ) * 100 ) );
+	?>
+	<div class="saiap-trial-cap-banner" style="margin-bottom: 16px; padding: 12px 16px; border-radius: 8px; background: <?php echo $cap_reached ? '#fef2f2' : '#f0f9ff'; ?>; border: 1px solid <?php echo $cap_reached ? '#fecaca' : '#bae6fd'; ?>;">
+		<?php if ( $cap_reached ) : ?>
+			<p style="margin: 0 0 8px; font-weight: 600; color: #991b1b;">
+				<?php
+				printf(
+					esc_html__( "You've used all %d free trial posts.", 'clearpost-simple-ai-auto-post' ),
+					absint( $post_cap )
+				);
+				?>
+			</p>
+			<p style="margin: 0 0 8px; color: #7f1d1d;">
+				<?php esc_html_e( 'Upgrade to Premium for unlimited AI-generated posts.', 'clearpost-simple-ai-auto-post' ); ?>
+			</p>
+			<a href="<?php echo esc_url( saiap_get_checkout_url() ); ?>" class="button button-primary" target="_blank">
+				<?php esc_html_e( 'Upgrade to Premium — $99/mo', 'clearpost-simple-ai-auto-post' ); ?>
+			</a>
+		<?php else : ?>
+			<p style="margin: 0 0 6px; font-size: 13px; color: #1e40af;">
+				<?php
+				printf(
+					esc_html__( '%1$d / %2$d free posts used', 'clearpost-simple-ai-auto-post' ),
+					absint( $posts_generated ),
+					absint( $post_cap )
+				);
+				?>
+			</p>
+			<div style="height: 6px; background: #e0f2fe; border-radius: 3px; overflow: hidden;">
+				<div style="height: 100%; width: <?php echo absint( $percentage ); ?>%; background: #3b82f6; border-radius: 3px;"></div>
+			</div>
+		<?php endif; ?>
+	</div>
+	<?php
+}
+
+/**
  * Render the subscribe CTA for trial users.
  */
 function saiap_render_trial_subscribe_cta() {
@@ -1416,6 +1464,7 @@ function saiap_render_dashboard_tab() {
 				<?php saiap_render_seo_calendar( $variant ); ?>
 
 				<?php if ( 'trial_active' === $variant ) : ?>
+					<?php saiap_render_trial_cap_banner(); ?>
 					<?php saiap_render_trial_subscribe_cta(); ?>
 				<?php endif; ?>
 

@@ -928,6 +928,56 @@ function saiap_trigger_image_agent( $post_id, $session_id ) {
 }
 
 /**
+ * Trigger the image agent without a stored session (for pull-path delivered posts).
+ * Sends post content directly so the backend can build a synthetic session.
+ *
+ * @param int    $post_id      Post ID to add images to.
+ * @param string $post_title   Post title.
+ * @param string $post_content Post content (HTML).
+ * @return void
+ */
+function saiap_trigger_image_agent_sessionless( $post_id, $post_title, $post_content ) {
+	$post_id = absint( $post_id );
+	if ( ! $post_id || empty( $post_content ) ) {
+		return;
+	}
+
+	$hmac        = saiap_generate_image_agent_hmac( $post_id );
+	$wp_rest_url = rest_url( 'simple-ai-auto-post/v1' );
+	$domain      = function_exists( 'saiap_get_server_host' ) ? saiap_get_server_host() : wp_parse_url( home_url(), PHP_URL_HOST );
+	$license_key = get_option( 'saiap_license_key', '' );
+
+	$url  = SAIAP_PREMIUM_API_URL . '/api/images/agent';
+	$body = array(
+		'post_id'      => $post_id,
+		'post_title'   => $post_title,
+		'post_content' => $post_content,
+		'wp_rest_url'  => $wp_rest_url,
+		'timestamp'    => $hmac['timestamp'],
+		'token'        => $hmac['token'],
+		'domain'       => $domain,
+		'license_key'  => $license_key,
+	);
+
+	error_log( sprintf(
+		'[ClearPost] Triggering sessionless image agent: post_id=%d, url=%s',
+		$post_id,
+		$url
+	) );
+
+	$response = wp_remote_post( $url, array(
+		'blocking' => false,
+		'timeout'  => 1,
+		'headers'  => array( 'Content-Type' => 'application/json' ),
+		'body'     => wp_json_encode( $body ),
+	) );
+
+	if ( is_wp_error( $response ) ) {
+		error_log( '[ClearPost] Sessionless image agent trigger failed: ' . $response->get_error_message() );
+	}
+}
+
+/**
  * Get secret used for inline images HMAC.
  *
  * @return string

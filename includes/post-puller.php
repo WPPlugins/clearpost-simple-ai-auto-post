@@ -212,6 +212,12 @@ function saiap_insert_pulled_post( $item, $domain, $license_key ) {
 	// Report back so the backend marks the calendar row as delivered (sets wp_post_id).
 	saiap_report_post_created( $domain, $license_key, $calendar_item_id, (int) $post_id );
 
+	// Trigger image agent for the pulled post (sessionless — backend builds
+	// a synthetic session from the post content we pass along).
+	if ( function_exists( 'saiap_trigger_image_agent_sessionless' ) ) {
+		saiap_trigger_image_agent_sessionless( (int) $post_id, $title, $content );
+	}
+
 	return 'inserted';
 }
 

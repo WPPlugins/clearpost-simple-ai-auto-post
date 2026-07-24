@@ -66,6 +66,9 @@ delete_option( 'saiap_first_post_created' );
 delete_option( 'saiap_web_wizard_data' );
 delete_option( 'saiap_wizard_prefill_data' );
 
+// Delete plugin options - AEO/head code
+delete_option( 'saiap_custom_head_code' );
+
 // Delete transients
 delete_transient( 'saiap_show_tracking_notice' );
 delete_transient( 'saiap_license_last_check' );

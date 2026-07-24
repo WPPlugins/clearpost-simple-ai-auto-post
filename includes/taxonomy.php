@@ -159,6 +159,9 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 		$result = wp_set_post_terms( $post_id, $term_ids_to_apply, $tax_slug, true ); // Append terms
         if ( ! is_wp_error( $result ) ) {
 			$success_count += count( $term_ids_to_apply );
+			if ( $tax_slug === 'category' && ! empty( $term_ids_to_apply ) ) {
+				wp_remove_object_terms( $post_id, 1, 'category' );
+			}
 		} else {
 			$errors[] = $result->get_error_message();
 		}

@@ -352,6 +352,13 @@ function saiap_handle_premium_response( $response ) {
 			}
 		}
 
+		// Sync trial generation cap from server response.
+		if ( isset( $response['post_cap'] ) ) {
+			update_option( 'saiap_trial_post_cap', absint( $response['post_cap'] ) );
+			update_option( 'saiap_trial_posts_generated', absint( $response['posts_generated'] ) );
+			update_option( 'saiap_trial_posts_remaining', absint( $response['posts_remaining'] ) );
+		}
+
 		// Sync trial data from server response.
 		if ( isset( $response['trial'] ) ) {
 			$trial = $response['trial'];
