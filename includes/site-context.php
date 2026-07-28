@@ -712,7 +712,7 @@ function saiap_get_site_context() {
 	$args = array(
 		'post_type'        => array_values( $public_post_types ),  // Use all public post types
 		'posts_per_page'   => $post_limit,
-		'post_status'      => 'publish',
+		'post_status'      => array( 'publish', 'draft' ),
 		'orderby'          => 'date',
 		'order'            => 'DESC',
 		'date_query'       => array(
@@ -783,6 +783,7 @@ function saiap_get_site_context() {
 				'post_type'    => $post_type,
 				'taxonomy_data' => $taxonomy_data,
 				'permalink'    => get_permalink( $post->ID ),
+				'post_status'  => $post->post_status,
 			);
 		}
 		wp_reset_postdata();
@@ -866,6 +867,7 @@ function saiap_update_site_context() {
 				'post_type'    => $post['post_type'],
 				'taxonomy_data' => isset( $post['taxonomy_data'] ) ? $post['taxonomy_data'] : null,
 				'permalink'    => isset( $post['permalink'] ) ? $post['permalink'] : null,
+				'post_status'  => isset( $post['post_status'] ) ? $post['post_status'] : null,
 			);
 		},
 		$context['posts']

@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: ai blog writer, auto blogging, autoblogger, ai seo plugin, ai blogging tool
 Requires at least: 5.3.1
 Tested up to: 7.0
-Stable tag: 2.0.63
+Stable tag: 2.0.64
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -330,6 +330,10 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.64 =
+* Added: Clarence can now see and work with draft posts, not just published ones.
+* Fixed: Draft post URLs (?p=ID format) are now resolved correctly.
 
 = 2.0.63 =
 * Fixed: license key recovery after plugin reinstall.
