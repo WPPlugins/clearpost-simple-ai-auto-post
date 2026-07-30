@@ -485,14 +485,29 @@ function saiap_render_dashboard_top_row( $variant ) {
 						<label for="saiap-posts-per-week" class="saiap-select-label">
 							<?php esc_html_e( 'Posts/week', 'clearpost-simple-ai-auto-post' ); ?>
 						</label>
+						<?php
+						$plan_cap     = absint( get_option( 'saiap_plan_cadence_cap', 0 ) );
+						$dropdown_max = $plan_cap > 0 ? $plan_cap : 14;
+						?>
 						<select id="saiap-posts-per-week" <?php disabled( ! $is_active ); ?>>
-							<?php for ( $i = 1; $i <= 14; $i++ ) : ?>
+							<?php for ( $i = 1; $i <= $dropdown_max; $i++ ) : ?>
 								<option value="<?php echo esc_attr( $i ); ?>"
 									<?php selected( get_option( 'saiap_posts_per_week', 7 ), $i ); ?>>
 									<?php echo esc_html( $i ); ?>
 								</option>
 							<?php endfor; ?>
 						</select>
+						<?php if ( $plan_cap > 0 ) : ?>
+							<a href="<?php echo esc_url( saiap_get_checkout_url() ); ?>" target="_blank" class="saiap-plan-upgrade-hint">
+								<?php
+								printf(
+									/* translators: %d: maximum posts per week for the current plan */
+									esc_html__( 'Your plan includes up to %d posts/week. Upgrade for more.', 'clearpost-simple-ai-auto-post' ),
+									$plan_cap
+								);
+								?>
+							</a>
+						<?php endif; ?>
 					</div>
 
 					<div class="saiap-autopilot-inline__control">
@@ -1999,6 +2014,10 @@ function saiap_ajax_get_calendar_items() {
 			set_transient( 'saiap_planned_calendar_items_count', (int) $body['total_planned_count'], HOUR_IN_SECONDS );
 		}
 
+		if ( isset( $body['plan_cadence_cap'] ) ) {
+			update_option( 'saiap_plan_cadence_cap', (int) $body['plan_cadence_cap'] );
+		}
+
 		// Enrich calendar items with local WP post IDs.
 		// Look up WP posts that have matching _saiap_calendar_item_id meta.
 		$calendar_ids = array_filter( array_column( $body['items'], 'id' ) );
@@ -2598,6 +2617,11 @@ function saiap_ajax_save_autopilot_settings() {
 				'settings' => $settings,
 			)
 		);
+	}
+
+	// Store plan cadence cap from backend so the dropdown can be limited on next load.
+	if ( isset( $body['plan_cadence_cap'] ) && is_numeric( $body['plan_cadence_cap'] ) ) {
+		update_option( 'saiap_plan_cadence_cap', absint( $body['plan_cadence_cap'] ) );
 	}
 
 	wp_send_json_success( $body );

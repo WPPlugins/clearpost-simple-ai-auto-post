@@ -567,6 +567,46 @@
     });
   }
 
+  function checkCalendarCapHint() {
+    var cap = parseInt(saiapAdmin.planCadenceCap, 10) || 0;
+    if (!cap) return;
+
+    var calendarCap = Math.ceil(cap * 30 / 7);
+    var $hint = $('#saiap-calendar-cap-hint');
+
+    if (totalPlannedCount >= calendarCap) {
+      var nextTierCap = cap === 7 ? 14 : (cap === 14 ? 21 : 0);
+      var nextTierPosts = nextTierCap ? Math.ceil(nextTierCap * 30 / 7) : 0;
+      var msg = totalPlannedCount + '/' + calendarCap;
+      if (nextTierPosts) {
+        msg += ' · ';
+      }
+
+      if ($hint.length) {
+        $hint.find('.saiap-calendar-cap-hint__count').text(msg);
+        $hint.toggle(!!nextTierPosts || totalPlannedCount >= calendarCap);
+      } else {
+        var checkoutUrl = saiapAdmin.checkoutUrl || '#';
+        var html = '<span id="saiap-calendar-cap-hint" class="saiap-calendar-cap-hint">' +
+          '<span class="saiap-calendar-cap-hint__count">' + msg + '</span>';
+        if (nextTierPosts) {
+          html += '<a href="' + checkoutUrl + '" target="_blank" class="saiap-calendar-cap-hint__link">Upgrade for ' + nextTierPosts + '</a>';
+        }
+        html += '</span>';
+
+        var $metricCards = $('.saiap-metric-card');
+        $metricCards.each(function() {
+          var labelText = $(this).find('.saiap-metric-card__label').text().toLowerCase();
+          if (labelText.indexOf('scheduled') !== -1) {
+            $(this).find('.saiap-metric-card__label').after(html);
+          }
+        });
+      }
+    } else if ($hint.length) {
+      $hint.remove();
+    }
+  }
+
   /**
    * Clear the setup flag via AJAX.
    */
@@ -719,8 +759,12 @@
           if (typeof response.data.total_planned_count !== 'undefined') {
             totalPlannedCount = response.data.total_planned_count;
           }
+          if (response.data.plan_cadence_cap) {
+            saiapAdmin.planCadenceCap = response.data.plan_cadence_cap;
+          }
           renderCalendar();
           updateScheduledCount();
+          checkCalendarCapHint();
         } else {
           // Handle error - might be trial expired or no access
           calendarData = [];
@@ -1760,7 +1804,21 @@
         $btn.prop('disabled', false).text(originalText);
 
         if (response.success) {
-          showNotice('Settings saved successfully!', 'success');
+          var cap = response.data?.plan_cadence_cap;
+          var savedPpw = response.data?.settings?.posts_per_week;
+          var requestedPpw = parseInt($('#saiap-posts-per-week').val(), 10);
+
+          if (cap && savedPpw && savedPpw < requestedPpw) {
+            $('#saiap-posts-per-week').val(savedPpw);
+            showNotice('Your plan includes up to ' + cap + ' posts/week. Upgrade for more.', 'info');
+          } else {
+            showNotice('Settings saved successfully!', 'success');
+          }
+
+          if (cap) {
+            var $sel = $('#saiap-posts-per-week');
+            $sel.find('option').filter(function() { return parseInt($(this).val(), 10) > cap; }).remove();
+          }
         } else {
           showNotice(response.data?.message || 'Failed to save settings', 'error');
         }

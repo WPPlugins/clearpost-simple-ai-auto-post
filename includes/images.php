@@ -556,6 +556,74 @@ function saiap_create_image_attachment_from_url( $post_id, $image_url, $alt = ''
 }
 
 /**
+ * Sideload any externally hosted images referenced in post content.
+ *
+ * The editor chat can add images two ways: through structured image_actions,
+ * which already sideload, or by writing <img> markup straight into the edited
+ * content. wp_kses_post() allows an external src, so the second path leaves the
+ * image hotlinked to its source instead of served from this site.
+ *
+ * This pass runs over the final content and fixes it regardless of how the URL
+ * arrived: download each off-host image into the media library, then rewrite the
+ * src to the local attachment URL.
+ *
+ * A URL that fails to download is left untouched. A hotlinked image is better
+ * than a broken one.
+ *
+ * @param int    $post_id Post the attachments belong to.
+ * @param string $content Post content, possibly containing external <img> tags.
+ * @return string Content with external image URLs replaced by local ones.
+ */
+function saiap_sideload_external_images_in_content( $post_id, $content ) {
+	$post_id = absint( $post_id );
+
+	if ( ! $post_id || empty( $content ) || false === stripos( $content, '<img' ) ) {
+		return $content;
+	}
+
+	if ( ! preg_match_all( '/<img\b[^>]*?\bsrc=["\']([^"\']+)["\']/i', $content, $matches ) ) {
+		return $content;
+	}
+
+	$home_host = wp_parse_url( home_url(), PHP_URL_HOST );
+	$replaced  = array();
+
+	foreach ( array_unique( $matches[1] ) as $image_url ) {
+		// Only touch absolute http(s) URLs pointing somewhere other than this site.
+		if ( ! preg_match( '#^https?://#i', $image_url ) ) {
+			continue;
+		}
+
+		$host = wp_parse_url( $image_url, PHP_URL_HOST );
+		if ( ! $host || strtolower( $host ) === strtolower( (string) $home_host ) ) {
+			continue;
+		}
+
+		if ( isset( $replaced[ $image_url ] ) ) {
+			continue;
+		}
+
+		$attach_id = saiap_create_image_attachment_from_url( $post_id, $image_url, '' );
+		if ( is_wp_error( $attach_id ) || ! $attach_id ) {
+			continue;
+		}
+
+		$local_url = wp_get_attachment_url( $attach_id );
+		if ( ! $local_url ) {
+			continue;
+		}
+
+		$replaced[ $image_url ] = $local_url;
+	}
+
+	if ( empty( $replaced ) ) {
+		return $content;
+	}
+
+	return str_replace( array_keys( $replaced ), array_values( $replaced ), $content );
+}
+
+/**
  * Attach first image result from a query
  *
  * @param int    $post_id

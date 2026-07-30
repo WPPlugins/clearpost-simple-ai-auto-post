@@ -1,9 +1,9 @@
 === ClearPost - AI Auto Blogging & SEO Agent ===
 Contributors: purposego
-Tags: ai blog writer, auto blogging, autoblogger, ai seo plugin, ai blogging tool
+Tags: auto blogging, ai blog writer, ai content generator, ai writer, ai seo plugin
 Requires at least: 5.3.1
 Tested up to: 7.0
-Stable tag: 2.0.64
+Stable tag: 2.0.68
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -330,6 +330,18 @@ The plugin connects to AI provider APIs to generate content. To use the free ver
 * **Analytics (if enabled)**: Anonymous usage statistics are collected to improve the plugin. No personal data, content, or API keys are transmitted.
 
 == Changelog ==
+
+= 2.0.68 =
+* Fixed: images added through the editor chat are now uploaded to your media library instead of linking to the original source.
+
+= 2.0.67 =
+* Updated: plugin directory keywords to improve discoverability.
+
+= 2.0.66 =
+* Added: Calendar capacity hint for paid users when calendar is full.
+
+= 2.0.65 =
+* Added: Posts/week dropdown now reflects your plan's limit with a link to upgrade.
 
 = 2.0.64 =
 * Added: Clarence can now see and work with draft posts, not just published ones.

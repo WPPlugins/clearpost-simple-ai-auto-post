@@ -658,6 +658,14 @@ function saiap_check_chat_status() {
 			}
 		}
 
+		// The model can write <img> markup with an external src straight into the
+		// edited content, which bypasses the sideloading that image_actions do.
+		// Pull those into the media library so images serve from this site.
+		if ( $post_id > 0 && $has_edit && '' !== $edited_content
+			&& function_exists( 'saiap_sideload_external_images_in_content' ) ) {
+			$edited_content = saiap_sideload_external_images_in_content( $post_id, $edited_content );
+		}
+
 		$response_data = array(
 			'status'         => 'completed',
 			'chat_message'   => $chat_message,

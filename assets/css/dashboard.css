@@ -437,6 +437,33 @@
 	min-width: auto;
 }
 
+.saiap-plan-upgrade-hint {
+	font-size: 12px;
+	color: var(--saiap-text-secondary, #6b7280);
+	text-decoration: none;
+}
+
+.saiap-plan-upgrade-hint:hover {
+	color: var(--saiap-primary, #4f46e5);
+	text-decoration: underline;
+}
+
+.saiap-calendar-cap-hint {
+	display: block;
+	font-size: 11px;
+	color: var(--saiap-text-secondary, #6b7280);
+	margin-top: 2px;
+}
+
+.saiap-calendar-cap-hint__link {
+	color: var(--saiap-primary, #4f46e5);
+	text-decoration: none;
+}
+
+.saiap-calendar-cap-hint__link:hover {
+	text-decoration: underline;
+}
+
 .saiap-toggle-label {
 	display: flex;
 	align-items: center;
