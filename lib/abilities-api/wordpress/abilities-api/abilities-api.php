@@ -21,10 +21,14 @@
  * Text Domain:       abilities-api
  */
 
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
 /**
  * Shortcut constant to the path of this file.
  */
-define( 'WP_ABILITIES_API_DIR', plugin_dir_path( __FILE__ ) );
+define( 'WP_ABILITIES_API_DIR', plugin_dir_path( __FILE__ ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
 
 
 require_once WP_ABILITIES_API_DIR . 'includes/bootstrap.php';

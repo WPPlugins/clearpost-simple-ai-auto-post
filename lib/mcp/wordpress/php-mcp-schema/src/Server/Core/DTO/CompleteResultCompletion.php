@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Server\Core\DTO;
+namespace WP\McpSchema\Server\Core\DTO; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Bundled php-mcp-schema: its exception text becomes plain-text MCP JSON-RPC error messages, never HTML, so it stays unescaped.
 
 use WP\McpSchema\Common\AbstractDataTransferObject;
 use WP\McpSchema\Common\Traits\ValidatesRequiredFields;

@@ -75,7 +75,7 @@ final class WP_Ability_Category {
 	public function __construct( string $slug, array $args ) {
 		if ( empty( $slug ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability category slug cannot be empty.' )
+				esc_html__( 'The ability category slug cannot be empty.', 'clearpost-simple-ai-auto-post' )
 			);
 		}
 
@@ -89,7 +89,7 @@ final class WP_Ability_Category {
 					__METHOD__,
 					sprintf(
 						/* translators: %s: Property name. */
-						__( 'Property "%1$s" is not a valid property for ability category "%2$s". Please check the %3$s class for allowed properties.' ),
+						esc_html__( 'Property "%1$s" is not a valid property for ability category "%2$s". Please check the %3$s class for allowed properties.', 'clearpost-simple-ai-auto-post' ),
 						'<code>' . esc_html( $property_name ) . '</code>',
 						'<code>' . esc_html( $this->slug ) . '</code>',
 						'<code>' . __CLASS__ . '</code>'
@@ -128,20 +128,20 @@ final class WP_Ability_Category {
 		// Required args must be present and of the correct type.
 		if ( empty( $args['label'] ) || ! is_string( $args['label'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability category properties must contain a `label` string.' )
+				esc_html__( 'The ability category properties must contain a `label` string.', 'clearpost-simple-ai-auto-post' )
 			);
 		}
 
 		if ( empty( $args['description'] ) || ! is_string( $args['description'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability category properties must contain a `description` string.' )
+				esc_html__( 'The ability category properties must contain a `description` string.', 'clearpost-simple-ai-auto-post' )
 			);
 		}
 
 		// Optional args only need to be of the correct type if they are present.
 		if ( isset( $args['meta'] ) && ! is_array( $args['meta'] ) ) {
 			throw new InvalidArgumentException(
-				__( 'The ability category properties should provide a valid `meta` array.' )
+				esc_html__( 'The ability category properties should provide a valid `meta` array.', 'clearpost-simple-ai-auto-post' )
 			);
 		}
 

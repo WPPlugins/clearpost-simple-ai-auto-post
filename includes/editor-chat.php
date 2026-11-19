@@ -89,12 +89,12 @@ function saiap_get_model_for_provider( $provider = '' ) {
 
 	switch ( $provider ) {
 		case 'anthropic':
-			return get_option( 'saiap_anthropic_model', 'claude-opus-4-5' );
+			return get_option( 'saiap_anthropic_model', saiap_default_model_for_provider( 'anthropic' ) );
 		case 'gemini':
-			return get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
+			return get_option( 'saiap_gemini_model', saiap_default_model_for_provider( 'gemini' ) );
 		case 'openai':
 		default:
-			return get_option( 'saiap_openai_model', 'gpt-5.4' );
+			return get_option( 'saiap_openai_model', saiap_default_model_for_provider( 'openai' ) );
 	}
 }
 
@@ -106,9 +106,10 @@ function saiap_get_model_for_provider( $provider = '' ) {
  * @param string $model The AI model to use
  * @param string $provider The AI provider
  * @param array  $history Optional conversation history array of {role, content} objects
+ * @param int    $post_id Optional ID of the post being edited
  * @return array|WP_Error The AI response or error
  */
-function saiap_edit_post_content( $message, $current_content, $model = '', $provider = '', $history = array() ) {
+function saiap_edit_post_content( $message, $current_content, $model = '', $provider = '', $history = array(), $post_id = 0 ) {
 	// Validate input
 	if ( empty( $message ) ) {
 		return new WP_Error( 'empty_message', 'Message cannot be empty.' );
@@ -232,17 +233,21 @@ Current content to work with:
         );
 
         if ( is_wp_error( $premium_response ) ) {
-            // Network or request error — surface as request failure (no fallback)
+            // Network or request error: surface as request failure (no fallback)
             return new WP_Error( 'api_request_failed', esc_html( $premium_response->get_error_message() ) );
         }
 
         $status_code = wp_remote_retrieve_response_code( $premium_response );
         $body        = wp_remote_retrieve_body( $premium_response );
 
-        if ( $status_code === 401 || $status_code === 403 ) {
-            // Auth error — fall back to local provider if possible
+        $refusal = 403 === $status_code ? saiap_usage_refusal( json_decode( $body, true ) ) : null;
+        if ( $refusal ) {
+            // Usage is full (mock ch. 8): say so, never fall back to her own keys.
+            return new WP_Error( 'api_error', $refusal['message'] );
+        } elseif ( $status_code === 401 || $status_code === 403 ) {
+            // Auth error: fall back to local provider if possible
         } elseif ( $status_code === 202 ) {
-            // 202 Accepted — job started, return job_id to frontend for polling
+            // 202 Accepted: job started, return job_id to frontend for polling
             $data = json_decode( $body, true );
             if ( isset( $data['job_id'] ) ) {
                 return array(
@@ -252,12 +257,12 @@ Current content to work with:
             }
             return new WP_Error( 'invalid_response', 'Missing job_id from async response' );
         } elseif ( $status_code !== 200 ) {
-            // Other server/provider error — surface without fallback
+            // Other server/provider error: surface without fallback
             $data = json_decode( $body, true );
             $msg  = isset( $data['error'] ) ? sanitize_text_field( $data['error'] ) : 'Premium service error';
             return new WP_Error( 'api_error', $msg );
         } else {
-            // 200 OK — parse structured response (shouldn't happen with async, but handle it)
+            // 200 OK: parse structured response (shouldn't happen with async, but handle it)
             $data = json_decode( $body, true );
             if ( isset( $data['chat_message'] ) && isset( $data['edited_content'] ) && isset( $data['has_edit'] ) ) {
                 return array(
@@ -345,9 +350,8 @@ function saiap_enqueue_editor_chat_assets() {
 	}
 
 	$post_id = 0;
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only access to current editor screen context
-	if ( isset( $_GET['post'] ) ) {
-		$post_id = intval( $_GET['post'] );
+	if ( isset( $_GET['post'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only access to current editor screen context
+		$post_id = intval( $_GET['post'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only access to current editor screen context
 	}
 
 	// For new posts, use_block_editor_for_post needs a post type
@@ -357,9 +361,8 @@ function saiap_enqueue_editor_chat_assets() {
 		if ( $post ) {
 			$post_type = $post->post_type;
 		}
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post_type detection in editor context
-	} elseif ( isset( $_GET['post_type'] ) ) {
-		$post_type = sanitize_text_field( wp_unslash( $_GET['post_type'] ) );
+	} elseif ( isset( $_GET['post_type'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post_type detection in editor context
+		$post_type = sanitize_text_field( wp_unslash( $_GET['post_type'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only post_type detection in editor context
 	}
 
 	// Only load for block editor
@@ -374,7 +377,7 @@ function saiap_enqueue_editor_chat_assets() {
 	wp_enqueue_script(
 		'saiap-editor-chat',
 		plugin_dir_url( __FILE__ ) . '../assets/js/dist/editor-chat.bundle.js',
-		array( 'wp-element', 'wp-data', 'wp-editor', 'wp-plugins', 'wp-components', 'jquery' ),
+		array( 'wp-element', 'wp-data', 'wp-editor', 'wp-plugins', 'wp-components', 'jquery', 'react-jsx-runtime' ),
 		$bundle_version,
 		true
 	);
@@ -493,7 +496,7 @@ function saiap_handle_chat_message() {
 		}
 
 		// Call the AI chat function
-		$ai_response = saiap_edit_post_content( $message, $content, $model, $provider, $history );
+		$ai_response = saiap_edit_post_content( $message, $content, $model, $provider, $history, $post_id );
 
 		// Check for errors
 		if ( is_wp_error( $ai_response ) ) {

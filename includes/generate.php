@@ -79,19 +79,117 @@ function saiap_orchestrate_post_creation( $args ) {
 			$args['model'],
 			$args['provider'],
 			isset( $args['type_key'] ) ? $args['type_key'] : '',
-			isset( $args['content_brief'] ) ? $args['content_brief'] : ''
+			isset( $args['content_brief'] ) ? $args['content_brief'] : '',
+			! empty( $args['respond'] ) ? array( 'respond' => $args['respond'] ) : array()
 		);
 	} catch ( Exception $e ) {
-		return new WP_Error( 'content_generation_failed', $e->getMessage() );
+		// Usage is full (mock ch. 8): the backend's upgrade button goes with the message.
+		return new WP_Error( 'content_generation_failed', $e->getMessage(), $e instanceof SAIAP_Usage_Exhausted ? array( 'upgrade' => $e->upgrade ) : null );
 	}
 
+	// N29: the backend answered with a job (it writes the post, then checks every claim, before the post exists).
+	// The page polls saiap_generate_post_status, which finishes the post once the job completes. An older backend
+	// answers with the post itself, and the post is created right here as before.
+	if ( ! empty( $generated['job_id'] ) && empty( $generated['content'] ) ) {
+		$job_id = sanitize_text_field( (string) $generated['job_id'] );
+		set_transient( saiap_write_job_key( $job_id ), $args, 2 * HOUR_IN_SECONDS );
+		return array(
+			'job_id' => $job_id,
+			'state'  => 'queued',
+		);
+	}
+
+	return saiap_finish_post_creation( $args, $generated );
+}
+
+/**
+ * May a post ClearPost writes go live on this site by itself? (N40, Christian's publishing rule.)
+ *
+ * On a site the agent runs (an active trial or a paid license), only when "Publish a post on its date"
+ * (generate_post) is on Always allow in Settings: GET /api/site-agent/permissions. The old "review before publish"
+ * setting no longer decides there, since 3.0 has no form that sets it. A read that fails is a no. Otherwise (her own
+ * AI keys, including an expired trial that kept its key): null, with no request, and the old setting decides as before.
+ *
+ * @return bool|null
+ */
+function saiap_agent_may_publish() {
+	// A trial that ended and was then paid on the same key reads as expired until the next license sync. Checkout opened
+	// from this site (any upgrade click, paid or not) means she may have paid: sync the license now, at most once every
+	// 5 minutes, then decide on what it says. Its own throttle: on an admin-ajax request admin_init has already set the
+	// cron sync's (saiap_maybe_schedule_conversion_sync), which would skip this one every time.
+	if ( 'expired_trial' === saiap_get_user_scenario() && get_transient( 'saiap_checkout_opened' ) && ! get_transient( 'saiap_publish_sync_tried' ) ) {
+		set_transient( 'saiap_publish_sync_tried', 1, 5 * MINUTE_IN_SECONDS );
+		saiap_validate_premium_access();
+	}
+	if ( ! saiap_has_premium_access() ) {
+		return null;
+	}
+	$read = function_exists( 'saiap_agent_permissions_request' ) ? saiap_agent_permissions_request() : array( 'ok' => false );
+	if ( empty( $read['ok'] ) ) {
+		return false;
+	}
+	foreach ( $read['body']['permissions'] as $row ) {
+		if ( is_array( $row ) && isset( $row['action_type'] ) && 'generate_post' === $row['action_type'] ) {
+			return ! empty( $row['always_since'] );
+		}
+	}
+	return false;
+}
+
+/**
+ * The status a post written now is saved with, and the note to show when it was kept as a draft (N40).
+ *
+ * @param string $wanted 'publish' or 'draft', as the caller asked.
+ * @return array{0:string,1:string} The status, and '' or the customer's note.
+ */
+function saiap_agent_post_status( $wanted ) {
+	if ( 'publish' !== $wanted ) {
+		return array( $wanted, '' );
+	}
+	$may_publish = saiap_agent_may_publish();
+	if ( null === $may_publish ) {
+		// Her own AI keys: the old "review before publish" setting, which can only turn publish into draft.
+		return array( get_option( 'saiap_review_before_publish', false ) ? 'draft' : 'publish', '' );
+	}
+	if ( $may_publish ) {
+		return array( 'publish', '' );
+	}
+	return array(
+		'draft',
+		__( 'Saved as a draft, not published. On a site ClearPost runs, a post goes live by itself only when "Publish a post on its date" is set to Always allow in Settings. Publish it from the editor when you are ready.', 'clearpost-simple-ai-auto-post' ),
+	);
+}
+
+/**
+ * The transient holding a Write a post job's arguments until the job completes (N29).
+ *
+ * @param string $job_id The backend's job id.
+ * @return string
+ */
+function saiap_write_job_key( $job_id ) {
+	return 'saiap_write_job_' . md5( (string) $job_id );
+}
+
+/**
+ * Create the WordPress post from generated (and, on the premium backend, checked) content.
+ *
+ * @param array $args      The orchestrator's arguments.
+ * @param array $generated title, content, link, linkTitle and optional session_id.
+ * @return array The created post data including the edit link.
+ */
+function saiap_finish_post_creation( $args, $generated ) {
 	// 2. Prepare content (for logging and post data)
 	$prepared_content = saiap_prepare_post_content( $generated['content'] );
 
 	// 3. Create post
-	// Check "Review first" setting to determine post status
-	$review_first = get_option( 'saiap_review_before_publish', false );
-	$post_status  = $review_first ? 'draft' : 'publish';
+	// An explicit $args['status'] may ask for draft or publish. saiap_agent_post_status() can only ever turn publish
+	// into draft, never the reverse: on a site the agent runs, publishing needs her permission (N40, she is told when
+	// it was kept as a draft); on her own AI keys, the old "review before publish" setting decides.
+	$requested = isset( $args['status'] ) ? (string) $args['status'] : '';
+	if ( ! in_array( $requested, array( 'draft', 'publish' ), true ) ) {
+		$requested = 'publish';
+	}
+	list( $post_status, $held_note ) = saiap_agent_post_status( $requested );
 
 	$post_data = array(
 		'post_title'   => ! empty( $args['title'] ) ? $args['title'] : $generated['title'],
@@ -188,7 +286,7 @@ function saiap_orchestrate_post_creation( $args ) {
 
 	// Return success data
 	return array(
-		'message'              => 'Post generated successfully!',
+		'message'              => '' !== $held_note ? $held_note : 'Post generated successfully!',
 		'post_id'              => $post_id,
 		'post_status'          => $post_status,
 		'edit_url'             => get_edit_post_link( $post_id, '' ),
@@ -429,46 +527,86 @@ add_action( 'wp_ajax_saiap_save_defaults', 'saiap_save_defaults_callback' );
 function saiap_render_generate_tab( $post_types, $models, $current_post_type, $custom_fields, $license_key ) {
 	// Get current settings
 	$current_provider        = get_option( 'saiap_default_provider', 'openai' );
-	$current_openai_model    = get_option( 'saiap_openai_model', 'gpt-5.4' );
-	$current_anthropic_model = get_option( 'saiap_anthropic_model', 'claude-opus-4-5' );
-	$current_gemini_model    = get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
+	$current_openai_model    = get_option( 'saiap_openai_model', saiap_default_model_for_provider( 'openai' ) );
+	$current_anthropic_model = get_option( 'saiap_anthropic_model', saiap_default_model_for_provider( 'anthropic' ) );
+	$current_gemini_model    = get_option( 'saiap_gemini_model', saiap_default_model_for_provider( 'gemini' ) );
 
-	// Trial CTA is handled by Dashboard - no need for duplicate CTA here.
+	// CAN THIS PRESS DO ANYTHING? Generation runs either on the premium backend
+	// (licence or live trial) or directly against the customer's own provider
+	// key. With neither, saiap_make_ai_request() throws "API key is required"
+	// (ai-requests.php:405) AFTER the customer has written a prompt and pressed
+	// the button. The state is told before the press instead.
+	//
+	// The scenario, not the licence key: an expired trial still holds a trial
+	// key, and that key buys nothing.
+	$openai_key    = get_option( 'saiap_openai_api_key', '' );
+	$anthropic_key = get_option( 'saiap_anthropic_api_key', '' );
+	$gemini_key    = get_option( 'saiap_gemini_api_key', '' );
+	$has_own_key   = ! empty( $openai_key ) || ! empty( $anthropic_key ) || ! empty( $gemini_key );
+	$can_generate  = saiap_has_premium_access() || $has_own_key;
+
+	// N41: on the Settings column and cards (cp-worktab, cp-set, cp-grp, cp-rule), History in the side column where
+	// Settings keeps "Changed recently". The mock draws no Write a post screen; this borrows its components only.
+	// Which model writes is shown only to someone on their own AI key (mock T542): on a trial or a subscription
+	// ClearPost chooses, so the picker stays in the form (the request still carries it) but is not drawn.
+	$show_models = ! saiap_has_premium_access() && $has_own_key;
 	?>
-	<div class="container">
-		<div class="row">
-			<div class="col col-8">
-				<div class="card">
-					<h2 class="spacing-16-row"><?php esc_html_e( 'Generate', 'clearpost-simple-ai-auto-post' ); ?></h2>
-					
-					<form id="saiap-generate-form" method="post">
-						<?php saiap_render_nonce_field(); ?>
-						
-						<div class="spacing-16-row">
-							<label for="saiap-prompt" class="body-text"><?php esc_html_e( 'Prompt:', 'clearpost-simple-ai-auto-post' ); ?></label>
-							<textarea name="saiap_ai_prompt" id="saiap-prompt" class="large-text" rows="5" placeholder="<?php esc_attr_e( 'Enter your prompt here...', 'clearpost-simple-ai-auto-post' ); ?>"><?php echo esc_textarea( get_option( 'saiap_ai_prompt' ) ); ?></textarea>
-							<p class="small-text"><?php esc_html_e( 'Describe what you want the AI to write about.', 'clearpost-simple-ai-auto-post' ); ?></p>
-							<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=dashboard' ) ); ?>" class="button-secondary" style="margin-top: 10px;">
-								<?php esc_html_e( 'View your SEO content calendar on the Dashboard', 'clearpost-simple-ai-auto-post' ); ?>
-							</a>
-						</div>
-						
-						<div class="row spacing-16-row">
-							<div class="col col-6">
-								<label for="saiap-provider" class="body-text"><?php esc_html_e( 'AI Provider:', 'clearpost-simple-ai-auto-post' ); ?></label>
-								<select name="saiap_default_provider" id="saiap-provider" class="regular-text">
-									<option value="openai" <?php selected( $current_provider, 'openai' ); ?>><?php esc_html_e( 'OpenAI', 'clearpost-simple-ai-auto-post' ); ?></option>
-									<option value="anthropic" <?php selected( $current_provider, 'anthropic' ); ?>><?php esc_html_e( 'Anthropic', 'clearpost-simple-ai-auto-post' ); ?></option>
-									<option value="gemini" <?php selected( $current_provider, 'gemini' ); ?>><?php esc_html_e( 'Gemini', 'clearpost-simple-ai-auto-post' ); ?></option>
-								</select>
-							</div>
-							<div class="col col-6">
+	<div class="cp-worktab saiap-write" style="grid-template-columns:1fr 300px">
+		<div class="cp-set">
+			<?php if ( ! $can_generate ) : ?>
+				<div class="cp-grp" data-cp="group">
+					<div class="cp-grp__h" data-cp="group.h">
+						<h3><?php esc_html_e( 'Generate cannot run yet.', 'clearpost-simple-ai-auto-post' ); ?></h3>
+						<p><?php esc_html_e( 'Writing a post needs either a ClearPost subscription or your own AI provider API key. This site has neither, so the button below is switched off.', 'clearpost-simple-ai-auto-post' ); ?></p>
+					</div>
+					<div class="saiap-write__foot">
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=premium' ) ); ?>" class="cp-btn cp-btn--primary" data-cp="btn" data-cp-state="primary">
+							<?php esc_html_e( 'See ClearPost Premium', 'clearpost-simple-ai-auto-post' ); ?>
+						</a>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=ai-settings' ) ); ?>" class="cp-btn" data-cp="btn">
+							<?php esc_html_e( 'Add my own API key', 'clearpost-simple-ai-auto-post' ); ?>
+						</a>
+					</div>
+				</div>
+			<?php endif; ?>
+
+			<?php
+			// Show Post Map CTA for licensed users with no post maps
+			if ( function_exists( 'saiap_render_post_map_cta' ) ) {
+				saiap_render_post_map_cta( 'generate' );
+			}
+			?>
+
+			<form id="saiap-generate-form" class="cp-grp" method="post" data-cp="group">
+				<?php saiap_render_nonce_field(); ?>
+				<div class="cp-grp__h" data-cp="group.h">
+					<h3><?php esc_html_e( 'Write a post', 'clearpost-simple-ai-auto-post' ); ?></h3>
+					<p>
+						<?php esc_html_e( 'Describe what you want the AI to write about.', 'clearpost-simple-ai-auto-post' ); ?>
+						<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=calendar' ) ); ?>" class="cp-btn cp-btn--link" data-cp="btn" data-cp-state="link" style="font-size:12.5px">
+							<?php esc_html_e( 'View your SEO content calendar on the Calendar tab', 'clearpost-simple-ai-auto-post' ); ?>
+						</a>
+					</p>
+				</div>
+				<div class="saiap-write__prompt">
+					<textarea name="saiap_ai_prompt" id="saiap-prompt" rows="5" aria-label="<?php esc_attr_e( 'Prompt', 'clearpost-simple-ai-auto-post' ); ?>" placeholder="<?php echo esc_attr( saiap_prompt_placeholder() ); ?>"><?php echo esc_textarea( saiap_saved_prompt() ); ?></textarea>
+				</div>
+
+				<div class="cp-rule" data-cp="rule"<?php echo $show_models ? '' : ' hidden'; ?>>
+					<div class="cp-rule__t" data-cp="rule.t"><label for="saiap-provider"><?php esc_html_e( 'Which model writes', 'clearpost-simple-ai-auto-post' ); ?></label></div>
+					<div class="saiap-write__models">
+						<select name="saiap_default_provider" id="saiap-provider" aria-label="<?php esc_attr_e( 'AI provider', 'clearpost-simple-ai-auto-post' ); ?>">
+							<option value="openai" <?php selected( $current_provider, 'openai' ); ?>><?php esc_html_e( 'OpenAI', 'clearpost-simple-ai-auto-post' ); ?></option>
+							<option value="anthropic" <?php selected( $current_provider, 'anthropic' ); ?>><?php esc_html_e( 'Anthropic', 'clearpost-simple-ai-auto-post' ); ?></option>
+							<option value="gemini" <?php selected( $current_provider, 'gemini' ); ?>><?php esc_html_e( 'Gemini', 'clearpost-simple-ai-auto-post' ); ?></option>
+						</select>
+						<div>
 								<div class="openai-settings" <?php echo ( $current_provider !== 'openai' ) ? 'style="display:none;"' : ''; ?>>
-									<label for="saiap-model" class="body-text"><?php esc_html_e( 'OpenAI Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
+									<label for="saiap-model" class="screen-reader-text"><?php esc_html_e( 'OpenAI Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
 									<select name="saiap_openai_model" id="saiap-model" class="regular-text">
 										<?php
 										if ( ! array_key_exists( $current_openai_model, $models['openai'] ) ) {
-											$current_openai_model = 'gpt-5.4';
+											$current_openai_model = saiap_first_model_in_list( $models['openai'] );
 										}
 										foreach ( $models['openai'] as $model_id => $model_name ) :
 											?>
@@ -482,11 +620,11 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 									</select>
 								</div>
 								<div class="anthropic-settings" <?php echo ( $current_provider !== 'anthropic' ) ? 'style="display:none;"' : ''; ?>>
-									<label for="saiap-anthropic-model" class="body-text"><?php esc_html_e( 'Anthropic Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
+									<label for="saiap-anthropic-model" class="screen-reader-text"><?php esc_html_e( 'Anthropic Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
 									<select name="saiap_anthropic_model" id="saiap-anthropic-model" class="regular-text">
 										<?php
 										if ( ! array_key_exists( $current_anthropic_model, $models['anthropic'] ) ) {
-											$current_anthropic_model = 'claude-opus-4-5';
+											$current_anthropic_model = saiap_first_model_in_list( $models['anthropic'] );
 										}
 										foreach ( $models['anthropic'] as $model_id => $model_name ) :
 											?>
@@ -500,12 +638,12 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 									</select>
 								</div>
 								<div class="gemini-settings" <?php echo ( $current_provider !== 'gemini' ) ? 'style="display:none;"' : ''; ?>>
-									<label for="saiap-gemini-model" class="body-text"><?php esc_html_e( 'Gemini Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
+									<label for="saiap-gemini-model" class="screen-reader-text"><?php esc_html_e( 'Gemini Model:', 'clearpost-simple-ai-auto-post' ); ?></label>
 									<select name="saiap_gemini_model" id="saiap-gemini-model" class="regular-text">
 										<?php
-										$current_gemini_model = get_option( 'saiap_gemini_model', 'gemini-3-pro-preview' );
+										$current_gemini_model = get_option( 'saiap_gemini_model', saiap_default_model_for_provider( 'gemini' ) );
 										if ( ! array_key_exists( $current_gemini_model, $models['gemini'] ) ) {
-											$current_gemini_model = 'gemini-3-pro-preview';
+											$current_gemini_model = saiap_first_model_in_list( $models['gemini'] );
 										}
 										foreach ( $models['gemini'] as $model_id => $model_name ) :
 											?>
@@ -518,31 +656,34 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 										<?php endforeach; ?>
 									</select>
 								</div>
-							</div>
 						</div>
+					</div>
+				</div>
 
-						<div class="spacing-16-row">
-							<label for="saiap-type-key" class="body-text"><?php esc_html_e( 'Post Type Example:', 'clearpost-simple-ai-auto-post' ); ?></label>
-							<select name="type_key" id="saiap-type-key" class="regular-text">
-								<option value=""><?php esc_html_e( 'Auto-infer', 'clearpost-simple-ai-auto-post' ); ?></option>
-							</select>
-							<p class="small-text"><?php esc_html_e( 'Choose a post type map to guide structure and style, or leave as Auto-infer.', 'clearpost-simple-ai-auto-post' ); ?></p>
-						</div>
-						
-						<div class="row spacing-16-row">
-							<div class="col col-4">
-								<label for="saiap-post-type" class="body-text"><?php esc_html_e( 'Post Type:', 'clearpost-simple-ai-auto-post' ); ?></label>
-								<select name="post_type" id="saiap-post-type" class="regular-text">
+				<div class="cp-rule" data-cp="rule">
+					<div class="cp-rule__t" data-cp="rule.t">
+						<label for="saiap-type-key"><?php esc_html_e( 'Post type example', 'clearpost-simple-ai-auto-post' ); ?></label>
+						<small><?php esc_html_e( 'Choose a post type map to guide structure and style, or leave as Auto-infer.', 'clearpost-simple-ai-auto-post' ); ?></small>
+					</div>
+					<select name="type_key" id="saiap-type-key">
+						<option value=""><?php esc_html_e( 'Auto-infer', 'clearpost-simple-ai-auto-post' ); ?></option>
+					</select>
+				</div>
+
+				<div class="cp-rule" data-cp="rule">
+					<div class="cp-rule__t" data-cp="rule.t"><label for="saiap-post-type"><?php esc_html_e( 'Post type', 'clearpost-simple-ai-auto-post' ); ?></label></div>
+					<select name="post_type" id="saiap-post-type">
 									<?php foreach ( $post_types as $post_type ) : ?>
 										<option value="<?php echo esc_attr( $post_type->name ); ?>" <?php selected( $current_post_type, $post_type->name ); ?>>
 											<?php echo esc_html( $post_type->labels->singular_name ); ?>
 										</option>
 									<?php endforeach; ?>
-								</select>
-							</div>
-							<div class="col col-4">
-								<label for="saiap-post-author" class="body-text"><?php esc_html_e( 'Author:', 'clearpost-simple-ai-auto-post' ); ?></label>
-								<select name="post_author" id="saiap-post-author" class="regular-text">
+					</select>
+				</div>
+
+				<div class="cp-rule" data-cp="rule">
+					<div class="cp-rule__t" data-cp="rule.t"><label for="saiap-post-author"><?php esc_html_e( 'Author', 'clearpost-simple-ai-auto-post' ); ?></label></div>
+					<select name="post_author" id="saiap-post-author">
 									<?php
 									$authors        = get_users( array( 'capability' => 'publish_posts' ) );
 									$current_author = get_option( 'saiap_post_author', get_current_user_id() );
@@ -552,11 +693,15 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 											<?php echo esc_html( $author->display_name ); ?>
 										</option>
 									<?php endforeach; ?>
-								</select>
-							</div>
-							<div class="col col-4">
-								<label for="saiap_link_field_name" class="body-text"><?php esc_html_e( 'Link Field:', 'clearpost-simple-ai-auto-post' ); ?></label>
-								<select name="saiap_link_field_name" id="saiap_link_field_name" class="regular-text">
+					</select>
+				</div>
+
+				<div class="cp-rule" data-cp="rule">
+					<div class="cp-rule__t" data-cp="rule.t">
+						<label for="saiap_link_field_name"><?php esc_html_e( 'Link field', 'clearpost-simple-ai-auto-post' ); ?></label>
+						<small><?php esc_html_e( 'Select which field to put the AI-selected link into.', 'clearpost-simple-ai-auto-post' ); ?></small>
+					</div>
+					<select name="saiap_link_field_name" id="saiap_link_field_name">
 									<option value=""><?php esc_html_e( 'Select a field', 'clearpost-simple-ai-auto-post' ); ?></option>
 									<?php
 									$current_link_field = get_option( 'saiap_link_field_name', '' );
@@ -582,68 +727,51 @@ function saiap_render_generate_tab( $post_types, $models, $current_post_type, $c
 										}
 									}
 									?>
-								</select>
-								<p class="small-text"><?php esc_html_e( 'Select which field to put the AI-selected link into.', 'clearpost-simple-ai-auto-post' ); ?></p>
-							</div>
-						</div>
+					</select>
+				</div>
 
-						<div class="spacing-24 text-align-center display-grid" style="gap: 12px;">
-							<button type="submit" id="saiap-generate-button" class="primary-button">
-								<?php esc_html_e( 'Generate Post', 'clearpost-simple-ai-auto-post' ); ?>
-							</button>
-							<button type="button" id="saiap-save-defaults" class="secondary-button">
-								<?php esc_html_e( 'Save as defaults', 'clearpost-simple-ai-auto-post' ); ?>
-							</button>
-						</div>
-					</form>
+				<div class="saiap-write__foot">
+					<button type="submit" id="saiap-generate-button" class="cp-btn cp-btn--primary" data-cp="btn" data-cp-state="primary" <?php disabled( ! $can_generate ); ?>>
+						<?php esc_html_e( 'Generate Post', 'clearpost-simple-ai-auto-post' ); ?>
+					</button>
+					<button type="button" id="saiap-save-defaults" class="cp-btn" data-cp="btn">
+						<?php esc_html_e( 'Save as defaults', 'clearpost-simple-ai-auto-post' ); ?>
+					</button>
+				</div>
 
-					<?php
-					// Show Post Map CTA for licensed users with no post maps
-					if ( function_exists( 'saiap_render_post_map_cta' ) ) {
-						saiap_render_post_map_cta( 'generate' );
-					}
-					?>
-					
-					<!-- Loader -->
-					<div id="saiap-loader" class="spacing-24">
-						<div class="spinner"></div>
-						<div class="loader-content">
-							<p class="body-text"><?php esc_html_e( 'Generating content...', 'clearpost-simple-ai-auto-post' ); ?></p>
-							<p class="small-text"><?php esc_html_e( 'This may take a minute or two depending on the complexity of your prompt.', 'clearpost-simple-ai-auto-post' ); ?></p>
-						</div>
+				<!-- Loader: what the writer is doing now, and for how long (N29). -->
+				<div id="saiap-loader" class="saiap-write__loader" role="status" aria-live="polite">
+					<span class="cp-spin"></span>
+					<div class="loader-content">
+						<p class="saiap-write__phase"><?php esc_html_e( 'Generating content...', 'clearpost-simple-ai-auto-post' ); ?></p>
+						<p class="saiap-write__sub"><?php esc_html_e( 'This may take a minute or two depending on the complexity of your prompt.', 'clearpost-simple-ai-auto-post' ); ?></p>
 					</div>
+				</div>
+			</form>
 
-					<?php
-						// Show a small Premium CTA when no license and no API keys are configured
-						$openai_key    = get_option( 'saiap_openai_api_key', '' );
-						$anthropic_key = get_option( 'saiap_anthropic_api_key', '' );
-						$gemini_key    = get_option( 'saiap_gemini_api_key', '' );
-						if ( empty( $license_key ) && empty( $openai_key ) && empty( $anthropic_key ) && empty( $gemini_key ) ) :
-					?>
-					<div id="saiap-generate-cta" class="spacing-8-row" style="display: none;">
-						<div class="notice notice-info inline">
-							<p class="small-text" style="margin: 8px 0;">
-								<?php esc_html_e( 'Grow organic traffic on autopilot while you sleep - with ClearPost Premium.', 'clearpost-simple-ai-auto-post' ); ?>
-								<a href="https://clearpostplugin.com/" target="_blank"><?php esc_html_e( 'Generate traffic on autopilot', 'clearpost-simple-ai-auto-post' ); ?></a>
-							</p>
-							<p style="margin: 8px 0;">
-								<button type="button" class="button-secondary" id="saiap-generate-cta-dismiss"><?php esc_html_e( 'Dismiss', 'clearpost-simple-ai-auto-post' ); ?></button>
-							</p>
-						</div>
-					</div>
-					<?php endif; ?>
+			<?php
+				// Show a small Premium CTA when no license and no API keys are configured
+				$openai_key    = get_option( 'saiap_openai_api_key', '' );
+				$anthropic_key = get_option( 'saiap_anthropic_api_key', '' );
+				$gemini_key    = get_option( 'saiap_gemini_api_key', '' );
+				if ( empty( $license_key ) && empty( $openai_key ) && empty( $anthropic_key ) && empty( $gemini_key ) ) :
+			?>
+			<div id="saiap-generate-cta" class="cp-grp" style="display: none;">
+				<div class="cp-conn" style="border-top:0">
+					<span>
+						<?php esc_html_e( 'Grow organic traffic on autopilot while you sleep - with ClearPost Premium.', 'clearpost-simple-ai-auto-post' ); ?>
+						<a href="https://clearpostplugin.com/" target="_blank"><?php esc_html_e( 'Generate traffic on autopilot', 'clearpost-simple-ai-auto-post' ); ?></a>
+					</span>
+					<button type="button" class="cp-btn" id="saiap-generate-cta-dismiss"><?php esc_html_e( 'Dismiss', 'clearpost-simple-ai-auto-post' ); ?></button>
 				</div>
 			</div>
-			
-			<div class="col col-4">
-				<div class="card">
-					<h2 class="spacing-16-row"><?php esc_html_e( 'History', 'clearpost-simple-ai-auto-post' ); ?></h2>
-					<?php saiap_render_prompt_history(); ?>
-				</div>
-			</div>
+			<?php endif; ?>
 		</div>
-		
-		
+
+		<div class="cp-grp saiap-write__side" data-cp="group">
+			<div class="cp-grp__h" data-cp="group.h"><h3><?php esc_html_e( 'History', 'clearpost-simple-ai-auto-post' ); ?></h3></div>
+			<div class="saiap-write__history"><?php saiap_render_prompt_history(); ?></div>
+		</div>
 	</div>
 	<?php
 }
@@ -710,6 +838,42 @@ Link Title: [Your generated link title here, MUST be different from the title of
 }
 
 /**
+ * N54: the topic every install used to ship as its prompt. A saved copy of it is not the owner's prompt.
+ */
+const SAIAP_OLD_DEFAULT_PROMPT = 'Generate a new blog post about the benefits of using AI in daily life.';
+
+/**
+ * The owner's saved prompt for Write a post; empty when none, or when it is the old shipped default.
+ *
+ * @return string
+ */
+function saiap_saved_prompt() {
+	$prompt = (string) get_option( 'saiap_ai_prompt', '' );
+	return SAIAP_OLD_DEFAULT_PROMPT === trim( $prompt ) ? '' : $prompt;
+}
+
+/**
+ * The Write a post box's placeholder: a topic from the site's own profile when the plugin has one, else a plain question.
+ *
+ * @return string
+ */
+function saiap_prompt_placeholder() {
+	$context = get_option( 'saiap_context_cache', null );
+	$topics  = is_array( $context ) && isset( $context['topics'] ) ? $context['topics'] : array();
+	if ( is_string( $topics ) ) {
+		$topics = explode( "\n", $topics );
+	}
+	foreach ( (array) $topics as $topic ) {
+		$topic = is_scalar( $topic ) ? trim( wp_strip_all_tags( (string) $topic ) ) : '';
+		if ( '' !== $topic ) {
+			/* translators: %s: a topic from the site's own profile. */
+			return sprintf( __( 'What should this post be about? For example: %s', 'clearpost-simple-ai-auto-post' ), $topic );
+		}
+	}
+	return __( 'What should this post be about?', 'clearpost-simple-ai-auto-post' );
+}
+
+/**
  * Save settings and generate a new post
  */
 function saiap_save_settings_and_generate_post() {
@@ -724,9 +888,12 @@ function saiap_save_settings_and_generate_post() {
 			throw new Exception( __( 'Invalid nonce verification', 'clearpost-simple-ai-auto-post' ) );
 		}
 
+		// J29: with no model posted, the provider's default from the central list.
+		$fallback_model = saiap_default_model_for_provider( isset( $_POST['provider'] ) ? sanitize_key( wp_unslash( $_POST['provider'] ) ) : 'openai' );
+
 		// Get and sanitize form data for settings updates
 		update_option( 'saiap_ai_prompt', isset( $_POST['prompt'] ) ? sanitize_textarea_field( wp_unslash( $_POST['prompt'] ) ) : '' );
-		update_option( 'saiap_model', isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : 'gpt-5.4' );
+		update_option( 'saiap_model', isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : $fallback_model );
 		update_option( 'saiap_default_provider', isset( $_POST['saiap_default_provider'] ) ? sanitize_text_field( wp_unslash( $_POST['saiap_default_provider'] ) ) : 'openai' );
 		update_option( 'saiap_post_type', isset( $_POST['post_type'] ) ? sanitize_text_field( wp_unslash( $_POST['post_type'] ) ) : 'post' );
 		if ( isset( $_POST['saiap_link_field_name'] ) ) {
@@ -741,7 +908,7 @@ function saiap_save_settings_and_generate_post() {
         
 		$provider = isset( $_POST['provider'] ) ? sanitize_text_field( wp_unslash( $_POST['provider'] ) ) : get_option('saiap_default_provider', 'openai');
 		
-		$model = isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : 'gpt-5.4';
+		$model = isset( $_POST['model'] ) ? sanitize_text_field( wp_unslash( $_POST['model'] ) ) : $fallback_model;
 
 		$custom_fields = array();
 		if ( isset( $_POST['custom_fields'] ) && is_array( $_POST['custom_fields'] ) ) {
@@ -761,6 +928,8 @@ function saiap_save_settings_and_generate_post() {
 			'title'         => isset( $_POST['title'] ) ? sanitize_text_field( wp_unslash( $_POST['title'] ) ) : '',
 			'custom_fields' => $custom_fields,
 			'type_key'      => $type_key,
+			// N29: a backend that supports it answers with a job to poll, never a request held open for minutes.
+			'respond'       => 'job',
 		);
 
 		// Call the orchestrator
@@ -768,7 +937,13 @@ function saiap_save_settings_and_generate_post() {
 
 		// Check if the result is a WP_Error
 		if ( is_wp_error( $result ) ) {
-			wp_send_json_error( array( 'message' => $result->get_error_message() ) );
+			$data = $result->get_error_data();
+			wp_send_json_error(
+				array(
+					'message' => $result->get_error_message(),
+					'upgrade' => is_array( $data ) && isset( $data['upgrade'] ) ? $data['upgrade'] : null,
+				)
+			);
 		}
 
 		// Return success response
@@ -779,6 +954,75 @@ function saiap_save_settings_and_generate_post() {
 	}
 }
 add_action( 'wp_ajax_saiap_generate_post', 'saiap_save_settings_and_generate_post' );
+
+/**
+ * Where a Write a post job stands (N29). While it runs: `job_id` and `state` (the page words it). Once the backend's
+ * job completed, which it does only after every claim was checked: the post is created here and the same payload as
+ * the old synchronous answer is returned. A held post or a failure: the backend's own calm words, and no post.
+ */
+function saiap_ajax_generate_post_status() {
+	check_ajax_referer( 'saiap_form_action', 'nonce' );
+	if ( ! current_user_can( 'edit_posts' ) ) {
+		wp_send_json_error( array( 'message' => __( 'You do not have sufficient permissions to perform this action.', 'clearpost-simple-ai-auto-post' ) ) );
+	}
+	$job_id = isset( $_POST['job_id'] ) ? sanitize_text_field( wp_unslash( $_POST['job_id'] ) ) : '';
+	$key    = saiap_write_job_key( $job_id );
+	$args   = '' === $job_id ? false : get_transient( $key );
+	$lost   = __( 'ClearPost lost track of this post while it was being written, so nothing was added to your site. Please generate it again.', 'clearpost-simple-ai-auto-post' );
+	if ( '' === $job_id ) {
+		wp_send_json_error( array( 'message' => $lost ) );
+	}
+	if ( ! is_array( $args ) ) {
+		// The job's record is gone: another tab following it took it. That tab's post is shown here too, or its failure.
+		// Otherwise this tab keeps asking, and the page's 20-minute limit ends a job that was truly lost, so no read
+		// order can say "lost" while the post is being made.
+		$done = get_transient( $key . '_done' );
+		if ( is_array( $done ) ) {
+			wp_send_json_success( $done );
+		}
+		if ( is_string( $done ) && '' !== $done ) {
+			wp_send_json_error( array( 'message' => $done ) );
+		}
+		wp_send_json_success( array( 'job_id' => $job_id, 'state' => 'unreachable' ) );
+	}
+
+	$response = wp_remote_get( SAIAP_PREMIUM_API_URL . '/api/generate/job/' . rawurlencode( $job_id ), array( 'timeout' => 15 ) );
+	if ( is_wp_error( $response ) || wp_remote_retrieve_response_code( $response ) >= 500 ) {
+		// A blip on the way to ClearPost: the job carries on there, so the page asks again.
+		wp_send_json_success( array( 'job_id' => $job_id, 'state' => 'unreachable' ) );
+	}
+	$data = json_decode( wp_remote_retrieve_body( $response ), true );
+	// A job that ended without a post: its words go in _done before the record goes, so another tab on the same job
+	// (or this one, if this answer is lost) says the same at once instead of waiting out the page's 20-minute limit.
+	$failed = __( 'The post could not be written. Nothing was added to your site. Please try again.', 'clearpost-simple-ai-auto-post' );
+	if ( 404 === (int) wp_remote_retrieve_response_code( $response ) || ! is_array( $data ) ) {
+		set_transient( $key . '_done', $lost, 20 * MINUTE_IN_SECONDS );
+		delete_transient( $key );
+		wp_send_json_error( array( 'message' => $lost ) );
+	}
+
+	$state = isset( $data['state'] ) ? (string) $data['state'] : '';
+	if ( 'error' === $state ) {
+		$message = ! empty( $data['error'] ) ? (string) $data['error'] : $failed;
+		set_transient( $key . '_done', $message, 20 * MINUTE_IN_SECONDS );
+		delete_transient( $key );
+		wp_send_json_error( array( 'message' => $message ) );
+	}
+	if ( 'completed' === $state && ! empty( $data['result']['content'] ) ) {
+		// Two tabs can follow the same job and both get here. Deleting the job's record is the claim: the database
+		// (or object cache) removes it for one request only, so only that request creates the post. The other keeps
+		// asking and is answered from the _done record, which only the claiming request writes.
+		if ( ! delete_transient( $key ) ) {
+			wp_send_json_success( array( 'job_id' => $job_id, 'state' => 'unreachable' ) );
+		}
+		$created = saiap_finish_post_creation( $args, $data['result'] );
+		set_transient( $key . '_done', is_array( $created ) ? $created : $failed, 20 * MINUTE_IN_SECONDS );
+		wp_send_json_success( $created );
+	}
+
+	wp_send_json_success( array( 'job_id' => $job_id, 'state' => $state ) );
+}
+add_action( 'wp_ajax_saiap_generate_post_status', 'saiap_ajax_generate_post_status' );
 
 /**
  * Extracts the title from the AI response.

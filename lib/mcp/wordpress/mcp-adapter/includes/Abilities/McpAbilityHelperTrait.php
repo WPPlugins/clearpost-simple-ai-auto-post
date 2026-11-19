@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Abilities;
+namespace WP\MCP\Abilities; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 use WP_Error;
 
@@ -29,7 +29,7 @@ trait McpAbilityHelperTrait {
 	 * @return bool|\WP_Error True if publicly exposed, WP_Error if not.
 	 */
 	protected static function check_ability_mcp_exposure( string $ability_name ) {
-		$ability = wp_get_ability( $ability_name );
+		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $ability_name ) : null;
 
 		if ( ! $ability ) {
 			return new WP_Error( 'ability_not_found', "Ability '{$ability_name}' not found" );

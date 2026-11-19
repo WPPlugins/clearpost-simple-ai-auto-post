@@ -2,7 +2,8 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Common;
+namespace WP\McpSchema\Common; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
+// phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Bundled php-mcp-schema: its exception text becomes plain-text MCP JSON-RPC error messages, never HTML, so it stays unescaped.
 
 /**
  * Base class for PHP 7.4 enum emulation.

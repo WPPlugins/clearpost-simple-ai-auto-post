@@ -1,8 +1,9 @@
 <?php
 /**
- * Review Prompt — Two-Step Sentiment Gate + Persistent Nudge
+ * Review Prompt: Two-Step Sentiment Gate + Persistent Nudge
  *
- * Asks users if they're enjoying ClearPost after their 5th published post.
+ * Asks users if they're enjoying ClearPost after their first post published
+ * during the current trial or subscription (saiap_review_period_start()).
  * Happy users are routed to WordPress.org review page; unhappy users get
  * a feedback form that emails the founder.
  *
@@ -28,19 +29,96 @@ define( 'SAIAP_REVIEW_URL', 'https://wordpress.org/support/plugin/clearpost-simp
 define( 'SAIAP_REVIEW_PROMPT_THRESHOLD', 1 );
 
 /**
- * Get count of published ClearPost-generated posts.
+ * How long access may lapse (trial ended, license not confirmed) before a return counts as a new period.
+ * A trial that converts within this window keeps its count; a winback after it starts from zero.
+ */
+define( 'SAIAP_REVIEW_LAPSE_GRACE', 30 * DAY_IN_SECONDS );
+
+/**
+ * Whether the site has ClearPost right now: an active trial, or a license that is not flagged invalid
+ * and not a copy of another site (agent-saved-copy.php).
+ *
+ * @return bool
+ */
+function saiap_review_has_access() {
+	$scenario = function_exists( 'saiap_get_user_scenario' ) ? saiap_get_user_scenario() : '';
+	if ( 'active_trial' === $scenario ) {
+		return saiap_is_trial_active();
+	}
+	if ( 'paid' === $scenario ) {
+		return ! get_option( 'saiap_license_invalid', false ) && ! is_array( get_option( 'saiap_agent_site_copy', null ) );
+	}
+	return false;
+}
+
+/**
+ * When the current trial or subscription began on this install (Unix time), or 0 with no access.
+ *
+ * Every review ask counts only ClearPost posts published at or after this moment, so posts from an
+ * earlier trial, subscription or install never unlock one. The anchor is stamped the first time the
+ * site is seen with access, cleared on activation and uninstall, and restarted when access returns
+ * after a lapse longer than SAIAP_REVIEW_LAPSE_GRACE. A trial that converts to paid keeps it.
+ *
+ * @return int
+ */
+function saiap_review_period_start() {
+	$start = (int) get_option( 'saiap_review_period_start', 0 );
+
+	if ( ! saiap_review_has_access() ) {
+		if ( $start && ! get_option( 'saiap_review_lapsed_at' ) ) {
+			// An expired trial lapsed when it ended, even if nobody opened wp-admin since.
+			$lapsed  = time();
+			$expires = strtotime( (string) get_option( 'saiap_trial_expires_at', '' ) );
+			if ( 'expired' === get_option( 'saiap_trial_status', 'none' ) && $expires && $expires < $lapsed ) {
+				$lapsed = $expires;
+			}
+			update_option( 'saiap_review_lapsed_at', $lapsed, false );
+		}
+		return 0;
+	}
+
+	$lapsed = (int) get_option( 'saiap_review_lapsed_at', 0 );
+	if ( $lapsed ) {
+		delete_option( 'saiap_review_lapsed_at' );
+		if ( time() - $lapsed > SAIAP_REVIEW_LAPSE_GRACE ) {
+			$start = 0;
+		}
+	}
+
+	if ( ! $start ) {
+		$start = time();
+		update_option( 'saiap_review_period_start', $start, false );
+	}
+
+	return $start;
+}
+
+/**
+ * Count of ClearPost-generated posts published during the current trial or subscription.
+ *
+ * Zero with no access. Older marked posts (an earlier trial, a reinstall) are not counted.
  *
  * @return int
  */
 function saiap_get_published_generated_count() {
+	$start = saiap_review_period_start();
+	if ( ! $start ) {
+		return 0;
+	}
+
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- one COUNT with a join and a date bound that WP_Query cannot express without loading every id; the count must be current.
 	return (int) $wpdb->get_var(
-		"SELECT COUNT(*) FROM {$wpdb->posts} p
-		 INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
-		 WHERE p.post_type = 'post'
-		   AND p.post_status = 'publish'
-		   AND pm.meta_key = '_saiap_generated'
-		   AND pm.meta_value = '1'"
+		$wpdb->prepare(
+			"SELECT COUNT(*) FROM {$wpdb->posts} p
+			 INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
+			 WHERE p.post_type = 'post'
+			   AND p.post_status = 'publish'
+			   AND pm.meta_key = '_saiap_generated'
+			   AND pm.meta_value = '1'
+			   AND p.post_date_gmt >= %s",
+			gmdate( 'Y-m-d H:i:s', $start )
+		)
 	);
 }
 
@@ -58,18 +136,18 @@ function saiap_should_show_review_modal() {
 	$user_id = get_current_user_id();
 	$status  = get_user_meta( $user_id, 'saiap_review_prompt_status', true );
 
-	// Terminal states — never show modal again.
+	// Terminal states: never show modal again.
 	if ( in_array( $status, array( 'clicked_review', 'dismissed_permanent', 'sent_feedback' ), true ) ) {
 		return false;
 	}
 
-	// Temp dismissed — check if 30 days have passed for one re-show.
+	// Temp dismissed: check if 30 days have passed for one re-show.
 	if ( 'dismissed_temp' === $status ) {
 		$dismissed_at = (int) get_user_meta( $user_id, 'saiap_review_prompt_dismissed_at', true );
 		if ( ( time() - $dismissed_at ) < 30 * DAY_IN_SECONDS ) {
 			return false;
 		}
-		// 30 days passed — show one more time, then it becomes permanent on next temp dismiss.
+		// 30 days passed: show one more time, then it becomes permanent on next temp dismiss.
 		$reshown = get_user_meta( $user_id, 'saiap_review_prompt_reshown', true );
 		if ( $reshown ) {
 			return false; // Already re-shown once after temp dismiss.
@@ -115,7 +193,7 @@ function saiap_render_review_nudge() {
 		<?php
 		printf(
 			/* translators: %s: link to WordPress.org review page */
-			esc_html__( 'Enjoying ClearPost? %s — it takes 30 seconds and helps us grow.', 'clearpost-simple-ai-auto-post' ),
+			esc_html__( 'Enjoying ClearPost? %s. It takes 30 seconds and helps us grow.', 'clearpost-simple-ai-auto-post' ),
 			'<a href="' . esc_url( SAIAP_REVIEW_URL ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Leave a review on WordPress.org', 'clearpost-simple-ai-auto-post' ) . '</a>'
 		);
 		?>
@@ -358,12 +436,12 @@ function saiap_should_show_review_notice() {
 	$user_id = get_current_user_id();
 	$status  = get_user_meta( $user_id, 'saiap_review_prompt_status', true );
 
-	// Terminal states — never show again.
+	// Terminal states: never show again.
 	if ( in_array( $status, array( 'clicked_review', 'dismissed_permanent', 'sent_feedback' ), true ) ) {
 		return false;
 	}
 
-	// Snoozed — wait 30 days before showing again.
+	// Snoozed: wait 30 days before showing again.
 	if ( 'dismissed_temp' === $status ) {
 		$dismissed_at = (int) get_user_meta( $user_id, 'saiap_review_prompt_dismissed_at', true );
 		if ( ( time() - $dismissed_at ) < 30 * DAY_IN_SECONDS ) {

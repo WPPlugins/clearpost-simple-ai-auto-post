@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Infrastructure\Observability\Contracts;
+namespace WP\MCP\Infrastructure\Observability\Contracts; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 /**
  * Interface for handling MCP observability metrics and tracking.

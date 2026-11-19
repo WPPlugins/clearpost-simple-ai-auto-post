@@ -33,15 +33,24 @@ function saiap_enqueue_admin_notice_script() {
 }
 
 /**
+ * Whether the site owner allowed usage tracking. Default: no.
+ *
+ * @return bool
+ */
+function saiap_has_tracking_consent() {
+	return get_option( 'saiap_tracking_consent' ) === 'yes';
+}
+
+/**
  * Track analytics events via premium service proxy
  */
 function saiap_track_event( $event_name, $event_params = array() ) {
 	// Default to NO tracking unless explicitly consented
-	if ( get_option( 'saiap_tracking_consent' ) !== 'yes' ) {
+	if ( ! saiap_has_tracking_consent() ) {
 		return;
 	}
 
-	$premium_service_url = 'https://saiap.gopurposego.com/api/analytics/track';
+	$premium_service_url = SAIAP_PREMIUM_API_URL . '/api/analytics/track';
 
 	$license_key = get_option( 'saiap_license_key', '' );
 
@@ -73,6 +82,120 @@ function saiap_track_event( $event_name, $event_params = array() ) {
 		)
 	);
 }
+
+/**
+ * Record a launch funnel event in ClearPost's own funnel_events table.
+ *
+ * Not GA4: this goes only to the ClearPost service the trial already runs on,
+ * keyed by the licence, the same way the backend records setup steps. Sent
+ * only with tracking consent, like saiap_track_event. It is non-blocking, so
+ * nothing the customer does waits on it, and a failure is silent.
+ *
+ * The backend accepts only `upgrade_cta_click` and `dashboard_visit`
+ * (POST /api/funnel/event) and rebuilds the fields from an allowlist.
+ *
+ * @param string $event_type Event name.
+ * @param array  $event_data Event fields.
+ */
+function saiap_log_funnel_event( $event_type, $event_data = array() ) {
+	if ( ! saiap_has_tracking_consent() ) {
+		return;
+	}
+	$license_key = get_option( 'saiap_license_key', '' );
+	if ( empty( $license_key ) ) {
+		$license_key = get_option( 'saiap_trial_license_key', '' );
+	}
+	if ( empty( $license_key ) || ! defined( 'SAIAP_PREMIUM_API_URL' ) ) {
+		return;
+	}
+
+	wp_remote_post(
+		SAIAP_PREMIUM_API_URL . '/api/funnel/event',
+		array(
+			'body'     => wp_json_encode(
+				array(
+					'domain'     => saiap_get_server_host(),
+					'event_type' => $event_type,
+					'event_data' => $event_data,
+				)
+			),
+			'headers'  => array(
+				'Content-Type'  => 'application/json',
+				'X-License-Key' => $license_key,
+			),
+			'timeout'  => 2,
+			'blocking' => false,
+		)
+	);
+}
+
+/**
+ * AJAX: an upgrade or subscribe control was clicked.
+ *
+ * Sent by navigator.sendBeacon from saiap_print_upgrade_click_script(), so the
+ * click itself never waits for this.
+ */
+function saiap_ajax_upgrade_cta_click() {
+	check_ajax_referer( 'saiap_upgrade_cta', 'nonce' );
+
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( array( 'message' => 'Unauthorized' ), 403 );
+	}
+
+	$surface = isset( $_POST['surface'] ) ? sanitize_key( wp_unslash( $_POST['surface'] ) ) : '';
+	if ( '' === $surface ) {
+		wp_send_json_error( array( 'message' => 'Missing surface' ), 400 );
+	}
+
+	saiap_log_funnel_event( 'upgrade_cta_click', array( 'surface' => $surface ) );
+	// Checkout is open in another tab: the next Dashboard load asks the backend
+	// straight away instead of waiting out the hourly sync, so a payment shows.
+	set_transient( 'saiap_checkout_opened', time(), DAY_IN_SECONDS );
+	wp_send_json_success( array( 'tracked' => true ) );
+}
+add_action( 'wp_ajax_saiap_upgrade_cta_click', 'saiap_ajax_upgrade_cta_click' );
+
+/**
+ * One delegated listener for every upgrade control in wp-admin.
+ *
+ * A control opts in with data-saiap-upgrade="<surface>". The link still opens
+ * checkout on its own; the beacon goes out beside it and is never awaited.
+ * JavaScript that opens checkout itself calls window.saiapUpgradeClick(surface).
+ */
+function saiap_print_upgrade_click_script() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	if ( empty( get_option( 'saiap_license_key', '' ) ) && empty( get_option( 'saiap_trial_license_key', '' ) ) ) {
+		return;
+	}
+	$config = array(
+		'url'   => admin_url( 'admin-ajax.php' ),
+		'nonce' => wp_create_nonce( 'saiap_upgrade_cta' ),
+	);
+	?>
+	<script>
+	(function () {
+		var cfg = <?php echo wp_json_encode( $config ); ?>;
+		window.saiapUpgradeClick = function (surface) {
+			try {
+				var body = new FormData();
+				body.append('action', 'saiap_upgrade_cta_click');
+				body.append('nonce', cfg.nonce);
+				body.append('surface', surface || 'unknown');
+				if (navigator.sendBeacon && navigator.sendBeacon(cfg.url, body)) { return; }
+				fetch(cfg.url, { method: 'POST', body: body, credentials: 'same-origin', keepalive: true }).catch(function () {});
+			} catch (e) { /* tracking must never break the click */ }
+		};
+		document.addEventListener('click', function (e) {
+			var el = e.target && e.target.closest ? e.target.closest('[data-saiap-upgrade]') : null;
+			if (el) { window.saiapUpgradeClick(el.getAttribute('data-saiap-upgrade')); }
+		}, true);
+	})();
+	</script>
+	<?php
+}
+add_action( 'admin_footer', 'saiap_print_upgrade_click_script' );
 
 /**
  * Display admin notices for tracking consent.
@@ -234,6 +357,7 @@ function saiap_track_post_published( $new_status, $old_status, $post ) {
 
 	// Check if this post was AI-generated by looking for prompt history
 	global $wpdb;
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own prompt history table; no WordPress API reads it.
 	$prompt_exists = $wpdb->get_var(
 		$wpdb->prepare(
 			"SELECT COUNT(*) FROM {$wpdb->prefix}saiap_prompt_posts WHERE post_id = %d",
@@ -243,6 +367,7 @@ function saiap_track_post_published( $new_status, $old_status, $post ) {
 
 	if ( $prompt_exists ) {
 		// Get the prompt details for additional context
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- the plugin's own prompt history table; no WordPress API reads it.
 		$prompt_data = $wpdb->get_row(
 			$wpdb->prepare(
 				"SELECT p.model, p.created_at 
@@ -375,8 +500,8 @@ function saiap_render_privacy_settings() {
 	<div class="container">
 		<div class="col col-12">
 			<div class="card">
-				<h2 class="spacing-16-row"><?php esc_html_e( 'Privacy Settings', 'clearpost-simple-ai-auto-post' ); ?></h2>
-				<p class="body-text spacing-16-row">
+				<h2 class="spacing-16-row" data-cp="group.h"><?php esc_html_e( 'Privacy Settings', 'clearpost-simple-ai-auto-post' ); ?></h2>
+				<p class="body-text spacing-16-row" data-cp="settings.more">
 					<?php esc_html_e( 'Control how ClearPost Simple AI Auto Post collects anonymous usage data.', 'clearpost-simple-ai-auto-post' ); ?>
 				</p>
 				
@@ -384,16 +509,16 @@ function saiap_render_privacy_settings() {
 					<?php wp_nonce_field( 'saiap_save_privacy_action', 'saiap_privacy_nonce' ); ?>
 					
 					<div class="spacing-16-row">
-						<label class="body-text spacing-8-row"><?php esc_html_e( 'Usage Tracking:', 'clearpost-simple-ai-auto-post' ); ?></label>
+						<label class="body-text spacing-8-row" data-cp="rule.t"><?php esc_html_e( 'Usage Tracking:', 'clearpost-simple-ai-auto-post' ); ?></label>
 						<div class="saiap-radio-group spacing-8-row">
-							<label class="saiap-radio-option">
+							<label class="saiap-radio-option" data-cp="radio.opt" data-cp-state="<?php echo 'yes' === get_option( 'saiap_tracking_consent' ) ? 'on' : ''; ?>">
 								<input type="radio" 
 										name="saiap_tracking_consent" 
 										value="yes" 
 										<?php checked( get_option( 'saiap_tracking_consent' ), 'yes' ); ?>>
 								<span class="body-text"><?php esc_html_e( 'Allow anonymous usage tracking', 'clearpost-simple-ai-auto-post' ); ?></span>
 							</label>
-							<label class="saiap-radio-option">
+							<label class="saiap-radio-option" data-cp="radio.opt" data-cp-state="<?php echo 'no' === get_option( 'saiap_tracking_consent' ) ? 'on' : ''; ?>">
 								<input type="radio" 
 										name="saiap_tracking_consent" 
 										value="no" 
@@ -401,13 +526,13 @@ function saiap_render_privacy_settings() {
 								<span class="body-text"><?php esc_html_e( 'Do not track', 'clearpost-simple-ai-auto-post' ); ?></span>
 							</label>
 						</div>
-						<p class="small-text">
+						<p class="small-text" data-cp="tip">
 							<?php esc_html_e( 'We collect anonymous data about feature usage to improve the plugin. No personal information is ever collected. You can change this setting at any time.', 'clearpost-simple-ai-auto-post' ); ?>
 						</p>
 					</div>
 					
 					<div class="spacing-24 text-align-center">
-						<button type="button" id="saiap-save-privacy" class="primary-button" onclick="savePrivacySettings()">
+						<button type="button" id="saiap-save-privacy" class="primary-button" data-cp="btn" data-cp-state="primary" onclick="savePrivacySettings()">
 							<?php esc_html_e( 'Save Privacy Settings', 'clearpost-simple-ai-auto-post' ); ?>
 						</button>
 					</div>

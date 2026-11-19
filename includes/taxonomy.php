@@ -159,7 +159,7 @@ function saiap_apply_post_taxonomy( $post_id, $taxonomy_suggestions = array() ) 
 		$result = wp_set_post_terms( $post_id, $term_ids_to_apply, $tax_slug, true ); // Append terms
         if ( ! is_wp_error( $result ) ) {
 			$success_count += count( $term_ids_to_apply );
-			if ( $tax_slug === 'category' && ! empty( $term_ids_to_apply ) ) {
+			if ( $tax_slug === 'category' ) {
 				wp_remove_object_terms( $post_id, 1, 'category' );
 			}
 		} else {
@@ -296,6 +296,12 @@ function saiap_edit_post_taxonomy( $post_id ) {
 		return new WP_Error( 'no_taxonomies_found', 'No taxonomies are registered for this post type.' );
 	}
 
+	// The free path (her own AI key) never calls ClearPost: the site's existing categories and tags that the post
+	// names are applied, matched here in WordPress.
+	if ( saiap_is_free_path() ) {
+		return saiap_apply_post_taxonomy( $post_id, saiap_match_existing_terms( $post->post_title, $post_content, $available_taxonomies ) );
+	}
+
     
 
 	// Attempt to get taxonomy_settings from cached context or fetch fresh
@@ -309,7 +315,7 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	}
     if ( empty( $taxonomy_settings ) ) {
 		$context_response = wp_remote_post(
-			'https://saiap.gopurposego.com/api/context',
+			SAIAP_PREMIUM_API_URL . '/api/context',
 			array(
 				'headers' => array(
 					'Content-Type' => 'application/json',
@@ -346,7 +352,7 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	$payload['availableTaxonomies'] = $available_taxonomies;
 
 	$api_response = wp_remote_post(
-		'https://saiap.gopurposego.com/api/taxonomy/analyze',
+		SAIAP_PREMIUM_API_URL . '/api/taxonomy/analyze',
 		array(
 			'headers' => array(
 				'Content-Type' => 'application/json',
@@ -394,4 +400,65 @@ function saiap_edit_post_taxonomy( $post_id ) {
 	}
 
 	return true;
+}
+
+/**
+ * The site's existing terms a post names, for the free path (no request to ClearPost or any AI).
+ *
+ * A term counts when its name appears in the post as a whole word or phrase, case-insensitively; a hit in the title
+ * counts three times. A hierarchical taxonomy (categories) gets its best match, a flat one (tags) up to five. Post
+ * formats and the default category are never picked. No term is created.
+ *
+ * @param string $title                The post title.
+ * @param string $content              The post content.
+ * @param array  $available_taxonomies slug => array( 'hierarchical' => bool, 'existing_terms' => array( array( 'name', 'slug' ) ) ).
+ * @return array slug => array( array( 'name' => ..., 'slug' => ... ) ), the shape saiap_apply_post_taxonomy() takes.
+ */
+function saiap_match_existing_terms( $title, $content, $available_taxonomies ) {
+	$title    = saiap_strtolower( html_entity_decode( wp_strip_all_tags( (string) $title ), ENT_QUOTES, 'UTF-8' ) );
+	$body     = saiap_strtolower( html_entity_decode( wp_strip_all_tags( (string) $content ), ENT_QUOTES, 'UTF-8' ) );
+	$default  = get_term( (int) get_option( 'default_category', 1 ), 'category' );
+	$default  = $default instanceof WP_Term ? $default->slug : '';
+	$suggest  = array();
+
+	foreach ( $available_taxonomies as $slug => $tax ) {
+		if ( 'post_format' === $slug || empty( $tax['existing_terms'] ) ) {
+			continue;
+		}
+		$scores = array();
+		foreach ( $tax['existing_terms'] as $i => $term ) {
+			$name = saiap_strtolower( trim( html_entity_decode( (string) $term['name'], ENT_QUOTES, 'UTF-8' ) ) );
+			if ( mb_strlen( $name ) < 3 || ( 'category' === $slug && $term['slug'] === $default ) ) {
+				continue;
+			}
+			$pattern = '/(?<![\p{L}\p{N}])' . preg_quote( $name, '/' ) . '(?![\p{L}\p{N}])/u';
+			$score   = 3 * (int) preg_match_all( $pattern, $title ) + (int) preg_match_all( $pattern, $body );
+			if ( $score > 0 ) {
+				$scores[ $i ] = $score;
+			}
+		}
+		if ( empty( $scores ) ) {
+			continue;
+		}
+		arsort( $scores );
+		foreach ( array_slice( array_keys( $scores ), 0, empty( $tax['hierarchical'] ) ? 5 : 1 ) as $i ) {
+			$suggest[ $slug ][] = array(
+				'name' => $tax['existing_terms'][ $i ]['name'],
+				'slug' => $tax['existing_terms'][ $i ]['slug'],
+			);
+		}
+	}
+
+	return $suggest;
+}
+
+/**
+ * Lowercase text. WordPress does not polyfill mb_strtolower(), so a host without mbstring gets strtolower(), which
+ * lowercases ASCII only: matching still works for English names there.
+ *
+ * @param string $text Text.
+ * @return string
+ */
+function saiap_strtolower( $text ) {
+	return function_exists( 'mb_strtolower' ) ? mb_strtolower( (string) $text, 'UTF-8' ) : strtolower( (string) $text );
 }

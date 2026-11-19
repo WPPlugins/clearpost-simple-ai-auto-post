@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 // Version of the plugin.
 if ( ! defined( 'WP_ABILITIES_API_VERSION' ) ) {
-	define( 'WP_ABILITIES_API_VERSION', '0.5.0' );
+	define( 'WP_ABILITIES_API_VERSION', '0.5.0' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
 }
 
 // Load core classes if they are not already defined (for non-Composer installs or direct includes).

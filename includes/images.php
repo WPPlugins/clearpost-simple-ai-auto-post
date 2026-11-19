@@ -202,7 +202,7 @@ function saiap_register_image_routes() {
 	// GET /posts/{id}/image-agent-credentials
 	// Returns fresh HMAC credentials so the backend can run image agent on an
 	// existing post on demand (e.g. retroactive fix, admin tooling).
-	// Authenticated via X-License-Key header — same as insert-post endpoint.
+	// Authenticated via X-License-Key header: same as insert-post endpoint.
 	register_rest_route(
 		'simple-ai-auto-post/v1',
 		'/posts/(?P<id>\d+)/image-agent-credentials',
@@ -264,10 +264,10 @@ function saiap_build_premium_image_search_url( $q, $num = 3, $exclude_urls = arr
 	);
 
 	if ( ! empty( $exclude ) ) {
-		$args['exclude'] = $exclude;
+		$args['exclude'] = $exclude; // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- a query argument for the ClearPost image search API (image ids already used), not a WordPress query.
 	}
 
-	return add_query_arg( $args, 'https://saiap.gopurposego.com/api/images/search' );
+	return add_query_arg( $args, SAIAP_PREMIUM_API_URL . '/api/images/search' );
 }
 
 /**
@@ -282,6 +282,20 @@ function saiap_image_search( $query, $num = 3, $exclude_urls = array() ) {
 	$q = sanitize_text_field( (string) $query );
 	if ( $q === '' ) {
 		return new WP_Error( 'invalid_query', __( 'Missing query', 'clearpost-simple-ai-auto-post' ) );
+	}
+
+	// The free path (her own AI key) never calls ClearPost: it searches the site's own Media Library.
+	if ( saiap_is_free_path() ) {
+		$results = array();
+		foreach ( saiap_media_library_image_ids( $q, min( absint( $num ) ?: 3, 3 ) ) as $id ) {
+			$results[] = array(
+				'thumbnailUrl'  => (string) wp_get_attachment_image_url( $id, 'thumbnail' ),
+				'fullImageUrl'  => (string) wp_get_attachment_url( $id ),
+				'title'         => get_the_title( $id ),
+				'sourcePageUrl' => '',
+			);
+		}
+		return $results;
 	}
 
 	$url = saiap_build_premium_image_search_url( $q, $num, $exclude_urls );
@@ -466,7 +480,9 @@ function saiap_set_featured_image_from_url( $post_id, $image_url, $alt = '', $at
 /**
  * Download image and create attachment for inline use (does NOT set featured image)
  *
- * @param int    $post_id
+ * @param int    $post_id   Post to attach to. 0 uploads an unattached library item,
+ *                          which is what clearpost/upload-media does when the caller
+ *                          has not chosen a post yet.
  * @param string $image_url
  * @param string $alt
  * @param array  $attrib { sourcePageUrl?: string, title?: string }
@@ -478,7 +494,7 @@ function saiap_create_image_attachment_from_url( $post_id, $image_url, $alt = ''
 	$alt      = sanitize_text_field( (string) $alt );
 	$attrib   = is_array( $attrib ) ? $attrib : array();
 
-	if ( ! $post_id || ! get_post( $post_id ) ) {
+	if ( $post_id && ! get_post( $post_id ) ) {
 		return new WP_Error( 'invalid_post', __( 'Invalid post', 'clearpost-simple-ai-auto-post' ) );
 	}
 	if ( empty( $imageUrl ) ) {
@@ -624,6 +640,87 @@ function saiap_sideload_external_images_in_content( $post_id, $content ) {
 }
 
 /**
+ * Images in the site's own Media Library that match a query, best first (the free path's image search).
+ *
+ * Words of four or more letters from the query, minus a few common ones, are looked for as whole words in each
+ * image's title, caption and alt text; an image matching more of them ranks higher. The 200 most recent images are
+ * searched. No request leaves the site.
+ *
+ * @param string $query The query, usually the post title.
+ * @param int    $num   How many to return at most.
+ * @return int[] Attachment ids.
+ */
+function saiap_media_library_image_ids( $query, $num = 3 ) {
+	$stop  = array( 'about', 'after', 'best', 'from', 'guide', 'have', 'into', 'more', 'most', 'that', 'their', 'them', 'they', 'this', 'what', 'when', 'where', 'which', 'will', 'with', 'your' );
+	$words = array();
+	foreach ( preg_split( '/[^\p{L}\p{N}]+/u', saiap_strtolower( (string) $query ), -1, PREG_SPLIT_NO_EMPTY ) as $word ) {
+		if ( mb_strlen( $word ) >= 4 && ! in_array( $word, $stop, true ) ) {
+			$words[ $word ] = true;
+		}
+	}
+	if ( empty( $words ) ) {
+		return array();
+	}
+
+	$images = get_posts(
+		array(
+			'post_type'      => 'attachment',
+			'post_status'    => 'inherit',
+			'post_mime_type' => 'image',
+			'posts_per_page' => 200,
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+			'no_found_rows'  => true,
+			// Never the site logo or the site icon.
+			'post__not_in'   => array_filter( array( (int) get_theme_mod( 'custom_logo' ), (int) get_option( 'site_icon' ) ) ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- two ids at most.
+		)
+	);
+
+	$scores = array();
+	foreach ( $images as $image ) {
+		$text  = saiap_strtolower( $image->post_title . ' ' . $image->post_excerpt . ' ' . get_post_meta( $image->ID, '_wp_attachment_image_alt', true ) );
+		$score = 0;
+		foreach ( array_keys( $words ) as $word ) {
+			$score += preg_match( '/(?<![\p{L}\p{N}])' . preg_quote( $word, '/' ) . '(?![\p{L}\p{N}])/u', $text );
+		}
+		if ( $score > 0 ) {
+			$scores[ $image->ID ] = $score;
+		}
+	}
+	arsort( $scores );
+
+	// One image must not become every post's featured image: one already featured on two posts is skipped, and at an
+	// equal match an image featured nowhere comes first. Only the 20 best matches are checked.
+	$ranked = array();
+	foreach ( array_slice( array_keys( $scores ), 0, 20 ) as $id ) {
+		$uses = count(
+			get_posts(
+				array(
+					'post_type'      => 'any',
+					'post_status'    => 'any',
+					'meta_key'       => '_thumbnail_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- at most 20 lookups of two rows each.
+					'meta_value'     => (string) $id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- at most 20 lookups of two rows each.
+					'fields'         => 'ids',
+					'posts_per_page' => 2,
+					'no_found_rows'  => true,
+				)
+			)
+		);
+		if ( $uses < 2 ) {
+			$ranked[] = array( (int) $id, $scores[ $id ], $uses );
+		}
+	}
+	usort(
+		$ranked,
+		static function ( $a, $b ) {
+			return $a[1] === $b[1] ? $a[2] - $b[2] : $b[1] - $a[1];
+		}
+	);
+
+	return array_slice( wp_list_pluck( $ranked, 0 ), 0, max( 1, absint( $num ) ) );
+}
+
+/**
  * Attach first image result from a query
  *
  * @param int    $post_id
@@ -631,6 +728,16 @@ function saiap_sideload_external_images_in_content( $post_id, $content ) {
  * @return int|WP_Error Attachment ID or error
  */
 function saiap_attach_first_image_result( $post_id, $query ) {
+	// The free path: the best match from the site's own Media Library becomes the featured image, with no download.
+	if ( saiap_is_free_path() ) {
+		$ids = saiap_media_library_image_ids( $query, 1 );
+		if ( empty( $ids ) || ! get_post( absint( $post_id ) ) ) {
+			return new WP_Error( 'no_image_found', __( 'No valid images found', 'clearpost-simple-ai-auto-post' ) );
+		}
+		set_post_thumbnail( absint( $post_id ), $ids[0] );
+		return $ids[0];
+	}
+
 	$results = saiap_image_search( $query, 3 );
 	if ( is_wp_error( $results ) ) {
 		return $results;
@@ -686,8 +793,19 @@ function saiap_handle_image_select( WP_REST_Request $request ) {
 	if ( ! $post_id || ! get_post( $post_id ) ) {
 		return new WP_Error( 'invalid_post', __( 'Invalid post', 'clearpost-simple-ai-auto-post' ), array( 'status' => 400 ) );
 	}
+	// The route lets anyone who may edit posts in; the featured image is set only on a post this user may edit.
+	if ( ! current_user_can( 'edit_post', $post_id ) ) {
+		return new WP_Error( 'rest_forbidden', __( 'You are not allowed to edit this post.', 'clearpost-simple-ai-auto-post' ), array( 'status' => 403 ) );
+	}
 	if ( empty( $imageUrl ) ) {
 		return new WP_Error( 'invalid_url', __( 'Invalid image URL', 'clearpost-simple-ai-auto-post' ), array( 'status' => 400 ) );
+	}
+
+	// The free path's search offers Media Library images: one already on the site is set as is, not copied.
+	$local_id = saiap_is_free_path() ? attachment_url_to_postid( $imageUrl ) : 0;
+	if ( $local_id ) {
+		set_post_thumbnail( $post_id, $local_id );
+		return rest_ensure_response( array( 'attachmentId' => $local_id ) );
 	}
 
 	$attach_id = saiap_set_featured_image_from_url( $post_id, $imageUrl, $alt, is_array( $attrib ) ? $attrib : array() );
@@ -940,7 +1058,7 @@ function saiap_trigger_image_agent( $post_id, $session_id ) {
 	$session_id = sanitize_text_field( $session_id );
 
 	if ( ! $post_id || ! $session_id ) {
-		error_log( '[ClearPost] Image agent trigger skipped: missing post_id or session_id' );
+		error_log( '[ClearPost] Image agent trigger skipped: missing post_id or session_id' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- traces the image agent's steps in the host's PHP error log for diagnosis; nothing is printed.
 		return;
 	}
 
@@ -966,6 +1084,7 @@ function saiap_trigger_image_agent( $post_id, $session_id ) {
 		'license_key' => $license_key,
 	);
 
+	// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- traces the image agent's steps in the host's PHP error log for diagnosis; nothing is printed.
 	error_log( sprintf(
 		'[ClearPost] Triggering image agent: post_id=%d, session_id=%s, url=%s',
 		$post_id,
@@ -987,11 +1106,11 @@ function saiap_trigger_image_agent( $post_id, $session_id ) {
 
 	if ( is_wp_error( $response ) ) {
 		// Log error but don't block - this is async
-		error_log( '[ClearPost] Image agent trigger failed: ' . $response->get_error_message() );
+		error_log( '[ClearPost] Image agent trigger failed: ' . $response->get_error_message() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- traces the image agent's steps in the host's PHP error log for diagnosis; nothing is printed.
 		update_post_meta( $post_id, '_saiap_image_agent_status', 'error' );
 		update_post_meta( $post_id, '_saiap_image_agent_error', $response->get_error_message() );
 	} else {
-		error_log( '[ClearPost] Image agent trigger sent successfully' );
+		error_log( '[ClearPost] Image agent trigger sent successfully' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- traces the image agent's steps in the host's PHP error log for diagnosis; nothing is printed.
 	}
 }
 
@@ -1027,6 +1146,7 @@ function saiap_trigger_image_agent_sessionless( $post_id, $post_title, $post_con
 		'license_key'  => $license_key,
 	);
 
+	// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- traces the image agent's steps in the host's PHP error log for diagnosis; nothing is printed.
 	error_log( sprintf(
 		'[ClearPost] Triggering sessionless image agent: post_id=%d, url=%s',
 		$post_id,
@@ -1041,7 +1161,7 @@ function saiap_trigger_image_agent_sessionless( $post_id, $post_title, $post_con
 	) );
 
 	if ( is_wp_error( $response ) ) {
-		error_log( '[ClearPost] Sessionless image agent trigger failed: ' . $response->get_error_message() );
+		error_log( '[ClearPost] Sessionless image agent trigger failed: ' . $response->get_error_message() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- traces the image agent's steps in the host's PHP error log for diagnosis; nothing is printed.
 	}
 }
 
@@ -1159,7 +1279,7 @@ function saiap_handle_get_post_content( WP_REST_Request $request ) {
 	$timestamp = (int) $request->get_param( 'timestamp' );
 	$token     = (string) $request->get_param( 'token' );
 
-	error_log( sprintf( '[ClearPost] get_post_content called: post_id=%d, summary=%s', $post_id, $summary ? 'true' : 'false' ) );
+	error_log( sprintf( '[ClearPost] get_post_content called: post_id=%d, summary=%s', $post_id, $summary ? 'true' : 'false' ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- traces the image agent's steps in the host's PHP error log for diagnosis; nothing is printed.
 
 	// Validate HMAC.
 	$auth_result = saiap_validate_image_agent_hmac( $post_id, $timestamp, $token );
@@ -1322,7 +1442,7 @@ function saiap_handle_set_feature_image( WP_REST_Request $request ) {
 	$timestamp = (int) $request->get_param( 'timestamp' );
 	$token     = (string) $request->get_param( 'token' );
 
-	error_log( sprintf( '[ClearPost] set_feature_image called: post_id=%d, url=%s', $post_id, substr( $image_url, 0, 50 ) . '...' ) );
+	error_log( sprintf( '[ClearPost] set_feature_image called: post_id=%d, url=%s', $post_id, substr( $image_url, 0, 50 ) . '...' ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- traces the image agent's steps in the host's PHP error log for diagnosis; nothing is printed.
 
 	// Validate HMAC.
 	$auth_result = saiap_validate_image_agent_hmac( $post_id, $timestamp, $token );
@@ -1405,7 +1525,7 @@ function saiap_handle_insert_inline_image( WP_REST_Request $request ) {
 	$selector_str = is_array( $after_heading )
 		? sprintf( 'H%d occ %d', isset( $after_heading['level'] ) ? $after_heading['level'] : 0, isset( $after_heading['occurrence'] ) ? $after_heading['occurrence'] : 0 )
 		: 'invalid';
-	error_log( sprintf( '[ClearPost] insert_inline_image called: post_id=%d, selector=%s, position=%s', $post_id, $selector_str, $position ) );
+	error_log( sprintf( '[ClearPost] insert_inline_image called: post_id=%d, selector=%s, position=%s', $post_id, $selector_str, $position ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- traces the image agent's steps in the host's PHP error log for diagnosis; nothing is printed.
 
 	// Validate HMAC.
 	$auth_result = saiap_validate_image_agent_hmac( $post_id, $timestamp, $token );

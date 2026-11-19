@@ -45,60 +45,83 @@ function saiap_is_trial_active() {
 		return time() < strtotime( $trial_expires );
 	}
 
-	// Fallback: calculate from started_at + 7 days (backwards compatibility).
+	// Fallback: the end of day 7 in the site's time zone (backwards compatibility).
 	$trial_started = get_option( 'saiap_trial_started_at', 0 );
 	if ( empty( $trial_started ) ) {
 		return false;
 	}
 
-	$trial_end = strtotime( $trial_started ) + ( 7 * DAY_IN_SECONDS );
-	return time() < $trial_end;
+	return time() < saiap_trial_fallback_end( $trial_started );
 }
 
 /**
- * Check if the user needs to complete the onboarding wizard.
+ * When a trial with no server expires_at ends: 23:59:59 on day 7 in the
+ * site's time zone, day 1 being the day it started. The backend computes
+ * expires_at the same way.
  *
- * Returns true when:
- * 1. Trial is active (has license key and valid trial)
- * 2. No wizard data has been saved yet
- * 3. Setup hasn't been triggered
- *
- * This handles the post-checkout flow where users enter a license key
- * but haven't gone through the wizard yet.
- *
- * @return bool True if wizard should be shown.
+ * @param string $trial_started The trial's started_at.
+ * @return int Unix timestamp.
  */
-function saiap_needs_onboarding_wizard() {
-	// Must have an active trial or license
-	$trial_status = get_option( 'saiap_trial_status', 'none' );
-	$license_key  = get_option( 'saiap_license_key', '' );
+function saiap_trial_fallback_end( $trial_started ) {
+	return ( new DateTimeImmutable( '@' . strtotime( $trial_started ) ) )
+		->setTimezone( wp_timezone() )
+		->modify( '+6 days' )
+		->setTime( 23, 59, 59 )
+		->getTimestamp();
+}
 
-	if ( 'active' !== $trial_status && empty( $license_key ) ) {
-		return false;
-	}
+/**
+ * Whether ClearPost has yet to deliver a single post to this site.
+ *
+ * The very first post is always saved as a draft, even for Auto-publish
+ * users. The publishing choice is made in the wizard before the customer has
+ * seen a line of our output, so honouring it literally would put unreviewed
+ * AI content live sight unseen. Publishing a good draft is one click;
+ * un-publishing after Google has crawled it is not. Every post after the
+ * first honours the setting as chosen.
+ *
+ * Reads post meta rather than an option, so the answer stays right if
+ * options are reset or the plugin is reinstalled over existing posts.
+ *
+ * Checks BOTH delivery markers, and must keep doing so. The push paths write
+ * `_saiap_generated`, the pull fallback writes only
+ * `_clearpost_calendar_item_id`. Checking one would leave a site whose posts
+ * all arrive by pull "still on its first post" for ever, drafting every one:
+ * the silent-drafting defect fixed on 2026-08-24.
+ *
+ * @return bool True when no ClearPost-delivered post exists yet.
+ */
+function saiap_is_first_generated_post() {
+	$query = new WP_Query(
+		array(
+			'post_type'        => 'any',
+			'post_status'      => 'any',
+			'posts_per_page'   => 1,
+			'fields'           => 'ids',
+			'no_found_rows'    => true,
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query
+			'meta_query'       => array(
+				'relation' => 'OR',
+				array(
+					'key'     => '_saiap_generated',
+					'compare' => 'EXISTS',
+				),
+				array(
+					'key'     => '_clearpost_calendar_item_id',
+					'compare' => 'EXISTS',
+				),
+			),
+		)
+	);
 
-	// Check if wizard data already exists
-	$web_wizard_data    = get_option( 'saiap_web_wizard_data', null );
-	$plugin_wizard_data = get_option( 'saiap_onboarding_wizard_data', null );
-
-	if ( ! empty( $web_wizard_data ) || ! empty( $plugin_wizard_data ) ) {
-		return false;
-	}
-
-	// Check if setup has already been triggered
-	$setup_triggered = get_option( 'saiap_setup_triggered_at', '' );
-	if ( ! empty( $setup_triggered ) ) {
-		return false;
-	}
-
-	return true;
+	return empty( $query->posts );
 }
 
 /**
  * Get the number of days remaining in the trial.
  *
  * Uses server-provided expires_at if available, otherwise falls back
- * to calculating from started_at + 7 days for backwards compatibility.
+ * to the end of day 7 in the site's time zone for backwards compatibility.
  *
  * @return int Days remaining. Returns 0 if no active trial.
  */
@@ -107,24 +130,35 @@ function saiap_get_trial_days_remaining() {
 	$trial_expires = get_option( 'saiap_trial_expires_at', '' );
 	if ( ! empty( $trial_expires ) ) {
 		$remaining = strtotime( $trial_expires ) - time();
-		return max( 0, ceil( $remaining / DAY_IN_SECONDS ) );
+		return (int) max( 0, ceil( $remaining / DAY_IN_SECONDS ) );
 	}
 
-	// Fallback: calculate from started_at + 7 days (backwards compatibility).
+	// Fallback: the end of day 7 in the site's time zone (backwards compatibility).
 	$trial_started = get_option( 'saiap_trial_started_at', '' );
 	if ( empty( $trial_started ) ) {
 		return 0;
 	}
 
-	$trial_end = strtotime( $trial_started ) + ( 7 * DAY_IN_SECONDS );
-	$remaining = $trial_end - time();
-	return max( 0, ceil( $remaining / DAY_IN_SECONDS ) );
+	$remaining = saiap_trial_fallback_end( $trial_started ) - time();
+	return (int) max( 0, ceil( $remaining / DAY_IN_SECONDS ) );
 }
 
 /**
  * Get the total number of days in the trial period.
  *
  * Calculates from started_at to expires_at. Returns 7 if dates not available.
+ *
+ * ROUND, NOT CEIL. The two timestamps are written by two different clocks: the
+ * backend computes expires_at in Node before the insert, and started_at is the
+ * database's own now(). A seven day trial therefore arrives as seven days plus
+ * or minus a few seconds, and ceil() turned any positive drift into an eighth
+ * day. That is what produced "Trial: Day 2 of 8" on a trial five minutes old.
+ * round() absorbs drift up to twelve hours in either direction and still
+ * reports a genuinely longer trial (an extension) at its real length.
+ *
+ * A trial that ends at 23:59:59 in the site's time zone (the end of day 7)
+ * counts the calendar days it spans instead: started at 3 PM, its window is
+ * six and a half days, which round() would call six.
  *
  * @return int Total trial days.
  */
@@ -133,12 +167,128 @@ function saiap_get_trial_total_days() {
 	$trial_expires = get_option( 'saiap_trial_expires_at', '' );
 
 	if ( ! empty( $trial_started ) && ! empty( $trial_expires ) ) {
+		$end = ( new DateTimeImmutable( '@' . strtotime( $trial_expires ) ) )->setTimezone( wp_timezone() );
+		if ( '23:59:59' === $end->format( 'H:i:s' ) ) {
+			$first = ( new DateTimeImmutable( '@' . strtotime( $trial_started ) ) )->setTimezone( wp_timezone() );
+			return (int) max( 1, $first->setTime( 0, 0 )->diff( $end->setTime( 0, 0 ) )->days + 1 );
+		}
+
 		$total = strtotime( $trial_expires ) - strtotime( $trial_started );
-		return max( 1, ceil( $total / DAY_IN_SECONDS ) );
+		return (int) max( 1, round( $total / DAY_IN_SECONDS ) );
 	}
 
 	// Default to 7 days if we can't calculate.
 	return 7;
+}
+
+/**
+ * Which day of the trial the customer is on, counting from 1.
+ *
+ * The first day is day 1, and the last day is the total, never one past it.
+ * Three surfaces print this number (the badge on every tab, the global banner,
+ * and the Premium tab) and each used to derive it inline, so an off-by-one had
+ * to be fixed in three places.
+ *
+ * @return int Current day, between 1 and the trial total.
+ */
+function saiap_get_trial_current_day() {
+	$total     = saiap_get_trial_total_days();
+	$remaining = saiap_get_trial_days_remaining();
+
+	return (int) min( $total, max( 1, $total - $remaining + 1 ) );
+}
+
+/**
+ * True during an active trial, and for a paid licence while its trial's seven days are still running (she paid
+ * before the trial ended: the head still names the trial's day, mock 5.4).
+ *
+ * @return bool
+ */
+function saiap_trial_window_open() {
+	$scenario = saiap_get_user_scenario();
+	if ( 'active_trial' === $scenario ) {
+		return true;
+	}
+	$expires = saiap_get_trial_expires_at();
+	return 'paid' === $scenario && $expires && strtotime( $expires ) > time();
+}
+
+/**
+ * "$99", "$99.50", or "99.00 EUR": a Stripe amount, as the backend writes it (subscribed.ts money).
+ *
+ * @param int    $cents    Amount in the currency's minor unit.
+ * @param string $currency Stripe currency code.
+ * @return string
+ */
+function saiap_format_money( $cents, $currency ) {
+	$cents = (int) $cents;
+	$fixed = number_format( $cents / 100, 2, '.', '' );
+	if ( 'usd' === strtolower( (string) $currency ) ) {
+		return '$' . ( 0 === $cents % 100 ? (string) intdiv( $cents, 100 ) : $fixed );
+	}
+	return $fixed . ' ' . strtoupper( (string) $currency );
+}
+
+/**
+ * The monthly price of the plan a trial would buy ("$99"). After a trial starts, the real price as Stripe has it, kept
+ * from /api/trial/validate (`plan_price`). Before a trial, the built-in default of $99: the free plugin asks the
+ * ClearPost backend for nothing, the price included (Christian, 2026-11-19: "Just don't fetch the plan price either
+ * from the free plugin.").
+ *
+ * @return string
+ */
+function saiap_plan_price_label() {
+	$p = get_option( 'saiap_plan_price', null );
+	if ( is_array( $p ) && isset( $p['amount_cents'], $p['currency'] ) && is_numeric( $p['amount_cents'] ) ) {
+		return saiap_format_money( (int) $p['amount_cents'], (string) $p['currency'] );
+	}
+	return saiap_format_money( 9900, 'usd' );
+}
+
+/**
+ * Keep the plan price from a backend response that carries `plan_price` (an object, or null when Stripe could not be
+ * read, which leaves the last known price in place).
+ *
+ * @param mixed $body Decoded response body.
+ */
+function saiap_store_plan_price( $body ) {
+	if ( ! is_array( $body ) || ! isset( $body['plan_price'] ) || ! is_array( $body['plan_price'] ) ) {
+		return;
+	}
+	$p = $body['plan_price'];
+	if ( isset( $p['amount_cents'], $p['currency'] ) && is_numeric( $p['amount_cents'] ) && preg_match( '/^[a-z]{3}$/i', (string) $p['currency'] ) ) {
+		update_option(
+			'saiap_plan_price',
+			array(
+				'amount_cents' => (int) $p['amount_cents'],
+				'currency'     => strtolower( (string) $p['currency'] ),
+			),
+			false
+		);
+	}
+}
+
+/**
+ * A paying site's own price, from its subscription ("$199 a month"), or '' when Stripe gave none.
+ *
+ * @return string
+ */
+function saiap_paid_price_label() {
+	$sub = get_option( 'saiap_subscription', null );
+	if ( ! is_array( $sub ) || ! isset( $sub['amount'], $sub['currency'] ) || ! is_numeric( $sub['amount'] ) ) {
+		return '';
+	}
+	$price = saiap_format_money( (int) $sub['amount'], (string) $sub['currency'] );
+	$interval = $sub['interval'] ?? 'month';
+	if ( 'year' === $interval ) {
+		/* translators: %s: a price, such as $990. */
+		return sprintf( __( '%s a year', 'clearpost-simple-ai-auto-post' ), $price );
+	}
+	if ( 'month' === $interval ) {
+		/* translators: %s: a price, such as $199. */
+		return sprintf( __( '%s a month', 'clearpost-simple-ai-auto-post' ), $price );
+	}
+	return '';
 }
 
 /**
@@ -153,14 +303,13 @@ function saiap_get_trial_expires_at() {
 		return $trial_expires;
 	}
 
-	// Fallback: calculate from started_at + 7 days (backwards compatibility).
+	// Fallback: the end of day 7 in the site's time zone (backwards compatibility).
 	$trial_started = get_option( 'saiap_trial_started_at', '' );
 	if ( empty( $trial_started ) ) {
 		return null;
 	}
 
-	$trial_end = strtotime( $trial_started ) + ( 7 * DAY_IN_SECONDS );
-	return gmdate( 'c', $trial_end );
+	return gmdate( 'c', saiap_trial_fallback_end( $trial_started ) );
 }
 
 /**
@@ -221,8 +370,10 @@ function saiap_maybe_sync_trial_state() {
 
 	// Sync for active trial users OR expired trial users with a license key
 	// (they may have upgraded and need to sync their paid status).
+	// A paid licence syncs too (hourly), for the plan pill's next charge and a failed payment.
 	$should_sync = 'active' === $trial_status
-		|| ( 'expired' === $trial_status && ! empty( $license_key ) );
+		|| ( 'expired' === $trial_status && ! empty( $license_key ) )
+		|| ( 'none' === $trial_status && ! empty( $license_key ) );
 
 	if ( ! $should_sync ) {
 		return;
@@ -232,9 +383,18 @@ function saiap_maybe_sync_trial_state() {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$force_refresh = isset( $_GET['refresh_trial'] ) && '1' === $_GET['refresh_trial'];
 
-	// Expired trial with license key = possible conversion. Always sync immediately.
-	// This detects when user paid and their license is now valid.
-	$is_possible_conversion = 'expired' === $trial_status && ! empty( $license_key );
+	// Checkout was opened: she may have just paid. Sync immediately.
+	$is_possible_conversion = (bool) get_transient( 'saiap_checkout_opened' );
+
+	// J24. An expired trial that holds a key may also have paid, but it used to
+	// run the 30-second validate on EVERY ClearPost page load, so a slow backend
+	// stalled every page for the people we most want to convert. Now it runs in
+	// WP-Cron, at most once every 5 minutes, and no page waits on it. Checkout's
+	// return still syncs before the page draws (saiap_checkout_on_return).
+	if ( ! $force_refresh && ! $is_possible_conversion && 'expired' === $trial_status && ! empty( $license_key ) ) {
+		saiap_maybe_schedule_conversion_sync();
+		return;
+	}
 
 	// Throttle to once per hour (unless forced or possible conversion).
 	if ( ! $force_refresh && ! $is_possible_conversion ) {
@@ -250,6 +410,72 @@ function saiap_maybe_sync_trial_state() {
 	// Fire-and-forget validation to sync trial state.
 	saiap_validate_premium_access();
 }
+
+/**
+ * Hand an expired trial that holds a key to the WP-Cron sync (J24), at most once every 5 minutes. No page waits on it.
+ *
+ * Z5. Also runs on admin_init, so a customer who paid after the trial ended stops seeing the expired banner, the
+ * Dashboard widget and the editor's expired state on every admin page, not only after she next opens ClearPost.
+ */
+function saiap_maybe_schedule_conversion_sync() {
+	if ( 'expired' !== get_option( 'saiap_trial_status', 'none' ) || '' === (string) get_option( 'saiap_license_key', '' ) ) {
+		return;
+	}
+	if ( get_transient( 'saiap_conversion_sync_tried' ) ) {
+		return;
+	}
+	set_transient( 'saiap_conversion_sync_tried', 1, 5 * MINUTE_IN_SECONDS );
+	wp_schedule_single_event( time(), 'saiap_conversion_sync' );
+}
+add_action( 'admin_init', 'saiap_maybe_schedule_conversion_sync', 20 );
+
+/** WP-Cron half of the expired-trial sync (J24). Takes no arguments, so it does not hand the hook's '' to validate. */
+function saiap_conversion_sync() {
+	saiap_validate_premium_access();
+}
+add_action( 'saiap_conversion_sync', 'saiap_conversion_sync' );
+
+/**
+ * Back from Stripe Checkout (`status=success` on a ClearPost page; checkout sends her to Home, mock 5.4): read her
+ * license status afresh before the page draws, so the header pill and the chat show she paid without waiting for the
+ * hourly sync. Checkout reuses her trial key, so the key she has is the one that syncs.
+ */
+function saiap_checkout_on_return() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only: it only refreshes her status from our server.
+	if ( ! isset( $_GET['page'], $_GET['status'] ) || 'saiap' !== $_GET['page'] || 'success' !== $_GET['status'] ) {
+		return;
+	}
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	// Counts as this hour's sync, so the page's own throttled sync does not call again.
+	set_transient( 'saiap_trial_last_sync', time(), HOUR_IN_SECONDS );
+	saiap_validate_premium_access();
+}
+add_action( 'admin_init', 'saiap_checkout_on_return' );
+
+/** The confirmation over Home after checkout: paid already, or Stripe still confirming. Once, on that page. */
+function saiap_checkout_return_notice() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display only.
+	if ( ! isset( $_GET['page'], $_GET['status'] ) || 'saiap' !== $_GET['page'] || 'success' !== $_GET['status'] ) {
+		return;
+	}
+	$paid = 'paid' === saiap_get_user_scenario();
+	?>
+	<div class="notice notice-success is-dismissible" data-cp="notice.checkout">
+		<p>
+			<?php
+			echo esc_html(
+				$paid
+					? __( "You're subscribed. Thank you. ClearPost picks up from here, and the chat below says what comes next and when.", 'clearpost-simple-ai-auto-post' )
+					: __( 'Thank you. Stripe is confirming your payment, which usually takes under a minute. Reload this page and the chat below picks up from there.', 'clearpost-simple-ai-auto-post' )
+			);
+			?>
+		</p>
+	</div>
+	<?php
+}
+add_action( 'admin_notices', 'saiap_checkout_return_notice' );
 
 /**
  * Determine the current user scenario based on LOCAL STATE ONLY.
@@ -306,6 +532,17 @@ function saiap_has_premium_access() {
 }
 
 /**
+ * The free path: no license key stored and no active trial, so posts are written with the site's own AI key.
+ * Nothing on this path calls the ClearPost backend (Christian, 2026-11-19: "free path generation should not call our
+ * backend at all"). Same test generation uses to choose its own-key branch (saiap_generate_post_content()).
+ *
+ * @return bool
+ */
+function saiap_is_free_path() {
+	return '' === (string) get_option( 'saiap_license_key', '' ) && ! ( function_exists( 'saiap_has_active_trial' ) && saiap_has_active_trial() );
+}
+
+/**
  * Handle premium API responses and sync local state with server truth.
  *
  * Call this after every premium API call (generate, context update, etc.)
@@ -349,6 +586,13 @@ function saiap_handle_premium_response( $response ) {
 			$current_trial_status = get_option( 'saiap_trial_status', 'none' );
 			if ( 'none' !== $current_trial_status ) {
 				update_option( 'saiap_trial_status', 'none' );
+			}
+			delete_transient( 'saiap_checkout_opened' );
+			// The plan pill's words (round 3a `subscription`): absent for an unrecognised licence.
+			if ( isset( $response['subscription'] ) && is_array( $response['subscription'] ) ) {
+				update_option( 'saiap_subscription', $response['subscription'], false );
+			} else {
+				delete_option( 'saiap_subscription' );
 			}
 		}
 
@@ -403,7 +647,13 @@ function saiap_collect_site_content_for_prefill() {
 		'recent_posts'     => array(),
 		'categories'       => array(),
 		'pages'            => array(),
+		// N31: the site's language, so the backend prefill (sitePrefillService site_locale) need not guess it from
+		// the text. The admin's own locale only when it differs, the same field setup reads (admin_locale).
+		'site_locale'      => get_locale(),
 	);
+	if ( get_user_locale() !== $content['site_locale'] ) {
+		$content['admin_locale'] = get_user_locale();
+	}
 
 	// Get homepage content if a static front page is set.
 	$front_page_id = get_option( 'page_on_front' );
@@ -440,7 +690,7 @@ function saiap_collect_site_content_for_prefill() {
 	$categories = get_categories(
 		array(
 			'hide_empty' => false,
-			'exclude'    => array( 1 ), // Exclude "Uncategorized".
+			'exclude'    => array( 1 ), // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- Exclude "Uncategorized": a get_categories() term id, not a post query.
 		)
 	);
 
@@ -457,7 +707,7 @@ function saiap_collect_site_content_for_prefill() {
 			'numberposts'    => 5,
 			'orderby'        => 'menu_order',
 			'order'          => 'ASC',
-			'exclude'        => $exclude_ids,
+			'exclude'        => $exclude_ids, // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_exclude -- at most one id (the front page, already read) in a query of five pages.
 		)
 	);
 
@@ -501,15 +751,24 @@ function saiap_start_trial( $email = '' ) {
 	// If we have a stored PromoteKit referral code (e.g. from a previous
 	// web-source trial that was claimed by this site), pass it through so
 	// the backend can stamp it on this trial for affiliate attribution.
+	// The version goes with the trial: ClearPost then knows from the first second that this plugin starts its own setup,
+	// so its backstop never runs the old setup for it.
 	$body_payload = array(
-		'domain'       => $domain,
-		'email'        => $email,
-		'source'       => 'plugin',
-		'site_content' => $site_content,
+		'domain'         => $domain,
+		'email'          => $email,
+		'source'         => 'plugin',
+		'site_content'   => $site_content,
+		'plugin_version' => SAIAP_VERSION,
 	);
 	$stored_referral = get_option( 'saiap_promotekit_referral', '' );
 	if ( ! empty( $stored_referral ) ) {
 		$body_payload['promotekit_referral'] = $stored_referral;
+	}
+	// The trial ends at the end of day 7 in this zone. Only an IANA name: an
+	// offset such as "+02:00" has no daylight saving rules, so it is left out.
+	$timezone = wp_timezone_string();
+	if ( false !== strpos( $timezone, '/' ) || 'UTC' === $timezone ) {
+		$body_payload['timezone'] = $timezone;
 	}
 
 	$response = wp_remote_post(
@@ -582,6 +841,12 @@ function saiap_start_trial( $email = '' ) {
 		update_option( 'saiap_license_key', $body['license_key'] );
 	}
 
+	// The address the trial is on record with: ClearPost's sign-in links go
+	// there, so a copy of the site can name it (mock 6.4).
+	if ( $email && is_email( $email ) ) {
+		update_option( 'saiap_trial_email', $email, false );
+	}
+
 	return $body;
 }
 
@@ -607,10 +872,13 @@ function saiap_validate_premium_access() {
 			'timeout' => 30,
 			'body'    => wp_json_encode(
 				array(
-					'domain'         => $domain,
-					'license_key'    => $license_key,
-					'plugin_version' => defined( 'SAIAP_VERSION' ) ? SAIAP_VERSION : null,
-				)
+					'domain'              => $domain,
+					'license_key'         => $license_key,
+					'plugin_version'      => defined( 'SAIAP_VERSION' ) ? SAIAP_VERSION : null,
+					// The insert-post route schedules on publish_at (WordPress future), so the
+					// backend may write a post two days early. The backend gates on this, never the version.
+					'supports_publish_at' => true,
+				) + ( function_exists( 'saiap_publish_report' ) ? saiap_publish_report() : array() )
 			),
 			'headers' => array(
 				'Content-Type' => 'application/json',
@@ -634,6 +902,9 @@ function saiap_validate_premium_access() {
 		}
 	}
 
+	// A trial's (and an ended trial's) plan price, for the Settings plan row and the invite.
+	saiap_store_plan_price( $body );
+
 	// Sync local state with server response.
 	return saiap_handle_premium_response( $body );
 }
@@ -645,61 +916,6 @@ function saiap_validate_premium_access() {
  */
 function saiap_get_domain() {
 	return wp_parse_url( home_url(), PHP_URL_HOST );
-}
-
-/**
- * Check if a WordPress site is "empty" and needs the onboarding wizard.
- *
- * A site is considered "empty" if ALL of these are true:
- * - No real posts (only default "Hello world!" or posts with <100 chars)
- * - No real pages (only default "Sample Page" or pages with <100 chars)
- * - No meaningful site description (empty or "Just another WordPress site")
- *
- * @return bool True if site is empty and wizard should be shown.
- */
-function saiap_is_site_empty() {
-	// Check posts - only has default "Hello World" or no substantive posts.
-	$posts = get_posts(
-		array(
-			'post_type'   => 'post',
-			'post_status' => 'publish',
-			'numberposts' => 5,
-		)
-	);
-
-	$has_real_posts = false;
-	foreach ( $posts as $post ) {
-		// Skip if it's the default Hello World post or too short to be meaningful.
-		if ( 'Hello world!' !== $post->post_title && strlen( $post->post_content ) > 100 ) {
-			$has_real_posts = true;
-			break;
-		}
-	}
-
-	// Check pages.
-	$pages = get_posts(
-		array(
-			'post_type'   => 'page',
-			'post_status' => 'publish',
-			'numberposts' => 5,
-		)
-	);
-
-	$has_real_pages = false;
-	foreach ( $pages as $page ) {
-		// Skip sample page or pages too short to be meaningful.
-		if ( 'Sample Page' !== $page->post_title && strlen( $page->post_content ) > 100 ) {
-			$has_real_pages = true;
-			break;
-		}
-	}
-
-	// Check site description.
-	$description     = get_bloginfo( 'description' );
-	$has_description = ! empty( $description ) && 'Just another WordPress site' !== $description;
-
-	// Site is empty if it has no real content AND no meaningful description.
-	return ! $has_real_posts && ! $has_real_pages && ! $has_description;
 }
 
 /**
@@ -742,10 +958,48 @@ function saiap_dismiss_trial_update_notice() {
 }
 
 /**
+ * The wizard data a setup request carries: what an older plugin's form stored, else what the service read off the
+ * site at trial start (saiap_wizard_prefill_data), else none. None is fine: setup then reads the site itself and the
+ * agent asks what it needs in the chat.
+ *
+ * @return array|null
+ */
+function saiap_setup_wizard_data() {
+	foreach ( array( 'saiap_onboarding_wizard_data', 'saiap_wizard_prefill_data' ) as $option ) {
+		$data = get_option( $option, null );
+		if ( ! empty( $data ) && is_array( $data ) ) {
+			return $data;
+		}
+	}
+	return null;
+}
+
+/**
+ * The chat-driven start (N2, Christian 2026-11-12: "No, no old form"). Starts setup right after the trial starts,
+ * whatever the site read gave back, even nothing: no description, niche or seed topics are required, and nothing
+ * about publishing is chosen here (every permission starts on ask, N27). A refusal is recorded for the Home notice;
+ * a transport failure records nothing, so the dashboard's safety net and the check-in's nudge try again.
+ *
+ * @return bool True when setup started (or had already started).
+ */
+function saiap_start_agent_setup() {
+	if ( get_option( 'saiap_setup_triggered_at', 0 ) ) {
+		return true;
+	}
+	$result = saiap_trigger_automated_setup( saiap_setup_wizard_data() );
+	if ( saiap_setup_trigger_ok( $result ) ) {
+		saiap_setup_trigger_mark_started();
+		return true;
+	}
+	saiap_setup_trigger_refusal_reason( $result );
+	return false;
+}
+
+/**
  * AJAX handler for starting a trial.
  *
- * Always returns show_wizard: true with prefill_data so the user can
- * verify/customize their business context before setup runs.
+ * Starts the trial, then setup straight away (saiap_start_agent_setup): the
+ * agent asks what it still needs in the chat. There is no form to confirm.
  */
 function saiap_ajax_start_trial() {
 	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
@@ -770,19 +1024,19 @@ function saiap_ajax_start_trial() {
 		);
 	}
 
-	// Store prefill data for wizard if returned by backend.
-	$prefill_data = null;
+	// The language of the admin who started the trial, for a setup request the check-in's nudge sends from WP-cron,
+	// where no one is signed in (saiap_setup_admin_locale).
+	update_option( 'saiap_setup_admin_locale', get_user_locale(), false );
+
+	// What the service read off the site at trial start, if anything: it goes with the setup request.
 	if ( isset( $result['prefill_data'] ) && is_array( $result['prefill_data'] ) ) {
-		$prefill_data = $result['prefill_data'];
-		update_option( 'saiap_wizard_prefill_data', $prefill_data );
+		update_option( 'saiap_wizard_prefill_data', $result['prefill_data'] );
 	}
 
-	// Always show wizard for plugin-first trials so user can confirm/edit context.
 	wp_send_json_success(
 		array(
-			'show_wizard'    => true,
-			'prefill_data'   => $prefill_data,
-			'message'        => __( 'Confirm your site details to get started.', 'clearpost-simple-ai-auto-post' ),
+			'started'        => saiap_start_agent_setup(),
+			'message'        => __( 'Trial started.', 'clearpost-simple-ai-auto-post' ),
 			'trial'          => isset( $result['trial'] ) ? $result['trial'] : null,
 			'days_remaining' => saiap_get_trial_days_remaining(),
 		)
@@ -806,118 +1060,9 @@ function saiap_ajax_dismiss_trial_update_notice() {
 add_action( 'wp_ajax_saiap_dismiss_trial_update_notice', 'saiap_ajax_dismiss_trial_update_notice' );
 
 /**
- * AJAX handler for submitting the onboarding wizard.
- *
- * This is called after trial is started and user confirms/edits the wizard data.
- * It stores wizard data, sends it to the backend, and triggers automated setup.
- */
-function saiap_ajax_submit_onboarding_wizard() {
-	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
-
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'message' => __( 'Permission denied.', 'clearpost-simple-ai-auto-post' ) ) );
-	}
-
-	// Validate required fields.
-	$site_name             = isset( $_POST['site_name'] ) ? sanitize_text_field( wp_unslash( $_POST['site_name'] ) ) : '';
-	$site_description      = isset( $_POST['site_description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['site_description'] ) ) : '';
-	$niche                 = isset( $_POST['niche'] ) ? sanitize_text_field( wp_unslash( $_POST['niche'] ) ) : '';
-	$target_audience       = isset( $_POST['target_audience'] ) ? sanitize_textarea_field( wp_unslash( $_POST['target_audience'] ) ) : '';
-	$seed_topics           = isset( $_POST['seed_topics'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['seed_topics'] ) ) : array();
-	$locations             = isset( $_POST['locations'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['locations'] ) ) : array();
-	$competitor_urls       = isset( $_POST['competitor_urls'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['competitor_urls'] ) ) : array();
-	$example_posts         = isset( $_POST['example_posts'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['example_posts'] ) ) : array();
-	$publishing_preference = isset( $_POST['review_before_publish'] ) ? sanitize_text_field( wp_unslash( $_POST['review_before_publish'] ) ) : '';
-
-	// Filter empty values.
-	$seed_topics     = array_filter( $seed_topics );
-	$locations       = array_filter( $locations );
-	$competitor_urls = array_filter( $competitor_urls );
-	$example_posts   = array_filter( $example_posts );
-
-	// Validate minimum requirements.
-	if ( empty( $site_description ) ) {
-		wp_send_json_error( array( 'message' => __( 'Please describe what your site is about.', 'clearpost-simple-ai-auto-post' ) ) );
-	}
-
-	if ( empty( $niche ) ) {
-		wp_send_json_error( array( 'message' => __( 'Please enter your niche or industry.', 'clearpost-simple-ai-auto-post' ) ) );
-	}
-
-	if ( count( $seed_topics ) < 3 ) {
-		wp_send_json_error( array( 'message' => __( 'Please enter at least 3 seed topics.', 'clearpost-simple-ai-auto-post' ) ) );
-	}
-
-	if ( 'draft' !== $publishing_preference && 'publish' !== $publishing_preference ) {
-		wp_send_json_error( array( 'message' => __( 'Please choose a publishing preference.', 'clearpost-simple-ai-auto-post' ) ) );
-	}
-
-	$review_before_publish = ( 'draft' === $publishing_preference );
-
-	// Apply publishing preference to the plugin option that gates publish-vs-draft.
-	update_option( 'saiap_review_before_publish', $review_before_publish );
-
-	// Build wizard data.
-	$wizard_data = array(
-		'site_name'             => $site_name,
-		'site_description'      => $site_description,
-		'niche'                 => $niche,
-		'target_audience'       => $target_audience,
-		'seed_topics'           => array_values( $seed_topics ),
-		'locations'             => array_values( $locations ),
-		'competitor_urls'       => array_values( $competitor_urls ),
-		'example_posts'         => array_values( $example_posts ),
-		'review_before_publish' => $review_before_publish,
-	);
-
-	// Store wizard data in options for reference.
-	update_option( 'saiap_onboarding_wizard_data', $wizard_data );
-
-	// Get license key for API calls.
-	$domain      = wp_parse_url( home_url(), PHP_URL_HOST );
-	$license_key = get_option( 'saiap_license_key', '' );
-
-	// Save wizard data to backend.
-	if ( ! empty( $license_key ) ) {
-		$save_response = wp_remote_post(
-			SAIAP_PREMIUM_API_URL . '/api/trial/wizard-data',
-			array(
-				'timeout' => 30,
-				'body'    => wp_json_encode(
-					array(
-						'domain'      => $domain,
-						'license_key' => $license_key,
-						'wizard_data' => $wizard_data,
-					)
-				),
-				'headers' => array(
-					'Content-Type' => 'application/json',
-				),
-			)
-		);
-
-		// If save to backend fails, continue silently - wizard data is saved locally.
-	}
-
-	// Don't trigger setup yet — the dashboard will show a GSC interstitial first,
-	// giving users the chance to connect Google Search Console before the strategy
-	// session runs. Setup is triggered via saiap_ajax_trigger_setup after GSC
-	// connect or skip.
-
-	wp_send_json_success(
-		array(
-			'message'        => __( 'Setup started! Creating your personalized content strategy...', 'clearpost-simple-ai-auto-post' ),
-			'days_remaining' => saiap_get_trial_days_remaining(),
-		)
-	);
-}
-add_action( 'wp_ajax_saiap_submit_onboarding_wizard', 'saiap_ajax_submit_onboarding_wizard' );
-
-/**
  * AJAX handler for triggering automated setup on demand.
  *
- * Called after the GSC interstitial (either user connected GSC or clicked Skip).
- * This is the deferred setup trigger that used to happen inside the wizard submit.
+ * Called when the owner comes back from connecting Google Search Console and setup has not started yet.
  */
 function saiap_ajax_trigger_setup() {
 	check_ajax_referer( 'saiap_trigger_setup_nonce', 'nonce' );
@@ -936,95 +1081,26 @@ function saiap_ajax_trigger_setup() {
 	// Get wizard data saved during wizard submit.
 	$wizard_data = get_option( 'saiap_onboarding_wizard_data', null );
 
-	// Trigger automated setup.
-	saiap_trigger_automated_setup( $wizard_data );
-	update_option( 'saiap_setup_triggered_at', time() );
+	// Trigger automated setup, and say what actually happened: a started
+	// setup is marked and said so; a refusal is the service's own reason,
+	// and nothing is marked as started.
+	$result = saiap_trigger_automated_setup( $wizard_data );
+	if ( saiap_setup_trigger_ok( $result ) ) {
+		saiap_setup_trigger_mark_started();
+		wp_send_json_success(
+			array(
+				'message' => __( 'Setup started! Creating your personalized content strategy...', 'clearpost-simple-ai-auto-post' ),
+			)
+		);
+	}
 
-	wp_send_json_success(
+	wp_send_json_error(
 		array(
-			'message' => __( 'Setup started! Creating your personalized content strategy...', 'clearpost-simple-ai-auto-post' ),
+			'message' => saiap_setup_trigger_refusal_reason( $result ),
 		)
 	);
 }
 add_action( 'wp_ajax_saiap_trigger_setup', 'saiap_ajax_trigger_setup' );
-
-/**
- * AJAX handler for submitting wizard data when user already has a license key.
- *
- * This is called when user entered a license key for a web-started trial
- * that doesn't have wizard data yet (user abandoned web wizard at step 2).
- * It stores wizard data and triggers automated setup WITHOUT starting a new trial.
- */
-function saiap_ajax_submit_wizard_with_license() {
-	check_ajax_referer( 'saiap_trial_nonce', 'nonce' );
-
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_send_json_error( array( 'message' => __( 'Permission denied.', 'clearpost-simple-ai-auto-post' ) ) );
-	}
-
-	// Verify user has a license key.
-	$license_key = get_option( 'saiap_license_key', '' );
-	if ( empty( $license_key ) ) {
-		wp_send_json_error( array( 'message' => __( 'No license key found. Please enter your license key first.', 'clearpost-simple-ai-auto-post' ) ) );
-	}
-
-	// Validate required fields.
-	$site_name        = isset( $_POST['site_name'] ) ? sanitize_text_field( wp_unslash( $_POST['site_name'] ) ) : '';
-	$site_description = isset( $_POST['site_description'] ) ? sanitize_textarea_field( wp_unslash( $_POST['site_description'] ) ) : '';
-	$niche            = isset( $_POST['niche'] ) ? sanitize_text_field( wp_unslash( $_POST['niche'] ) ) : '';
-	$target_audience  = isset( $_POST['target_audience'] ) ? sanitize_textarea_field( wp_unslash( $_POST['target_audience'] ) ) : '';
-	$seed_topics      = isset( $_POST['seed_topics'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['seed_topics'] ) ) : array();
-	$locations        = isset( $_POST['locations'] ) ? array_map( 'sanitize_text_field', wp_unslash( $_POST['locations'] ) ) : array();
-	$competitor_urls  = isset( $_POST['competitor_urls'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['competitor_urls'] ) ) : array();
-	$example_posts    = isset( $_POST['example_posts'] ) ? array_map( 'esc_url_raw', wp_unslash( $_POST['example_posts'] ) ) : array();
-
-	// Filter empty values.
-	$seed_topics     = array_filter( $seed_topics );
-	$locations       = array_filter( $locations );
-	$competitor_urls = array_filter( $competitor_urls );
-	$example_posts   = array_filter( $example_posts );
-
-	// Validate minimum requirements.
-	if ( empty( $site_description ) ) {
-		wp_send_json_error( array( 'message' => __( 'Please describe what your site is about.', 'clearpost-simple-ai-auto-post' ) ) );
-	}
-
-	if ( empty( $niche ) ) {
-		wp_send_json_error( array( 'message' => __( 'Please enter your niche or industry.', 'clearpost-simple-ai-auto-post' ) ) );
-	}
-
-	if ( count( $seed_topics ) < 3 ) {
-		wp_send_json_error( array( 'message' => __( 'Please enter at least 3 seed topics.', 'clearpost-simple-ai-auto-post' ) ) );
-	}
-
-	// Build wizard data.
-	$wizard_data = array(
-		'site_name'        => $site_name,
-		'site_description' => $site_description,
-		'niche'            => $niche,
-		'target_audience'  => $target_audience,
-		'seed_topics'      => array_values( $seed_topics ),
-		'locations'        => array_values( $locations ),
-		'competitor_urls'  => array_values( $competitor_urls ),
-		'example_posts'    => array_values( $example_posts ),
-	);
-
-	// Store wizard data in options.
-	update_option( 'saiap_onboarding_wizard_data', $wizard_data );
-
-	// Trigger automated setup with wizard data (no trial start needed - user has license).
-	saiap_trigger_automated_setup( $wizard_data );
-
-	// Mark that setup was triggered so Dashboard can show loader.
-	update_option( 'saiap_setup_triggered_at', time() );
-
-	wp_send_json_success(
-		array(
-			'message' => __( 'Setup started! Creating your personalized content strategy...', 'clearpost-simple-ai-auto-post' ),
-		)
-	);
-}
-add_action( 'wp_ajax_saiap_submit_wizard_with_license', 'saiap_ajax_submit_wizard_with_license' );
 
 /**
  * AJAX handler: Create first post draft from pre-generated content.
@@ -1102,6 +1178,7 @@ function saiap_ajax_create_first_post_draft() {
 
 		// Remember so subsequent polls/refreshes can short-circuit via the idempotency guard at the top.
 		update_option( 'saiap_first_post_created', $wp_post_id );
+		update_option( 'saiap_first_post_confirmed', 0 );
 
 		wp_send_json_success(
 			array(
@@ -1190,6 +1267,7 @@ function saiap_ajax_create_first_post_draft() {
 
 	// Remember that we created the first post (don't create duplicates on refresh).
 	update_option( 'saiap_first_post_created', $post_id );
+	update_option( 'saiap_first_post_confirmed', 0 );
 
 	wp_send_json_success(
 		array(
@@ -1244,18 +1322,25 @@ function saiap_ajax_retry_setup() {
 		)
 	);
 
-	// Check for errors.
-	if ( is_wp_error( $result ) ) {
-		wp_send_json_error(
-			array(
-				'message' => $result->get_error_message(),
-			)
+	// A refused setup must never be reported as a success: read the status code and the body,
+	// and show the service's own refusal reason (an invalid or missing key, a trial that ended,
+	// whatever it said) instead of "Setup re-triggered successfully."
+	if ( ! saiap_setup_trigger_ok( $result ) ) {
+		$payload = array(
+			'message' => saiap_setup_trigger_refusal_reason( $result ),
 		);
+		if ( ! is_wp_error( $result ) ) {
+			$body = json_decode( wp_remote_retrieve_body( $result ), true );
+			if ( is_array( $body ) && ! empty( $body['error_code'] ) ) {
+				$payload['error_code'] = sanitize_text_field( $body['error_code'] );
+			}
+		}
+		wp_send_json_error( $payload );
 		return;
 	}
 
 	// Set the setup flag.
-	update_option( 'saiap_setup_triggered_at', time() );
+	saiap_setup_trigger_mark_started();
 
 	wp_send_json_success(
 		array(
@@ -1362,14 +1447,13 @@ function saiap_render_trial_status_badge() {
 		return;
 	}
 
-	$days_remaining = saiap_get_trial_days_remaining();
-	$total_days     = saiap_get_trial_total_days();
-	$current_day    = max( 1, $total_days - $days_remaining + 1 );
-	$progress       = ( $current_day / $total_days ) * 100;
+	$total_days  = saiap_get_trial_total_days();
+	$current_day = saiap_get_trial_current_day();
+	$progress    = ( $current_day / $total_days ) * 100;
 
 	$upgrade_url = saiap_get_checkout_url();
 	?>
-	<div class="saiap-trial-status-badge">
+	<div class="saiap-trial-status-badge" data-cp="trial" data-cp-state="trial">
 		<span class="saiap-trial-status-badge__dot"></span>
 		<span class="saiap-trial-status-badge__text">
 			<?php
@@ -1385,10 +1469,100 @@ function saiap_render_trial_status_badge() {
 			<div class="saiap-trial-status-badge__progress-fill" style="width: <?php echo esc_attr( $progress ); ?>%"></div>
 		</div>
 		<span class="saiap-trial-status-badge__separator">|</span>
-		<a href="<?php echo esc_url( $upgrade_url ); ?>" class="saiap-trial-status-badge__upgrade" target="_blank">
+		<a href="<?php echo esc_url( $upgrade_url ); ?>" class="saiap-trial-status-badge__upgrade" target="_blank" data-cp="btn" data-saiap-upgrade="trial_pill">
 			<?php esc_html_e( 'Upgrade Now', 'clearpost-simple-ai-auto-post' ); ?>
 		</a>
 	</div>
+	<?php
+}
+
+/**
+ * The header pill, on every tab: the trial day and what follows it, or the plan.
+ *
+ * States (test-harness/parity/CONTRACT.md `trial`): pre, trial, expired, paid,
+ * nokey, retrying. A paid pill reads the plan, the next charge and a failed
+ * payment from the `subscription` /api/trial/validate sends (round 3a). No
+ * price in the pill, in any state (Christian, 2026-10-28): the price shows
+ * where she decides to pay (checkout, the Settings plan row, the trial-ending
+ * card and email).
+ */
+function saiap_render_header_pill() {
+	$scenario = saiap_get_user_scenario();
+	$checkout = saiap_get_checkout_url();
+
+	if ( 'active_trial' === $scenario ) {
+		$total_days  = saiap_get_trial_total_days();
+		$current_day = saiap_get_trial_current_day();
+		$width       = round( $current_day / max( 1, $total_days ) * 100 );
+		?>
+		<span class="cp-trial" data-cp="trial" data-cp-state="trial">
+			<span class="cp-trial__long">
+				<?php
+				/* translators: %1$d: current day, %2$d: total days */
+				echo esc_html( sprintf( __( 'Trial: day %1$d of %2$d', 'clearpost-simple-ai-auto-post' ), $current_day, $total_days ) );
+				?>
+			</span>
+			<span class="cp-trial__short">
+				<?php
+				/* translators: %1$d: current day, %2$d: total days. The phone version of the pill. */
+				echo esc_html( sprintf( __( 'Day %1$d of %2$d', 'clearpost-simple-ai-auto-post' ), $current_day, $total_days ) );
+				?>
+			</span>
+			<span class="cp-trial__bar" aria-hidden="true"><i style="width:<?php echo esc_attr( $width ); ?>%"></i></span>
+			<a class="cp-btn" href="<?php echo esc_url( $checkout ); ?>" target="_blank" rel="noopener" data-cp="btn" data-saiap-upgrade="trial_pill"><?php esc_html_e( 'Subscribe', 'clearpost-simple-ai-auto-post' ); ?></a>
+		</span>
+		<?php
+		return;
+	}
+
+	if ( 'expired_trial' === $scenario ) {
+		$expires = saiap_get_trial_expires_at();
+		$ended   = $expires ? wp_date( 'M j', strtotime( $expires ) ) : '';
+		?>
+		<span class="cp-trial" data-cp="trial" data-cp-state="expired">
+			<?php
+			echo esc_html(
+				$ended
+					/* translators: %s: the day the trial ended, e.g. Oct 1 */
+					? sprintf( __( 'Trial ended %s', 'clearpost-simple-ai-auto-post' ), $ended )
+					: __( 'Trial ended', 'clearpost-simple-ai-auto-post' )
+			);
+			?>
+			<a class="cp-btn cp-btn--primary" href="<?php echo esc_url( $checkout ); ?>" target="_blank" rel="noopener" data-cp="btn" data-cp-state="primary" data-saiap-upgrade="trial_pill_expired"><?php esc_html_e( 'Subscribe', 'clearpost-simple-ai-auto-post' ); ?></a>
+		</span>
+		<?php
+		return;
+	}
+
+	if ( 'paid' === $scenario ) {
+		// A copy of the site whose subscription ClearPost cannot confirm here (agent-saved-copy.php) reads the same.
+		$invalid   = (bool) get_option( 'saiap_license_invalid', false ) || is_array( get_option( 'saiap_agent_site_copy', null ) );
+		$sub       = get_option( 'saiap_subscription', null );
+		$retrying  = is_array( $sub ) && ( ! empty( $sub['retrying'] ) || 'past_due' === ( $sub['status'] ?? '' ) ) && ! empty( $sub['payment_failed_at'] );
+		$plan_line = '';
+		if ( is_array( $sub ) && $retrying ) {
+			/* translators: %s: the date a payment failed, such as Oct 29. */
+			$plan_line = sprintf( __( "%s payment didn't go through", 'clearpost-simple-ai-auto-post' ), wp_date( 'M j', strtotime( $sub['payment_failed_at'] ) ) );
+		} elseif ( is_array( $sub ) && ! empty( $sub['next_charge_at'] ) && strtotime( $sub['next_charge_at'] ) ) {
+			/* translators: %s: a date, such as Oct 29. */
+			$plan_line = sprintf( __( 'next charge %s', 'clearpost-simple-ai-auto-post' ), wp_date( 'M j', strtotime( $sub['next_charge_at'] ) ) );
+		}
+		$state = $invalid ? 'nokey' : ( $retrying ? 'retrying' : 'paid' );
+		?>
+		<span class="cp-trial" style="padding-right:12px" data-cp="trial" data-cp-state="<?php echo esc_attr( $state ); ?>">
+			<?php echo esc_html( saiap_plan_name() ); ?>
+			<?php if ( $invalid || '' !== $plan_line ) : ?>
+			<span class="cp-trial__price"<?php echo ( $invalid || $retrying ) ? ' style="color:var(--cp-warning-text)"' : ''; ?> data-cp="trial.price">
+				<?php echo esc_html( $invalid ? __( 'Subscription active · sign-in needed', 'clearpost-simple-ai-auto-post' ) : $plan_line ); ?>
+			</span>
+			<?php endif; ?>
+		</span>
+		<?php
+		return;
+	}
+
+	?>
+	<span class="cp-trial" style="padding-right:12px" data-cp="trial" data-cp-state="pre"><?php esc_html_e( '7-day free trial available', 'clearpost-simple-ai-auto-post' ); ?></span>
 	<?php
 }
 
@@ -1412,19 +1586,19 @@ function saiap_render_expired_trial_paywall() {
 		<div class="saiap-expired-trial-paywall__icon">
 			<span class="dashicons dashicons-clock"></span>
 		</div>
-		<div class="saiap-expired-trial-paywall__content">
-			<h3><?php esc_html_e( 'Your free automation period has ended', 'clearpost-simple-ai-auto-post' ); ?></h3>
-			<p><?php esc_html_e( 'ClearPost has paused automated publishing. Subscribe to continue with SEO-driven content generation.', 'clearpost-simple-ai-auto-post' ); ?></p>
+		<div class="saiap-expired-trial-paywall__content" data-cp="end">
+			<h3 data-cp="end.title"><?php esc_html_e( 'Your free automation period has ended', 'clearpost-simple-ai-auto-post' ); ?></h3>
+			<p data-cp="end.row"><?php esc_html_e( 'ClearPost has paused automated publishing. Subscribe to continue with SEO-driven content generation.', 'clearpost-simple-ai-auto-post' ); ?></p>
 			<div class="saiap-expired-trial-paywall__actions">
-				<a href="<?php echo esc_url( $pricing_url ); ?>" class="button button-primary button-hero" target="_blank">
+				<a href="<?php echo esc_url( $pricing_url ); ?>" class="button button-primary button-hero" target="_blank" data-cp="btn" data-cp-state="primary" data-saiap-upgrade="expired_paywall">
 					<?php esc_html_e( 'Continue Publishing', 'clearpost-simple-ai-auto-post' ); ?>
 				</a>
 				<?php if ( $has_api_keys ) : ?>
-					<p class="saiap-expired-trial-paywall__secondary">
+					<p class="saiap-expired-trial-paywall__secondary" data-cp="end.fine">
 						<?php esc_html_e( 'Or continue generating manually with your API keys', 'clearpost-simple-ai-auto-post' ); ?>
 					</p>
 				<?php else : ?>
-					<p class="saiap-expired-trial-paywall__secondary">
+					<p class="saiap-expired-trial-paywall__secondary" data-cp="end.fine">
 						<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=ai-settings' ) ); ?>">
 							<?php esc_html_e( 'Or add your own API keys to generate manually', 'clearpost-simple-ai-auto-post' ); ?>
 						</a>
@@ -1437,6 +1611,187 @@ function saiap_render_expired_trial_paywall() {
 }
 
 /**
+ * The shop's average order over the last 90 days, so setup can ask what a customer is worth with a real number.
+ * Totals only (no customer data), completed and processing orders, at most 1,000 of them. Null when WooCommerce is
+ * not active, there are no such orders, or anything goes wrong.
+ *
+ * @return array{currency:string,average_order:float,order_count:int,window_days:int}|null
+ */
+function saiap_store_order_summary() {
+	if ( ! function_exists( 'wc_get_orders' ) || ! function_exists( 'get_woocommerce_currency' ) ) {
+		return null;
+	}
+	try {
+		$orders = wc_get_orders(
+			array(
+				'status'       => array( 'completed', 'processing' ),
+				'date_created' => '>' . ( time() - 90 * DAY_IN_SECONDS ),
+				'limit'        => 1000,
+				'type'         => 'shop_order',
+			)
+		);
+		if ( ! is_array( $orders ) || ! $orders ) {
+			return null;
+		}
+		$total = 0.0;
+		foreach ( $orders as $order ) {
+			$total += (float) $order->get_total();
+		}
+		return array(
+			'currency'      => (string) get_woocommerce_currency(),
+			'average_order' => round( $total / count( $orders ), 2 ),
+			'order_count'   => count( $orders ),
+			'window_days'   => 90,
+		);
+	} catch ( \Throwable $e ) {
+		return null;
+	}
+}
+
+/**
+ * Whether the premium service accepted an automated-setup trigger: the request
+ * arrived and the service answered 2xx. Anything else (a refusal with the
+ * service's own reason, a transport error, a server error) is not a start.
+ *
+ * @param array|WP_Error $response The return of saiap_trigger_automated_setup().
+ * @return bool True iff the service accepted the trigger.
+ */
+function saiap_setup_trigger_ok( $response ) {
+	if ( is_wp_error( $response ) ) {
+		return false;
+	}
+	$code = (int) wp_remote_retrieve_response_code( $response );
+	return $code >= 200 && $code < 300;
+}
+
+/**
+ * The reason a setup trigger did not start: the service's own words when it
+ * refused (an invalid key, a trial that ended, whatever it said), the transport
+ * error when the request never arrived, and a plain fallback when the answer
+ * carried nothing readable. Every caller that reports to a customer goes
+ * through here, so no caller can invent its own "Setup started!" on a refusal.
+ *
+ * A definitive refusal (the service answered 4xx) is recorded, so the
+ * dashboard's safety net does not re-fire the same setup on every page load;
+ * the chat's Retry button is the path that tries again, and a start clears the
+ * record. A 5xx is the service having a moment, not this site's answer, and a
+ * transport failure never arrived at all, so neither disarms the safety net.
+ * A 408 (request timeout) and a 429 (rate limit) are 4xx in shape only: the
+ * service never assessed the request, so they are transient, treated like a
+ * transport failure, and disarm nothing.
+ *
+ * @param array|WP_Error $response The return of saiap_trigger_automated_setup().
+ * @return string The refusal reason, safe for customer-facing output.
+ */
+function saiap_setup_trigger_refusal_reason( $response ) {
+	if ( is_wp_error( $response ) ) {
+		return $response->get_error_message();
+	}
+	$body   = json_decode( wp_remote_retrieve_body( $response ), true );
+	// The service's reason can arrive entity-encoded ("Trial &amp; ended"), and
+	// sanitize_text_field keeps entities as they are, so it would reach the
+	// customer as the literal "&amp;". Decode first, then sanitize, so the chat
+	// note and the notices read "Trial & ended".
+	$reason = ( is_array( $body ) && ! empty( $body['error'] ) ) ? sanitize_text_field( html_entity_decode( $body['error'], ENT_QUOTES, 'UTF-8' ) ) : '';
+	if ( '' === $reason ) {
+		$reason = __( 'Setup could not be started. Please try again in a minute.', 'clearpost-simple-ai-auto-post' );
+	}
+	// Record only a definitive refusal. The transient 408 (request timeout)
+	// and 429 (rate limit) carry a 4xx shape but no verdict on this site: the
+	// service was busy, so they are treated like a transport failure and the
+	// safety net stays armed to try again on a later load.
+	$status   = (int) wp_remote_retrieve_response_code( $response );
+	$transient = in_array( $status, array( 408, 429 ), true );
+	if ( $status >= 400 && $status < 500 && ! $transient ) {
+		update_option( 'saiap_setup_refused_at', time() );
+		update_option( 'saiap_setup_refusal_reason', $reason );
+	}
+	return $reason;
+}
+
+/**
+ * Mark setup as started: a 2xx answer from the service, so the flag it sets
+ * (the "setup is running" mark the dashboard and the stream read) never
+ * claims a run that did not happen, and an earlier recorded refusal is
+ * superseded by the start.
+ */
+function saiap_setup_trigger_mark_started() {
+	update_option( 'saiap_setup_triggered_at', time() );
+	delete_option( 'saiap_setup_refused_at' );
+	delete_option( 'saiap_setup_refusal_reason' );
+}
+
+/**
+ * The plugin's own setup window: the first 10 minutes from trial start. Start trial sends setup itself, at once, in
+ * its own request (saiap_start_agent_setup); there is no Search Console page before setup any more (N6, Search
+ * Console is offered once, in the chat). The dashboard's safety net and the check-in's nudge both wait the window out,
+ * so neither sends a second request while that first one may still be on its way.
+ *
+ * @return bool True while the window is open. False with no trial start recorded.
+ */
+function saiap_setup_window_open() {
+	$trial_started_at = get_option( 'saiap_trial_started_at', '' );
+	if ( empty( $trial_started_at ) ) {
+		return false;
+	}
+	return ( time() - strtotime( $trial_started_at ) ) < 10 * MINUTE_IN_SECONDS;
+}
+
+/**
+ * The admin's WordPress language for the setup request: the signed-in admin's, or, from WP-cron where no one is
+ * signed in, the language of the admin who started the trial (stored by saiap_ajax_start_trial), else the site's.
+ *
+ * @return string A locale such as pt_BR.
+ */
+function saiap_setup_admin_locale() {
+	if ( get_current_user_id() ) {
+		return get_user_locale();
+	}
+	$stored = (string) get_option( 'saiap_setup_admin_locale', '' );
+	return '' !== $stored ? $stored : get_locale();
+}
+
+/**
+ * ClearPost's nudge (N24, Christian 2026-11-12: "Do B"). The service never starts setup for a trial that came from this
+ * plugin: only this plugin's own setup request carries the posts, the language, the store and the new setup story. So
+ * while setup has not started, the check-in answer says `start_setup`, and this sends that same request from the
+ * check-in's background job. That is how a trial starts when the owner never comes back to the dashboard.
+ *
+ * One mark decides, the same one every other trigger here sets and checks (saiap_setup_triggered_at): once any path
+ * has started setup, this does nothing. A recorded refusal stands it down as it stands the safety net down. While the
+ * plugin's own window is open (saiap_setup_window_open), Start trial's own request may still be on its way, so this
+ * waits. After the window, it sends whatever wizard data the plugin holds (saiap_setup_wizard_data;
+ * none is fine: setup then asks in the chat). Should two triggers ever send at the same moment, the
+ * service claims setup once and answers the second "already in progress", so one run happens, and it is this plugin's.
+ *
+ * @return bool True when this started setup.
+ */
+function saiap_setup_nudged() {
+	if ( get_option( 'saiap_setup_triggered_at', 0 ) || get_option( 'saiap_setup_refused_at', 0 ) ) {
+		return false;
+	}
+	if ( empty( get_option( 'saiap_license_key', '' ) ) || saiap_setup_window_open() ) {
+		return false;
+	}
+	$result = saiap_trigger_automated_setup( saiap_setup_wizard_data() );
+	if ( saiap_setup_trigger_ok( $result ) ) {
+		saiap_setup_trigger_mark_started();
+		return true;
+	}
+	saiap_setup_trigger_refusal_reason( $result );
+	return false;
+}
+
+/** The most posts (types other than pages and products) setup reads (N44). */
+if ( ! defined( 'SAIAP_SETUP_MAX_POSTS' ) ) {
+	define( 'SAIAP_SETUP_MAX_POSTS', 500 );
+}
+/** The size the posts list is kept under, below the backend's 10 MB body limit (N44). */
+if ( ! defined( 'SAIAP_SETUP_MAX_BYTES' ) ) {
+	define( 'SAIAP_SETUP_MAX_BYTES', 9000000 );
+}
+
+/**
  * Trigger automated setup after trial start.
  *
  * This function collects site data and posts, then sends them to the premium
@@ -1444,7 +1799,7 @@ function saiap_render_expired_trial_paywall() {
  * research, calendar generation). It's fire-and-forget with a short timeout.
  *
  * @param array|null $wizard_data Optional wizard data for empty sites.
- * @return array|WP_Error Response from server or error.
+ * @return array|WP_Error The HTTP response, status code and body included, or a WP_Error if the request never reached the service.
  */
 function saiap_trigger_automated_setup( $wizard_data = null ) {
 	$domain = wp_parse_url( home_url(), PHP_URL_HOST );
@@ -1469,24 +1824,52 @@ function saiap_trigger_automated_setup( $wizard_data = null ) {
 		'domain'           => $domain,
 		'homepage_content' => $homepage_content,
 		'site_description' => $site_description,
+		// The site's language and the language this admin's WordPress speaks, so setup can ask when they differ.
+		'site_locale'      => get_locale(),
+		'admin_locale'     => saiap_setup_admin_locale(),
+		// This build draws setup's story: its folding rows, the found card, and the addresses its page fixes need.
+		'draws_setup_story' => true,
 	);
+	$store = saiap_store_order_summary();
+	if ( $store ) {
+		$site_data['store'] = $store;
+	}
 
-	// Get recent posts (limit to most recent 50 for initial setup).
+	// What setup reads: every published page and product (setup reports "Read 14 pages" and "Read 42 products in
+	// your shop", so a cut would make those numbers wrong), and every published item of the other public types up to
+	// the 500 newest (N44: it was 50, and wordpressaitools.com has 108 posts). The page and product reads stop at
+	// 1,000 each so a very large shop cannot stall the request.
 	$public_post_types = get_post_types( array( 'public' => true ), 'names' );
 	unset( $public_post_types['attachment'] );
+	$whole_types = array_values( array_intersect( array( 'page', 'product' ), $public_post_types ) );
+	$other_types = array_values( array_diff( $public_post_types, $whole_types ) );
 
-	$query = new WP_Query(
-		array(
-			'post_type'      => array_values( $public_post_types ),
-			'posts_per_page' => 50,
+	$queries = array();
+	foreach ( $whole_types as $whole_type ) {
+		$queries[] = array(
+			'post_type'      => $whole_type,
+			'posts_per_page' => 1000,
 			'post_status'    => 'publish',
 			'orderby'        => 'date',
 			'order'          => 'DESC',
-		)
-	);
+		);
+	}
+	if ( $other_types ) {
+		$queries[] = array(
+			'post_type'      => $other_types,
+			'posts_per_page' => SAIAP_SETUP_MAX_POSTS,
+			'post_status'    => 'publish',
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+		);
+	}
 
 	$posts = array();
-	if ( $query->have_posts() ) {
+	foreach ( $queries as $query_args ) {
+		$query = new WP_Query( $query_args );
+		if ( ! $query->have_posts() ) {
+			continue;
+		}
 		while ( $query->have_posts() ) {
 			$query->the_post();
 			$post          = get_post();
@@ -1525,10 +1908,22 @@ function saiap_trigger_automated_setup( $wizard_data = null ) {
 				'published_at'  => $post_date,
 				'modified_at'   => $post_modified,
 				'post_type'     => $post_type,
+				// Setup's page fixes find a page by its address (the first check-in comes too late for them).
+				'permalink'     => get_permalink( $post ),
 				'taxonomy_data' => $taxonomy_data,
 			);
 		}
 		wp_reset_postdata();
+	}
+
+	// The backend refuses a body over 10 MB. Posts are listed pages and products first, then newest first, so if
+	// the content is that large the oldest posts are left out until it fits (pages and products always go).
+	$whole_count = 0;
+	foreach ( $posts as $item ) {
+		$whole_count += in_array( $item['post_type'], $whole_types, true ) ? 1 : 0;
+	}
+	while ( count( $posts ) > $whole_count && strlen( (string) wp_json_encode( $posts ) ) > SAIAP_SETUP_MAX_BYTES ) {
+		array_pop( $posts );
 	}
 
 	// Build request body.
@@ -1537,6 +1932,13 @@ function saiap_trigger_automated_setup( $wizard_data = null ) {
 		'site_data' => $site_data,
 		'posts'     => $posts,
 	);
+
+	// The site's own key, so a converted site (trial became a subscription) can start setup too.
+	// Same helper and same field the setup stream's token call sends.
+	$license_key = saiap_setup_stream_get_license_key();
+	if ( ! empty( $license_key ) ) {
+		$request_body['license_key'] = $license_key;
+	}
 
 	// Include wizard data if provided (for empty sites).
 	if ( ! empty( $wizard_data ) ) {
@@ -1559,9 +1961,9 @@ function saiap_trigger_automated_setup( $wizard_data = null ) {
 		return $response;
 	}
 
-	$body = json_decode( wp_remote_retrieve_body( $response ), true );
-
-	return $body;
+	// The whole response, not just its body: a caller reading the status code can tell a refused
+	// setup from a started one (the old body-only return hid a refusal behind a success shape).
+	return $response;
 }
 
 /**

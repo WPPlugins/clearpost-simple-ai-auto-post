@@ -62,7 +62,7 @@ class WP_REST_Abilities_V1_Categories_Controller extends WP_REST_Controller {
 			array(
 				'args'   => array(
 					'slug' => array(
-						'description' => __( 'Unique identifier for the ability category.' ),
+						'description' => __( 'Unique identifier for the ability category.', 'clearpost-simple-ai-auto-post' ),
 						'type'        => 'string',
 						'pattern'     => '^[a-z0-9]+(?:-[a-z0-9]+)*$',
 					),
@@ -86,7 +86,7 @@ class WP_REST_Abilities_V1_Categories_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response Response object on success.
 	 */
 	public function get_items( $request ) {
-		$categories = wp_get_ability_categories();
+		$categories = function_exists( 'wp_get_ability_categories' ) ? wp_get_ability_categories() : array();
 
 		$page     = $request['page'];
 		$per_page = $request['per_page'];
@@ -142,11 +142,11 @@ class WP_REST_Abilities_V1_Categories_Controller extends WP_REST_Controller {
 	 * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure.
 	 */
 	public function get_item( $request ) {
-		$category = wp_get_ability_category( $request['slug'] );
+		$category = function_exists( 'wp_get_ability_category' ) ? wp_get_ability_category( $request['slug'] ) : null;
 		if ( ! $category ) {
 			return new WP_Error(
 				'rest_ability_category_not_found',
-				__( 'Ability category not found.' ),
+				__( 'Ability category not found.', 'clearpost-simple-ai-auto-post' ),
 				array( 'status' => 404 )
 			);
 		}
@@ -236,25 +236,25 @@ class WP_REST_Abilities_V1_Categories_Controller extends WP_REST_Controller {
 			'type'       => 'object',
 			'properties' => array(
 				'slug'        => array(
-					'description' => __( 'Unique identifier for the ability category.' ),
+					'description' => __( 'Unique identifier for the ability category.', 'clearpost-simple-ai-auto-post' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit', 'embed' ),
 					'readonly'    => true,
 				),
 				'label'       => array(
-					'description' => __( 'Display label for the category.' ),
+					'description' => __( 'Display label for the category.', 'clearpost-simple-ai-auto-post' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit', 'embed' ),
 					'readonly'    => true,
 				),
 				'description' => array(
-					'description' => __( 'Description of the category.' ),
+					'description' => __( 'Description of the category.', 'clearpost-simple-ai-auto-post' ),
 					'type'        => 'string',
 					'context'     => array( 'view', 'edit' ),
 					'readonly'    => true,
 				),
 				'meta'        => array(
-					'description' => __( 'Meta information about the category.' ),
+					'description' => __( 'Meta information about the category.', 'clearpost-simple-ai-auto-post' ),
 					'type'        => 'object',
 					'context'     => array( 'view', 'edit' ),
 					'readonly'    => true,
@@ -276,13 +276,13 @@ class WP_REST_Abilities_V1_Categories_Controller extends WP_REST_Controller {
 		return array(
 			'context'  => $this->get_context_param( array( 'default' => 'view' ) ),
 			'page'     => array(
-				'description' => __( 'Current page of the collection.' ),
+				'description' => __( 'Current page of the collection.', 'clearpost-simple-ai-auto-post' ),
 				'type'        => 'integer',
 				'default'     => 1,
 				'minimum'     => 1,
 			),
 			'per_page' => array(
-				'description' => __( 'Maximum number of items to be returned in result set.' ),
+				'description' => __( 'Maximum number of items to be returned in result set.', 'clearpost-simple-ai-auto-post' ),
 				'type'        => 'integer',
 				'default'     => 50,
 				'minimum'     => 1,

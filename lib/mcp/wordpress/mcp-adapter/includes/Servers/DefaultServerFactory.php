@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Servers;
+namespace WP\MCP\Servers; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 use WP\MCP\Core\McpAdapter;
 use WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler;
@@ -138,7 +138,7 @@ class DefaultServerFactory {
 	 * @return array Array of ability names matching the specified type.
 	 */
 	private static function discover_abilities_by_type( string $type ): array {
-		$abilities = wp_get_abilities();
+		$abilities = function_exists( 'wp_get_abilities' ) ? wp_get_abilities() : array();
 		$filtered  = array();
 
 		foreach ( $abilities as $ability ) {

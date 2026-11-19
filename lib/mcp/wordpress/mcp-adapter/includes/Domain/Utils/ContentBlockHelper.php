@@ -11,7 +11,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Domain\Utils;
+namespace WP\MCP\Domain\Utils; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 use WP\McpSchema\Common\Content\DTO\AudioContent;
 use WP\McpSchema\Common\Content\DTO\ImageContent;

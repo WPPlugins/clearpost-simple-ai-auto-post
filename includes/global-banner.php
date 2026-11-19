@@ -69,14 +69,14 @@ function saiap_render_banner_no_trial_no_keys() {
 		return;
 	}
 
-	$plugin_url = admin_url( 'admin.php?page=saiap&tab=dashboard' );
+	$plugin_url = admin_url( 'admin.php?page=saiap&tab=home' );
 	?>
 	<div class="notice notice-info saiap-global-banner saiap-global-banner--cta is-dismissible" data-scenario="no_trial_no_keys">
 		<div class="saiap-global-banner__content">
 			<span class="saiap-global-banner__icon dashicons dashicons-edit"></span>
 			<div class="saiap-global-banner__text">
 				<strong><?php esc_html_e( 'Organic Traffic on Autopilot', 'clearpost-simple-ai-auto-post' ); ?></strong>
-				<span><?php esc_html_e( 'ClearPost writes and publishes SEO content for you — every day, without you lifting a finger.', 'clearpost-simple-ai-auto-post' ); ?></span>
+				<span><?php esc_html_e( 'ClearPost writes and publishes SEO content for you. Every day, without you lifting a finger.', 'clearpost-simple-ai-auto-post' ); ?></span>
 			</div>
 			<button type="button" class="button button-primary saiap-start-trial-btn">
 				<?php esc_html_e( 'Get My Calendar', 'clearpost-simple-ai-auto-post' ); ?>
@@ -136,11 +136,10 @@ function saiap_render_banner_no_trial_has_keys() {
  * Banner for users with active trial (subtle status indicator).
  */
 function saiap_render_banner_active_trial() {
-	$days_remaining = saiap_get_trial_days_remaining();
-	$total_days     = saiap_get_trial_total_days();
-	$dashboard_url  = admin_url( 'admin.php?page=saiap&tab=dashboard' );
-	$upgrade_url    = saiap_get_checkout_url();
-	$current_day    = max( 1, $total_days - $days_remaining + 1 );
+	$total_days    = saiap_get_trial_total_days();
+	$dashboard_url = admin_url( 'admin.php?page=saiap&tab=home' );
+	$upgrade_url   = saiap_get_checkout_url();
+	$current_day   = saiap_get_trial_current_day();
 
 	// Only show on non-plugin pages (subtle reminder).
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -164,7 +163,7 @@ function saiap_render_banner_active_trial() {
 				?>
 			</a>
 			<span class="saiap-global-banner__separator">|</span>
-			<a href="<?php echo esc_url( $upgrade_url ); ?>" class="saiap-global-banner__upgrade" target="_blank">
+			<a href="<?php echo esc_url( $upgrade_url ); ?>" class="saiap-global-banner__upgrade" target="_blank" data-saiap-upgrade="global_banner_trial">
 				<?php esc_html_e( 'Upgrade Now', 'clearpost-simple-ai-auto-post' ); ?>
 			</a>
 		</div>
@@ -176,6 +175,16 @@ function saiap_render_banner_active_trial() {
  * Banner for users with expired trial.
  */
 function saiap_render_banner_expired_trial() {
+	// Don't show on plugin page - the Dashboard and the Premium tab each carry
+	// their own expired-trial panel there. The other three banners in this file
+	// already return here; this one did not, so the ClearPost Dashboard printed
+	// "Your ClearPost trial has ended" and "Your trial has ended" on one screen,
+	// with the same sentence under both and a subscribe button on each.
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( isset( $_GET['page'] ) && 'saiap' === $_GET['page'] ) {
+		return;
+	}
+
 	$pricing_url = saiap_get_checkout_url();
 	?>
 	<div class="notice notice-warning saiap-global-banner saiap-global-banner--expired">
@@ -185,7 +194,7 @@ function saiap_render_banner_expired_trial() {
 				<strong><?php esc_html_e( 'Your ClearPost trial has ended', 'clearpost-simple-ai-auto-post' ); ?></strong>
 				<span><?php esc_html_e( 'Resume automated publishing to keep your content engine running.', 'clearpost-simple-ai-auto-post' ); ?></span>
 			</div>
-			<a href="<?php echo esc_url( $pricing_url ); ?>" class="button button-primary" target="_blank">
+			<a href="<?php echo esc_url( $pricing_url ); ?>" class="button button-primary" target="_blank" data-saiap-upgrade="global_banner_expired">
 				<?php esc_html_e( 'Subscribe Now', 'clearpost-simple-ai-auto-post' ); ?>
 			</a>
 		</div>

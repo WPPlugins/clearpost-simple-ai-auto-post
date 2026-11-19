@@ -14,7 +14,7 @@ declare( strict_types = 1 );
  *
  * @since 0.1.0
  */
-class WP_Abilities_Assets_Init {
+class WP_Abilities_Assets_Init { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedClassFound -- Abilities API polyfill for WordPress before 6.9, so it uses core's own name.
 
 	/**
 	 * Registers the Abilities API JavaScript client.

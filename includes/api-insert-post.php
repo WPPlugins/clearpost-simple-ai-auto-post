@@ -115,9 +115,47 @@ function saiap_register_insert_post_route() {
 					'default'           => '',
 					'sanitize_callback' => 'sanitize_text_field',
 				),
+				// When WordPress should publish the post (ISO 8601 with a zone, e.g. 2026-10-01T13:00:00Z).
+				// A later time schedules it (`future`), so a post written two days early goes live on its date.
+				// The backend sends it only to plugins from 2.0.88 (#104 publishSchedule.ts): an older plugin
+				// would publish on arrival.
+				'publish_at'       => array(
+					'required' => false,
+					'type'     => 'string',
+					'default'  => '',
+				),
+				// A "Both" version: its own language and the post it translates (includes/translations.php).
+				'translation'      => array(
+					'required'   => false,
+					'type'       => 'object',
+					'properties' => array(
+						'lang'       => array( 'type' => 'string' ),
+						'of_post_id' => array( 'type' => 'integer' ),
+						'of_lang'    => array( 'type' => 'string' ),
+					),
+				),
 			),
 		)
 	);
+}
+
+/**
+ * The GMT time to schedule a post for, from the insert route's `publish_at`,
+ * or null when there is none, it does not parse, or it is not in the future
+ * (then the post is published on arrival, as before).
+ *
+ * @param string $publish_at ISO 8601 with a zone.
+ * @return string|null 'Y-m-d H:i:s' in GMT.
+ */
+function saiap_insert_post_schedule_gmt( $publish_at ) {
+	if ( ! is_string( $publish_at ) || '' === $publish_at ) {
+		return null;
+	}
+	$ts = strtotime( $publish_at );
+	if ( false === $ts || $ts <= time() + 60 ) {
+		return null;
+	}
+	return gmdate( 'Y-m-d H:i:s', $ts );
 }
 add_action( 'rest_api_init', 'saiap_register_insert_post_route' );
 
@@ -239,6 +277,7 @@ function saiap_handle_insert_post( $request ) {
 		$seo_title = $request->get_param( 'seoTitle' );
 	}
 	$focus_keyword    = $request->get_param( 'focus_keyword' );
+	$publish_at       = $request->get_param( 'publish_at' );
 
 	// Dedup against the plugin pull path (FIX-PluginPullsContent). When backend
 	// push and plugin pull race within the claim TTL window, both paths can try
@@ -253,8 +292,8 @@ function saiap_handle_insert_post( $request ) {
 	if ( ! empty( $calendar_item_id ) ) {
 		$existing_pulled = get_posts(
 			array(
-				'meta_key'       => '_clearpost_calendar_item_id',
-				'meta_value'     => $calendar_item_id,
+				'meta_key'       => '_clearpost_calendar_item_id', // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- one-row duplicate check (posts_per_page 1) when a post arrives, not a page-render path.
+				'meta_value'     => $calendar_item_id, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- same one-row duplicate check.
 				'post_type'      => 'post',
 				'post_status'    => 'any',
 				'posts_per_page' => 1,
@@ -289,8 +328,12 @@ function saiap_handle_insert_post( $request ) {
 		}
 	}
 
-	// Respect review_before_publish setting.
-	$review_first = get_option( 'saiap_review_before_publish', false );
+	// The site's very first ClearPost post is always held as a draft, see
+	// saiap_is_first_generated_post() for why. "Review first" is gone (D3,
+	// Christian 2026-10-14): the agent's publish permission is how she reads a
+	// post before it goes out, so an old saiap_review_before_publish no longer
+	// turns a post she allowed into a draft.
+	$review_first = function_exists( 'saiap_is_first_generated_post' ) && saiap_is_first_generated_post();
 	if ( $review_first && 'publish' === $status ) {
 		$status = 'draft';
 	}
@@ -341,6 +384,12 @@ function saiap_handle_insert_post( $request ) {
 		}
 	}
 
+	// A post to publish later is scheduled: WordPress publishes it on its date. A draft stays a draft.
+	$schedule_gmt = 'publish' === $status ? saiap_insert_post_schedule_gmt( $publish_at ) : null;
+	if ( $schedule_gmt ) {
+		$status = 'future';
+	}
+
 	// Prepare post data.
 	$post_data = array(
 		'post_title'   => $title,
@@ -349,6 +398,11 @@ function saiap_handle_insert_post( $request ) {
 		'post_type'    => 'post',
 		'post_author'  => get_option( 'saiap_post_author', 1 ),
 	);
+	if ( $schedule_gmt ) {
+		$post_data['post_date_gmt'] = $schedule_gmt;
+		$post_data['post_date']     = get_date_from_gmt( $schedule_gmt );
+		$post_data['edit_date']     = true;
+	}
 
 	if ( ! empty( $excerpt ) ) {
 		$post_data['post_excerpt'] = $excerpt;
@@ -398,7 +452,7 @@ function saiap_handle_insert_post( $request ) {
 		$taxonomy_res = saiap_edit_post_taxonomy( $post_id );
 		if ( is_wp_error( $taxonomy_res ) ) {
 			// Log but don't fail - taxonomy is best-effort.
-			error_log( '[ClearPost] AI taxonomy assignment failed: ' . $taxonomy_res->get_error_message() );
+			error_log( '[ClearPost] AI taxonomy assignment failed: ' . $taxonomy_res->get_error_message() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- records a failure in the host's PHP error log for diagnosis; nothing is printed.
 			$taxonomy_result = array(
 				'success' => false,
 				'error'   => $taxonomy_res->get_error_message(),
@@ -429,6 +483,14 @@ function saiap_handle_insert_post( $request ) {
 	// based on the final assigned taxonomy. Must run AFTER saiap_edit_post_taxonomy
 	// above so the category set is final.
 	saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, null, $seo_title );
+
+	// A "Both" version: marked with its first post for Google (includes/translations.php). How it went is sent
+	// back as `translation_link` ('polylang', 'head', 'relinked', 'noop', 'hers', or '' when nothing was linked), so
+	// the backend can tell a correction from a refusal it must surface.
+	$translation_link = '';
+	if ( function_exists( 'saiap_link_translation' ) ) {
+		$translation_link = saiap_link_translation( $post_id, $request->get_param( 'translation' ) );
+	}
 
 	// Handle ACF link field if link provided.
 	if ( ! empty( $link ) ) {
@@ -485,6 +547,7 @@ function saiap_handle_insert_post( $request ) {
 			'image_result'            => $image_result,
 			'taxonomy_result'         => $taxonomy_result,
 			'image_agent_credentials' => $image_agent_credentials,
+			'translation_link'        => $translation_link,
 		)
 	);
 }
@@ -499,6 +562,7 @@ function saiap_handle_insert_post( $request ) {
 function saiap_get_term_by_name_case_insensitive( $name, $taxonomy ) {
 	global $wpdb;
 
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- case-insensitive name match (LOWER on both sides), which no core term API offers; one row, read fresh so a new term is not created twice.
 	$term_id = $wpdb->get_var(
 		$wpdb->prepare(
 			"SELECT t.term_id FROM {$wpdb->terms} t
@@ -536,7 +600,13 @@ function saiap_output_faq_schema() {
 		return;
 	}
 
-	echo '<script type="application/ld+json">' . wp_json_encode( $decoded, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
+	// JSON_HEX_TAG is load-bearing, not cosmetic. JSON_UNESCAPED_SLASHES let a
+	// literal </script> inside any string value close this tag, and everything
+	// after it became live HTML in <head>. This schema is MODEL-GENERATED and
+	// stored in post meta, so a hostile page the model summarised could put
+	// </script><img src=x onerror=...> into a question and it would execute on
+	// every visitor of the customer's site. Verified against php:8.3.
+	echo '<script type="application/ld+json">' . wp_json_encode( $decoded, JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE ) . '</script>' . "\n";
 }
 add_action( 'wp_head', 'saiap_output_faq_schema' );
 
@@ -826,19 +896,43 @@ add_filter( 'aioseo_description', 'saiap_limit_aioseo_rendered_description', 20 
  *                                      If 0, skips primary category write entirely.
  * @param string|false $seo_title           Optional SEO title. False skips title writes;
  *                                          empty string derives from the post title.
+ * @param string[]     $clear_fields        Fields the caller explicitly set to empty and
+ *                                          wants deleted: 'meta_description', 'seo_title',
+ *                                          'focus_keyword'. Opt-in, so callers that pass an
+ *                                          empty string keep the old "skip it" behavior.
+ * @return array<string,bool> Whether meta_description / seo_title / focus_keyword /
+ *                            primary_category hold the requested value after the write.
+ *                            Read back, never assumed.
  */
-function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $primary_category_id = null, $seo_title = false ) {
+function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $primary_category_id = null, $seo_title = false, $clear_fields = array() ) {
 	$meta_description      = saiap_prepare_limited_seo_text( $meta_description, 155 );
 	$should_write_seo_title = ( false !== $seo_title );
 	$seo_title             = $should_write_seo_title ? saiap_prepare_seo_title( $post_id, $seo_title ) : '';
 
-	if ( ! empty( $meta_description ) ) {
+	// CP-154. Tracks whether the SEO plugin itself accepted the write, as
+	// distinct from the durable _clearpost_* backup keys below, which always
+	// succeed. Callers used to see only the backup keys read back and reported
+	// success even when nothing reached the rendered page.
+	$seo_plugin_write = 'not_attempted';
+
+	$clear_fields      = is_array( $clear_fields ) ? $clear_fields : array();
+	$clear_description = in_array( 'meta_description', $clear_fields, true );
+	$clear_title       = in_array( 'seo_title', $clear_fields, true );
+	$clear_keyword     = in_array( 'focus_keyword', $clear_fields, true );
+
+	if ( $clear_description ) {
+		delete_post_meta( $post_id, '_clearpost_meta_description' );
+	} elseif ( ! empty( $meta_description ) ) {
 		update_post_meta( $post_id, '_clearpost_meta_description', $meta_description );
 	}
-	if ( $should_write_seo_title && ! empty( $seo_title ) ) {
+	if ( $clear_title ) {
+		delete_post_meta( $post_id, '_clearpost_seo_title' );
+	} elseif ( $should_write_seo_title && ! empty( $seo_title ) ) {
 		update_post_meta( $post_id, '_clearpost_seo_title', $seo_title );
 	}
-	if ( ! empty( $focus_keyword ) ) {
+	if ( $clear_keyword ) {
+		delete_post_meta( $post_id, '_clearpost_focus_keyword' );
+	} elseif ( ! empty( $focus_keyword ) ) {
 		update_post_meta( $post_id, '_clearpost_focus_keyword', $focus_keyword );
 	}
 
@@ -846,16 +940,24 @@ function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $pri
 		$primary_category_id = saiap_pick_primary_category_id( $post_id );
 	}
 	$seo_plugin = saiap_detect_active_seo_plugin();
+	// Set by the AIOSEO branch from its own table read-back.
+	$aioseo_primary_held = false;
 
 	switch ( $seo_plugin ) {
 		case 'yoast':
-			if ( ! empty( $meta_description ) ) {
+			if ( $clear_description ) {
+				delete_post_meta( $post_id, '_yoast_wpseo_metadesc' );
+			} elseif ( ! empty( $meta_description ) ) {
 				update_post_meta( $post_id, '_yoast_wpseo_metadesc', $meta_description );
 			}
-			if ( $should_write_seo_title && ! empty( $seo_title ) ) {
+			if ( $clear_title ) {
+				delete_post_meta( $post_id, '_yoast_wpseo_title' );
+			} elseif ( $should_write_seo_title && ! empty( $seo_title ) ) {
 				update_post_meta( $post_id, '_yoast_wpseo_title', $seo_title );
 			}
-			if ( ! empty( $focus_keyword ) ) {
+			if ( $clear_keyword ) {
+				delete_post_meta( $post_id, '_yoast_wpseo_focuskw' );
+			} elseif ( ! empty( $focus_keyword ) ) {
 				update_post_meta( $post_id, '_yoast_wpseo_focuskw', $focus_keyword );
 			}
 			if ( $primary_category_id > 0 ) {
@@ -864,13 +966,19 @@ function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $pri
 			break;
 
 		case 'rankmath':
-			if ( ! empty( $meta_description ) ) {
+			if ( $clear_description ) {
+				delete_post_meta( $post_id, 'rank_math_description' );
+			} elseif ( ! empty( $meta_description ) ) {
 				update_post_meta( $post_id, 'rank_math_description', $meta_description );
 			}
-			if ( $should_write_seo_title && ! empty( $seo_title ) ) {
+			if ( $clear_title ) {
+				delete_post_meta( $post_id, 'rank_math_title' );
+			} elseif ( $should_write_seo_title && ! empty( $seo_title ) ) {
 				update_post_meta( $post_id, 'rank_math_title', $seo_title );
 			}
-			if ( ! empty( $focus_keyword ) ) {
+			if ( $clear_keyword ) {
+				delete_post_meta( $post_id, 'rank_math_focus_keyword' );
+			} elseif ( ! empty( $focus_keyword ) ) {
 				update_post_meta( $post_id, 'rank_math_focus_keyword', $focus_keyword );
 			}
 			if ( $primary_category_id > 0 ) {
@@ -893,7 +1001,7 @@ function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $pri
 			//   - primary_term shape: { tax_slug: term_id }, e.g. { category: 5 }
 			//     Confirmed by AIOSEO's own RankMath-import mapping
 			//     (rank_math_primary_category → primary_term).
-			//   - save() inserts on new model, updates on existing — both paths
+			//   - save() inserts on new model, updates on existing; both paths
 			//     in Common/Models/Model.php::save().
 			//
 			// Defensive class_exists + try/catch so a future AIOSEO breaking
@@ -904,15 +1012,29 @@ function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $pri
 					$aioseo_post = \AIOSEO\Plugin\Common\Models\Post::getPost( $post_id );
 					if ( $aioseo_post ) {
 						$dirty = false;
-						if ( ! empty( $meta_description ) ) {
+						if ( $clear_description ) {
+							$aioseo_post->description = '';
+							$dirty                    = true;
+						} elseif ( ! empty( $meta_description ) ) {
 							$aioseo_post->description = $meta_description;
 							$dirty                    = true;
 						}
-						if ( $should_write_seo_title && ! empty( $seo_title ) ) {
+						if ( $clear_title ) {
+							$aioseo_post->title = '';
+							$dirty             = true;
+						} elseif ( $should_write_seo_title && ! empty( $seo_title ) ) {
 							$aioseo_post->title = $seo_title;
 							$dirty             = true;
 						}
-						if ( ! empty( $focus_keyword ) ) {
+						if ( $clear_keyword ) {
+							$aioseo_post->keyphrases = wp_json_encode(
+								array(
+									'focus'      => array( 'keyphrase' => '' ),
+									'additional' => array(),
+								)
+							);
+							$dirty = true;
+						} elseif ( ! empty( $focus_keyword ) ) {
 							$aioseo_post->keyphrases = wp_json_encode(
 								array(
 									'focus'      => array( 'keyphrase' => $focus_keyword ),
@@ -929,16 +1051,153 @@ function saiap_apply_seo_meta( $post_id, $meta_description, $focus_keyword, $pri
 						}
 						if ( $dirty ) {
 							$aioseo_post->save();
+
+							// CP-154. Verify the row actually landed, do not trust
+							// save(). It returns void and swallows a no-op: if
+							// filter() yields no fields, `count($fields) > 0` is
+							// false and save() does nothing at all, silently.
+							//
+							// Query the table directly rather than re-reading the
+							// model, because AIOSEO caches models and a cached read
+							// would confirm our own in-memory object rather than
+							// the database.
+							global $wpdb;
+							// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- reads back AIOSEO's own table uncached on purpose, to confirm the write landed (see above).
+							$row = $wpdb->get_row(
+								$wpdb->prepare(
+									"SELECT title, description, primary_term FROM {$wpdb->prefix}aioseo_posts WHERE post_id = %d",
+									$post_id
+								)
+							);
+
+							if ( $row && $primary_category_id > 0 ) {
+								$terms               = json_decode( (string) $row->primary_term, true );
+								$aioseo_primary_held = is_array( $terms ) && isset( $terms['category'] ) && (int) $terms['category'] === (int) $primary_category_id;
+							}
+
+							if ( ! $row ) {
+								$seo_plugin_write = 'failed: no aioseo_posts row after save';
+							} elseif ( ! empty( $meta_description ) && (string) $row->description !== (string) $meta_description ) {
+								$seo_plugin_write = 'failed: description not persisted';
+							} elseif ( $should_write_seo_title && ! empty( $seo_title ) && (string) $row->title !== (string) $seo_title ) {
+								$seo_plugin_write = 'failed: title not persisted';
+							} else {
+								$seo_plugin_write = 'ok';
+							}
+						} else {
+							$seo_plugin_write = 'skipped: nothing to write';
 						}
 					}
 				} catch ( \Throwable $e ) {
-					error_log( '[ClearPost] AIOSEO model write failed: ' . $e->getMessage() );
+					error_log( '[ClearPost] AIOSEO model write failed: ' . $e->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- records a failure in the host's PHP error log for diagnosis; nothing is printed.
+					$seo_plugin_write = 'failed: ' . $e->getMessage();
 				}
+			} else {
+				$seo_plugin_write = 'failed: AIOSEO model class not available';
 			}
 			break;
 
 		default:
-			// No SEO plugin detected — the durable backup keys above are enough.
+			// No SEO plugin detected. The durable backup keys above are enough,
+			// and the theme reads them, so this is a success rather than a gap.
+			$seo_plugin_write = 'no_seo_plugin';
 			break;
 	}
+
+	// CP-154: read the values back instead of trusting the write.
+	// update_post_meta() returns false both when a write fails and when the
+	// stored value is already identical, so its return value cannot answer
+	// "did this land". Under AIOSEO only the durable key is verified, because
+	// the plugin's own copy lives in a custom table, not in postmeta.
+	$plugin_keys = array(
+		'yoast'    => array(
+			'meta_description' => '_yoast_wpseo_metadesc',
+			'seo_title'        => '_yoast_wpseo_title',
+			'focus_keyword'    => '_yoast_wpseo_focuskw',
+		),
+		'rankmath' => array(
+			'meta_description' => 'rank_math_description',
+			'seo_title'        => 'rank_math_title',
+			'focus_keyword'    => 'rank_math_focus_keyword',
+		),
+	);
+	$durable_keys = array(
+		'meta_description' => '_clearpost_meta_description',
+		'seo_title'        => '_clearpost_seo_title',
+		'focus_keyword'    => '_clearpost_focus_keyword',
+	);
+	$attempted    = array(
+		'meta_description' => $clear_description || ! empty( $meta_description ),
+		'seo_title'        => $clear_title || ( $should_write_seo_title && ! empty( $seo_title ) ),
+		'focus_keyword'    => $clear_keyword || ! empty( $focus_keyword ),
+	);
+	$expected     = array(
+		'meta_description' => $clear_description ? '' : (string) $meta_description,
+		'seo_title'        => $clear_title ? '' : (string) $seo_title,
+		'focus_keyword'    => $clear_keyword ? '' : (string) $focus_keyword,
+	);
+
+	$status = array();
+	foreach ( $durable_keys as $field => $durable_key ) {
+		if ( ! $attempted[ $field ] ) {
+			$status[ $field ] = false;
+			continue;
+		}
+		$keys = array( $durable_key );
+		if ( isset( $plugin_keys[ $seo_plugin ][ $field ] ) ) {
+			$keys[] = $plugin_keys[ $seo_plugin ][ $field ];
+		}
+		$status[ $field ] = saiap_seo_meta_keys_hold( $post_id, $keys, $expected[ $field ] );
+	}
+
+	// Yoast and RankMath keep their copy in postmeta, so the read-back above
+	// is the verification of the plugin write itself.
+	if ( isset( $plugin_keys[ $seo_plugin ] ) ) {
+		$seo_plugin_write = ( array_filter( $attempted ) === array_filter( $status ) ) ? 'ok' : 'failed: read-back mismatch';
+	}
+
+	// Z1: the primary category is reported from a read-back too. Only an SEO
+	// plugin stores it, so with none active it never lands anywhere.
+	$primary_keys = array(
+		'yoast'    => '_yoast_wpseo_primary_category',
+		'rankmath' => 'rank_math_primary_category',
+	);
+	$status['primary_category'] = false;
+	if ( $primary_category_id > 0 ) {
+		if ( isset( $primary_keys[ $seo_plugin ] ) ) {
+			$status['primary_category'] = saiap_seo_meta_keys_hold( $post_id, array( $primary_keys[ $seo_plugin ] ), (string) (int) $primary_category_id );
+		} elseif ( 'aioseo' === $seo_plugin ) {
+			$status['primary_category'] = $aioseo_primary_held;
+		}
+	}
+
+	// Per-field read-back (MCP and REST report only what landed) plus the
+	// plugin-level result (REST refuses to call a write the SEO plugin dropped
+	// a success).
+	return array_merge(
+		$status,
+		array(
+			'seo_plugin'       => $seo_plugin,
+			'seo_plugin_write' => $seo_plugin_write,
+			'ok'               => in_array( $seo_plugin_write, array( 'ok', 'no_seo_plugin', 'skipped: nothing to write' ), true ),
+		)
+	);
+}
+
+/**
+ * Report whether every given postmeta key currently holds the expected value.
+ *
+ * @param int      $post_id  Post ID.
+ * @param string[] $keys     Postmeta keys the write touched.
+ * @param string   $expected Value the caller asked for. Empty string means cleared.
+ * @return bool
+ */
+function saiap_seo_meta_keys_hold( $post_id, $keys, $expected ) {
+	foreach ( $keys as $key ) {
+		$stored = get_post_meta( $post_id, $key, true );
+		if ( ! is_scalar( $stored ) || (string) $stored !== (string) $expected ) {
+			return false;
+		}
+	}
+	return true;
 }
