@@ -1,9 +1,9 @@
 === ClearPost - AI SEO Agent & Auto Blogging ===
 Contributors: purposego
-Tags: auto blogging, generative engine optimization, answer engine optimization, ai visibility, ai search optimization
+Tags: auto blogging, seo agent, generative engine optimization, answer engine optimization, ai visibility
 Requires at least: 6.6
 Tested up to: 7.1
-Stable tag: 3.0.0
+Stable tag: 3.0.1
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -12,19 +12,19 @@ An always-on AI SEO agent for WordPress with a single mission: send you more cus
 
 == Description ==
 
-**ClearPost is a site agent for WordPress, not another writing tool.** It reads the pages you already have, works out what you sell, plans a month of posts around it, and publishes them on schedule. Then it reports back: connect Google Search Console and every post it published shows you its own clicks, impressions, and queries. Use ChatGPT, Claude, or Gemini, in 150+ languages. Replace your content agency with an agent that shows you what worked instead of asking you to take its word for it.
+**ClearPost is the easiest to use AI SEO agent that autonomously researches, writes, and publishes SEO-optimized blog posts for WordPress, then shows the impact of its work on impressions, clicks and revenue.** Use ChatGPT, Claude, or Gemini to auto-generate blog content in 150+ languages. ClearPost handles keyword research, content writing, and auto publishing while you focus on your business. Replace your content agency with an AI SEO agent and blog writer that runs on autopilot and sends you more customers from Google and ChatGPT.
 
-In 3.0, the agent lives in your dashboard. You watch it read your site and build your first month's plan in plain words, answer its questions in the chat or by replying to its email, allow each action once or always, undo anything it did, and see what every change earned in Google. Not autopilot you have to trust: an agent you can watch, steer, and hold to results.
+In 3.0, the agent lives in your dashboard. You watch it read your site and build your first month's plan in plain words, answer its questions in the chat or by replying to its email, allow each action once or always, and undo anything it did. Autopilot you can watch, steer, and hold to results.
 
-= What ClearPost does =
+= How ClearPost brings you more customers =
 
-* **Reads your site first.** Every page you already have, plus your competitors, before it writes a word
-* **Builds a plan from that, not from a template.** A custom SEO plan aimed at what you actually sell, with a projection of the clicks it aims for (an honest estimate until you connect Search Console)
-* **Publishes on schedule.** Posts you would be happy to put your name on, lined up in WordPress
-* **Reports what each post earned.** Connect Search Console and see the clicks, impressions, and queries per post, so you stop guessing which ones worked
-* **Talks to you while it works.** Its plan and its questions appear in a chat on your dashboard, and it emails you when something needs your go-ahead. Answer in the chat or reply to the email; every action asks your permission the first time, and anything it did can be undone on the same screen
+* **Knows your business before it writes a word.** It reads every page you already have, plus your competitors' sites
+* **Aims every post at the searches your buyers make.** A month of posts and page fixes built around what you sell, with the clicks it aims to bring you
+* **Keeps your blog growing while you run your business.** Posts you'd be happy to put your name on, published on schedule
+* **Shows the impact of its work on impressions, clicks and revenue.** Connect Search Console and see the clicks, impressions, and queries per post, plus the orders Google sends a WooCommerce shop, so you stop guessing which ones worked
+* **Steer it from your inbox.** It emails you when something needs your go-ahead, and you answer from the email or the chat on your dashboard. Every kind of change asks the first time, and anything it did can be undone
 
-On our own site, clearpostplugin.com, ClearPost has published 155 posts. Search Console impressions went from 4,912 in July 2026 to 22,285 in August 2026.
+On our own site, clearpostplugin.com, Google impressions grew 4.5 times in a month: from 4,912 in July 2026 to 22,285 in August 2026, with 155 posts published by ClearPost.
 
 = Free forever, with your own AI key =
 
@@ -39,9 +39,9 @@ Free, with no limits, using your own OpenAI, Anthropic, or Google Gemini API key
 
 **Put AI to work while you sleep.** **[Try it free for 7 days](https://clearpostplugin.com?utm_source=wordpress_org&utm_medium=plugin_readme&utm_campaign=premium_cta)**, no credit card required, no API key needed.
 
-* **A full AI content team:** keyword and competitor research, writing, formatting, images, links, categories, tags, all handled
-* **Your style, reproduced:** the agent studies your existing posts and writes custom AI instructions so new posts match your voice
-* **A 30-day calendar** of posts and page fixes you can view and edit
+* **Hours of work off your plate every week:** keyword and competitor research, writing, formatting, images, links, categories, tags
+* **Posts that sound like you:** it studies your existing posts and writes a style guide, so every new post matches your voice
+* **Something new on your site every day:** a month of posts and page fixes on a calendar you can change
 
 = Get cited by ChatGPT and other AI assistants =
 
@@ -52,9 +52,9 @@ ClearPost gets your site cited by ChatGPT, Perplexity, Gemini and Google's AI Ov
 * **FAQ schema where it fits:** informational posts can carry an FAQ with FAQPage JSON-LD, no SEO plugin needed
 * **Linked into your site:** new posts link to your older ones, and the agent adds links between pages
 
-= Built for Yoast SEO, Rank Math, and AIOSEO =
+= Fills in Yoast SEO, Rank Math, and AIOSEO for you =
 
-ClearPost detects your SEO plugin and writes to it: meta description, focus keyword, excerpt and primary category on the agent's path, SEO title and primary category when you generate with your own key. No SEO plugin yet? The fields are saved with the post, ready when you install one.
+Keep the SEO plugin you already use. ClearPost detects it and fills in its fields on every post the agent writes, so you never copy a meta description again. No SEO plugin yet? The fields are saved with the post, ready when you install one.
 
 = Hand your SEO to Claude or ChatGPT (built-in MCP server) =
 
@@ -71,7 +71,7 @@ Picture your analytics one month from now:
 * Works on your site every day: a new post, a page fix or a sharper title, each one with your OK
 * Search impressions climb, clicks follow, conversions roll in
 
-With ClearPost, that future starts now. **[Start your 7-day free trial](https://clearpostplugin.com?utm_source=wordpress_org&utm_medium=plugin_readme&utm_campaign=premium_cta)**, cancel anytime.
+Your first month's plan is ready about 15 minutes after you start. **[Start your 7-day free trial](https://clearpostplugin.com?utm_source=wordpress_org&utm_medium=plugin_readme&utm_campaign=premium_cta)**, cancel anytime.
 
 == Installation ==
 
@@ -169,11 +169,11 @@ For the monthly work an agency does, yes: keyword research, a plan, posts in you
 
 = How is ClearPost different from other AI content generators? =
 
-Most AI writers wait for a topic and hand you text to paste into WordPress. ClearPost is a site agent: it reads your site, decides what to write and which pages to fix, asks before it acts, does the work inside WordPress, and shows what every change earned in your own Search Console.
+Most AI writers wait for a topic and hand you text to paste into WordPress. ClearPost is a site agent: it reads your site, decides what to write and which pages to fix, asks before it acts, does the work inside WordPress, and shows the impact of its work on impressions, clicks and revenue, with clicks and impressions straight from your own Search Console.
 
 = How does this plugin help with SEO? =
 
-It works out what your buyers search for, plans posts that answer those searches, fixes pages that already sit just off page one of Google, links your pages together and fills in SEO fields. Then Results shows what each change did in your own Search Console.
+It works out what your buyers search for, plans posts that answer those searches, fixes pages that already sit just off page one of Google, links your pages together and fills in SEO fields. Then Results shows the impact of its work on impressions, clicks and revenue.
 
 = Is ClearPost an SEO automation tool? =
 
@@ -197,10 +197,10 @@ ClearPost 3.0 is a new kind of plugin, a site agent, built on a year of weekly r
 
 == Screenshots ==
 
-1. The Home tab: the agent reads your site, tells you what it found, and asks you a real question while it plans your first month.
-2. The plan card: the clicks it aims for by a stated date, with the reasoning behind the estimate shown on the same card.
-3. Results: what every change earned in Search Console, your pages then and now, measured against the plan's own target.
-4. The 30-day calendar: new posts, page fixes and smaller changes scheduled, drafted and published, day by day.
+1. An SEO expert that learns your business: it reads your site, tells you what it found, and asks you a real question while it plans your first month.
+2. Picture your traffic a few months from now: the clicks your plan aims for by a stated date, with the reasoning on the same card.
+3. Results: the impact of its work on impressions, clicks and revenue, your pages then and now, measured against the plan's own target.
+4. Something new on your site every day: new posts, page fixes and smaller changes, scheduled, drafted and published.
 
 == External services ==
 
@@ -223,6 +223,9 @@ ClearPost connects to these services. Nothing is sent until you use the feature 
 
 == Changelog ==
 
+= 3.0.1 =
+* Improved: clearer wording in the free-version notice and the plugin description. ClearPost now says it shows the impact of its work on impressions, clicks and revenue.
+
 = 3.0.0 =
 * New: ClearPost is a site agent you can watch and steer. Its work appears as a chat on your
 dashboard, over your content calendar: it reads your site, tells you what it found, and builds
@@ -232,8 +235,9 @@ its email. If you are away, it carries on with what does not depend on your answ
 you so.
 * New: every action asks your permission the first time (Allow once, or Always allow), and
 anything it did can be undone from the same screen.
-* New: Results shows what each change earned in your own Google Search Console: the position,
-the clicks, and a plain verdict. A miss reads as a miss, and every number names its source.
+* New: Results shows the impact of its work on impressions, clicks and revenue: positions,
+clicks and impressions from your own Google Search Console, with a plain verdict. A miss
+reads as a miss, and every number names its source.
 * New: your plan arrives with a projection of the clicks it aims for, an honest estimate until
 Search Console is connected, and it emails you the moment the plan is ready.
 * New: a post written in a second language is marked for Google as the translation of the

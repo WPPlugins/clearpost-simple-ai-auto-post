@@ -2,7 +2,7 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: ClearPost - AI SEO Agent & Auto Blogging 3.0.0\n"
+"Project-Id-Version: ClearPost - AI SEO Agent & Auto Blogging 3.0.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/app\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -7595,7 +7595,7 @@ msgid "An SEO agent that lives on your site."
 msgstr ""
 
 #: simple-ai-auto-post.php:786
-msgid "ClearPost Premium works on your site every day: it writes posts in your voice, sharpens the titles and links on pages you already have, and shows you what each change earned in Google."
+msgid "ClearPost Premium works on your site every day: it writes posts in your voice, sharpens the titles and links on pages you already have, and shows you the impact of its work on impressions, clicks and revenue."
 msgstr ""
 
 #: simple-ai-auto-post.php:787

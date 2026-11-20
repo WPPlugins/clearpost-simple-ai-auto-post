@@ -275,7 +275,7 @@ jQuery(document).ready(function($) {
         if (!$('.saiap-site-context-premium-notice').length) {
             const $notice = $(noticeHtml);
             $notice.find('.saiap-free-notice-title').text(saiapAdmin.i18n.freeNoticeTitle || 'An SEO agent that lives on your site.');
-            $notice.find('.saiap-free-notice-body').text(saiapAdmin.i18n.freeNoticeBody || 'ClearPost Premium works on your site every day: it writes posts in your voice, sharpens the titles and links on pages you already have, and shows you what each change earned in Google.');
+            $notice.find('.saiap-free-notice-body').text(saiapAdmin.i18n.freeNoticeBody || 'ClearPost Premium works on your site every day: it writes posts in your voice, sharpens the titles and links on pages you already have, and shows you the impact of its work on impressions, clicks and revenue.');
             $notice.find('.premium-upgrade-btn').text(saiapAdmin.i18n.freeNoticeButton || 'Meet your SEO agent');
             $notice.find('.notice-dismiss-btn').text(saiapAdmin.i18n.dismiss || 'Dismiss');
             $('#saiap-context-display').before($notice);

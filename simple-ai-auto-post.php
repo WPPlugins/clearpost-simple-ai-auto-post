@@ -3,7 +3,7 @@
 Plugin Name: ClearPost - AI SEO Agent & Auto Blogging
 Description: Your AI Agent for SEO, in WordPress. An AI content marketer that knows your site, then schedules and generates posts every day.
 Plugin URI: https://clearpostplugin.com/
-Version: 3.0.0
+Version: 3.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Author: purposego
@@ -17,7 +17,7 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 // Define plugin version
-define( 'SAIAP_VERSION', '3.0.0' );
+define( 'SAIAP_VERSION', '3.0.1' );
 
 // Path to the main plugin file (used by includes/ modules that need to register
 // activation/deactivation hooks).
@@ -783,7 +783,7 @@ function saiap_enqueue_admin_scripts( $hook ) {
 				'competitorUrls'       => __( 'Competitor URLs', 'clearpost-simple-ai-auto-post' ),
 				// Site profile notice for a site with no license
 				'freeNoticeTitle'      => __( 'An SEO agent that lives on your site.', 'clearpost-simple-ai-auto-post' ),
-				'freeNoticeBody'       => __( 'ClearPost Premium works on your site every day: it writes posts in your voice, sharpens the titles and links on pages you already have, and shows you what each change earned in Google.', 'clearpost-simple-ai-auto-post' ),
+				'freeNoticeBody'       => __( 'ClearPost Premium works on your site every day: it writes posts in your voice, sharpens the titles and links on pages you already have, and shows you the impact of its work on impressions, clicks and revenue.', 'clearpost-simple-ai-auto-post' ),
 				'freeNoticeButton'     => __( 'Meet your SEO agent', 'clearpost-simple-ai-auto-post' ),
 				'dismiss'              => __( 'Dismiss', 'clearpost-simple-ai-auto-post' ),
 				// Site profile notice before the site has been read
