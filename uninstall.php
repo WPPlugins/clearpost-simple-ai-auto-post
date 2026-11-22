@@ -118,7 +118,7 @@ delete_option( 'saiap_redirects_db_version' );
 global $wpdb;
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- uninstall: drops the plugin's own redirects table.
 $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}clearpost_redirects" );
-foreach ( array( 'saiap_collect_unsupported', 'saiap_collect_recent', 'saiap_google_orders', 'saiap_google_orders_tried', 'saiap_checkout_opened', 'saiap_conversion_sync_tried', 'saiap_publish_sync_tried', 'saiap_mcp_expired_recheck', 'saiap_plan_price_tried', 'saiap_premium_plan_lead', 'saiap_usage', 'saiap_usage_back' ) as $saiap_transient ) {
+foreach ( array( 'saiap_collect_unsupported', 'saiap_collect_recent', 'saiap_google_orders', 'saiap_google_orders_tried', 'saiap_checkout_opened', 'saiap_conversion_sync_tried', 'saiap_publish_sync_tried', 'saiap_mcp_expired_recheck', 'saiap_plan_price_tried', 'saiap_premium_plan_lead', 'saiap_usage', 'saiap_usage_back', 'saiap_start_proof' ) as $saiap_transient ) {
 	delete_transient( $saiap_transient );
 }
 wp_clear_scheduled_hook( 'saiap_conversion_sync' );

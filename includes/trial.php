@@ -770,6 +770,19 @@ function saiap_start_trial( $email = '' ) {
 	if ( false !== strpos( $timezone, '/' ) || 'UTC' === $timezone ) {
 		$body_payload['timezone'] = $timezone;
 	}
+	// The site check: a site whose trial ended can take a fresh one without opening our email. A one-time
+	// secret goes with Start, and only its SHA-256 stays here, on the start-proof route, for ClearPost to read
+	// back while it answers. Only this site can show the hash of the secret it just sent. The path WordPress
+	// lives at tells ClearPost where to read it ('' at the root).
+	try {
+		$start_proof = bin2hex( random_bytes( 20 ) );
+	} catch ( Exception $e ) {
+		// No secure random source on this server: WordPress's own generator, so Start never fails here.
+		$start_proof = wp_generate_password( 40, false );
+	}
+	set_transient( 'saiap_start_proof', hash( 'sha256', $start_proof ), 2 * MINUTE_IN_SECONDS );
+	$body_payload['start_proof'] = $start_proof;
+	$body_payload['wp_path']     = (string) wp_parse_url( home_url(), PHP_URL_PATH );
 
 	$response = wp_remote_post(
 		SAIAP_PREMIUM_API_URL . '/api/trial/start',
@@ -781,6 +794,8 @@ function saiap_start_trial( $email = '' ) {
 			),
 		)
 	);
+	// ClearPost has read the site, or never will: the secret is done, whatever the answer.
+	delete_transient( 'saiap_start_proof' );
 
 	if ( is_wp_error( $response ) ) {
 		return $response;
@@ -848,6 +863,45 @@ function saiap_start_trial( $email = '' ) {
 	}
 
 	return $body;
+}
+
+/**
+ * Register the start-proof route the site check reads (see saiap_start_trial).
+ */
+function saiap_register_start_proof_route() {
+	register_rest_route(
+		'simple-ai-auto-post/v1',
+		'/start-proof',
+		array(
+			'methods'             => 'GET',
+			'callback'            => 'saiap_handle_start_proof',
+			// Public on purpose: ClearPost reads it with no key. It shows only a hash, while Start waits (2 minutes at most).
+			'permission_callback' => '__return_true',
+		)
+	);
+}
+add_action( 'rest_api_init', 'saiap_register_start_proof_route' );
+
+/**
+ * The hash of the secret the last Start sent, or null when there is none. Never cached.
+ *
+ * @return WP_REST_Response { proof_hash: string|null }.
+ */
+function saiap_handle_start_proof() {
+	// No page cache may keep this answer: the next Start's hash differs.
+	if ( ! defined( 'DONOTCACHEPAGE' ) ) {
+		define( 'DONOTCACHEPAGE', true ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedConstantFound -- the page caches' shared constant (WP Super Cache, W3 Total Cache, LiteSpeed Cache).
+	}
+	do_action( 'litespeed_control_set_nocache', 'start-proof' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- LiteSpeed Cache's own no-cache action.
+	$hash     = get_transient( 'saiap_start_proof' );
+	$response = new WP_REST_Response( array( 'proof_hash' => is_string( $hash ) && '' !== $hash ? $hash : null ) );
+	$response->set_headers(
+		array(
+			'Cache-Control' => 'no-cache, no-store, must-revalidate, max-age=0, private',
+			'Expires'       => 'Wed, 11 Jan 1984 05:00:00 GMT',
+		)
+	);
+	return $response;
 }
 
 /**
