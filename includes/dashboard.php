@@ -110,7 +110,8 @@ function saiap_get_dashboard_content_variant() {
 		case 'active_trial':
 			return 'trial_active';
 		case 'expired_trial':
-			return 'trial_expired';
+			// An ended trial whose comeback is open gets the invite a new install gets (saiap_comeback_offer_open).
+			return saiap_comeback_offer_open() ? 'locked' : 'trial_expired';
 		case 'paid':
 			return 'paid';
 		case 'no_trial_no_keys':
@@ -573,7 +574,10 @@ function saiap_render_dashboard_trial_cta() {
 		}
 		$seen[] = $line;
 	}
-	$steps = array(
+	// An ended trial whose comeback is open: the same invite, saying the fresh trial is ready and until when.
+	$comeback = saiap_comeback_offer_open();
+	$last_day = $comeback ? saiap_comeback_last_day() : '';
+	$steps    = array(
 		array( __( 'I read your site', 'clearpost-simple-ai-auto-post' ), __( 'minutes 0 to 3', 'clearpost-simple-ai-auto-post' ), __( 'Pages, products and posts. What I learn fills a card you can correct.', 'clearpost-simple-ai-auto-post' ) ),
 		array( __( "I ask what the site can't tell me", 'clearpost-simple-ai-auto-post' ), __( 'minute 3', 'clearpost-simple-ai-auto-post' ), __( 'Three quick multiple-choice questions. Skip any of them.', 'clearpost-simple-ai-auto-post' ) ),
 		array( __( "I build your first month's plan", 'clearpost-simple-ai-auto-post' ), __( 'minutes 5 to 10', 'clearpost-simple-ai-auto-post' ), __( 'New posts, plus fixes to pages that are close to ranking, laid out on your calendar.', 'clearpost-simple-ai-auto-post' ) ),
@@ -584,7 +588,7 @@ function saiap_render_dashboard_trial_cta() {
 	<section class="cp-agent cp-agent--solo saiap-trial-invite" style="grid-template-rows:auto" data-cp="agent" data-cp-state="solo">
 		<div class="cp-invite">
 			<div class="cp-invite__pitch">
-				<div class="cp-invite__eyebrow" data-cp="invite.eyebrow"><span class="cp-mark" aria-hidden="true"><svg viewBox="0 0 461 279" fill="#fff" aria-hidden="true"><rect x="17" y="236" width="426" height="43" rx="21.5"/><rect x="13.3154" y="142" width="65" height="43" rx="21.5" transform="rotate(18.0386 13.3154 142)"/><rect x="108.858" y="32.6328" width="65" height="43" rx="21.5" transform="rotate(52.5368 108.858 32.6328)"/><rect x="251.577" y="0.382324" width="65" height="43" rx="21.5" transform="rotate(90.5097 251.577 0.382324)"/><rect x="384.875" y="56.9009" width="65" height="43" rx="21.5" transform="rotate(123.768 384.875 56.9009)"/><rect x="460.145" y="182.293" width="65" height="43" rx="21.5" transform="rotate(160.788 460.145 182.293)"/><path d="M230.5 108C295.393 108 348 160.83 348 226C348 245.06 343.498 263.064 335.507 279H125.493C117.502 263.064 113 245.06 113 226C113 160.83 165.607 108 230.5 108Z"/></svg></span><b style="color:var(--cp-text)">ClearPost</b><span class="cp-pill" data-cp="pill"><?php esc_html_e( 'Not started', 'clearpost-simple-ai-auto-post' ); ?></span></div>
+				<div class="cp-invite__eyebrow" data-cp="invite.eyebrow"><span class="cp-mark" aria-hidden="true"><svg viewBox="0 0 461 279" fill="#fff" aria-hidden="true"><rect x="17" y="236" width="426" height="43" rx="21.5"/><rect x="13.3154" y="142" width="65" height="43" rx="21.5" transform="rotate(18.0386 13.3154 142)"/><rect x="108.858" y="32.6328" width="65" height="43" rx="21.5" transform="rotate(52.5368 108.858 32.6328)"/><rect x="251.577" y="0.382324" width="65" height="43" rx="21.5" transform="rotate(90.5097 251.577 0.382324)"/><rect x="384.875" y="56.9009" width="65" height="43" rx="21.5" transform="rotate(123.768 384.875 56.9009)"/><rect x="460.145" y="182.293" width="65" height="43" rx="21.5" transform="rotate(160.788 460.145 182.293)"/><path d="M230.5 108C295.393 108 348 160.83 348 226C348 245.06 343.498 263.064 335.507 279H125.493C117.502 263.064 113 245.06 113 226C113 160.83 165.607 108 230.5 108Z"/></svg></span><b style="color:var(--cp-text)">ClearPost</b><span class="cp-pill" data-cp="pill"><?php echo esc_html( $comeback ? __( 'Fresh trial ready', 'clearpost-simple-ai-auto-post' ) : __( 'Not started', 'clearpost-simple-ai-auto-post' ) ); ?></span></div>
 				<h2 data-cp="invite.title"><?php esc_html_e( 'Finally get found on Google.', 'clearpost-simple-ai-auto-post' ); ?><br><?php esc_html_e( 'Get recommended by ChatGPT.', 'clearpost-simple-ai-auto-post' ); ?></h2>
 				<p class="cp-invite__lede" data-cp="invite.lede">
 					<?php
@@ -604,6 +608,12 @@ function saiap_render_dashboard_trial_cta() {
 					<button type="button" class="cp-btn cp-btn--primary cp-btn--lg saiap-start-trial-btn" data-cp="btn" data-cp-state="primary"><?php esc_html_e( 'Start my free 7-day trial', 'clearpost-simple-ai-auto-post' ); ?></button>
 					<?php $price = saiap_plan_price_label(); ?>
 					<span class="cp-invite__price" data-cp="invite.price"><b><?php esc_html_e( 'Free for 7 days, no card.', 'clearpost-simple-ai-auto-post' ); ?></b>
+						<?php if ( '' !== $last_day ) : ?>
+							<?php
+							/* translators: %s: the last day the fresh trial can be started, such as December 31. */
+							echo esc_html( sprintf( __( 'Start by %s.', 'clearpost-simple-ai-auto-post' ), $last_day ) );
+							?>
+						<?php endif; ?>
 						<?php if ( '' !== $price ) : ?>
 							<br>
 							<?php

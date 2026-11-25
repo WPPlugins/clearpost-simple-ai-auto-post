@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: auto blogging, seo agent, generative engine optimization, answer engine optimization, ai visibility
 Requires at least: 6.6
 Tested up to: 7.1
-Stable tag: 3.0.2
+Stable tag: 3.0.3
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -222,6 +222,9 @@ ClearPost connects to these services. Nothing is sent until you use the feature 
 3.0 turns ClearPost into a site agent you guide from a chat on your dashboard. On a trial or subscription, posts wait as drafts until you allow the agent to publish them, in the chat or in Settings.
 
 == Changelog ==
+
+= 3.0.3 =
+* Improved: if your trial ended before ClearPost 3.0 and we offered you a fresh one, Start now waits on your ClearPost Home. No need to delete and reinstall.
 
 = 3.0.2 =
 * Improved: if we emailed you a fresh trial, delete ClearPost, install it again from WordPress.org and press Start. ClearPost confirms your site by itself, with no link to click.

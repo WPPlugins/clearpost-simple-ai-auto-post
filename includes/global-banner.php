@@ -175,13 +175,42 @@ function saiap_render_banner_active_trial() {
  * Banner for users with expired trial.
  */
 function saiap_render_banner_expired_trial() {
-	// Don't show on plugin page - the Dashboard and the Premium tab each carry
-	// their own expired-trial panel there. The other three banners in this file
-	// already return here; this one did not, so the ClearPost Dashboard printed
-	// "Your ClearPost trial has ended" and "Your trial has ended" on one screen,
-	// with the same sentence under both and a subscribe button on each.
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	if ( isset( $_GET['page'] ) && 'saiap' === $_GET['page'] ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation.
+	$page = isset( $_GET['page'] ) ? sanitize_key( wp_unslash( $_GET['page'] ) ) : '';
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation.
+	$tab = saiap_current_tab_group( isset( $_GET['tab'] ) ? sanitize_key( wp_unslash( $_GET['tab'] ) ) : 'home' );
+
+	// An ended trial whose comeback is open: the fresh trial waits on Home (saiap_comeback_offer_open). This banner
+	// points there from every admin page, ClearPost's other tabs included; Home and Calendar show the invite itself.
+	if ( saiap_comeback_offer_open() ) {
+		if ( 'saiap' === $page && in_array( $tab, array( 'home', 'calendar' ), true ) ) {
+			return;
+		}
+		$last_day = saiap_comeback_last_day();
+		?>
+		<div class="notice notice-info saiap-global-banner saiap-global-banner--cta" data-scenario="comeback">
+			<div class="saiap-global-banner__content">
+				<span class="saiap-global-banner__icon dashicons dashicons-edit"></span>
+				<div class="saiap-global-banner__text">
+					<strong><?php esc_html_e( 'A fresh ClearPost trial is waiting for you', 'clearpost-simple-ai-auto-post' ); ?></strong>
+					<span>
+						<?php
+						/* translators: %s: the last day the fresh trial can be started, such as December 31. */
+						echo esc_html( sprintf( __( 'ClearPost 3.0 reads your site, plans a month of posts and page fixes, and does the first piece of work today. Free for 7 days, no card. Start by %s.', 'clearpost-simple-ai-auto-post' ), $last_day ) );
+						?>
+					</span>
+				</div>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=home' ) ); ?>" class="button button-primary">
+					<?php esc_html_e( 'See my fresh trial', 'clearpost-simple-ai-auto-post' ); ?>
+				</a>
+			</div>
+		</div>
+		<?php
+		return;
+	}
+
+	// Without the comeback, ClearPost's own pages carry their own expired-trial panel, so no banner there.
+	if ( 'saiap' === $page ) {
 		return;
 	}
 

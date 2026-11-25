@@ -55,6 +55,7 @@ delete_option( 'saiap_last_version_seen' );
 
 // Delete trial/onboarding options
 delete_option( 'saiap_trial_status' );
+delete_option( 'saiap_comeback_offer_until' );
 delete_option( 'saiap_trial_started_at' );
 delete_option( 'saiap_trial_expires_at' );
 delete_option( 'saiap_trial_license_key' );

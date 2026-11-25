@@ -316,12 +316,18 @@ function saiap_get_trial_expires_at() {
  * Check if the user is eligible to start a trial.
  *
  * A user can start a trial if:
- * - They don't have a license key (not paid)
+ * - Their ended trial's comeback is open (saiap_comeback_offer_open), whatever the key, or
+ * - They don't have a license key (not paid), and
  * - They haven't already started or completed a trial
  *
  * @return bool True if eligible to start trial.
  */
 function saiap_can_start_trial() {
+	// An ended trial whose comeback is open: Start goes by domain, so its old key does not matter.
+	if ( saiap_comeback_offer_open() ) {
+		return true;
+	}
+
 	// Already has a license key - no need for trial.
 	$license_key = get_option( 'saiap_license_key', '' );
 	if ( ! empty( $license_key ) ) {
@@ -331,6 +337,53 @@ function saiap_can_start_trial() {
 	// Check if trial has ever been started.
 	$trial_status = get_option( 'saiap_trial_status', 'none' );
 	return 'none' === $trial_status;
+}
+
+/**
+ * Whether this ended trial may take its fresh 7-day trial from here (Christian 2026-11-25: "Do this"). A site that
+ * updated ClearPost in place keeps its ended trial's key, so it only ever saw Subscribe. ClearPost's validate answer
+ * says when the comeback is open (`comeback_offer.ends_at`, stored by saiap_validate_premium_access). Start still decides.
+ *
+ * @return bool
+ */
+function saiap_comeback_offer_open() {
+	return 'expired' === get_option( 'saiap_trial_status', 'none' ) && (int) get_option( 'saiap_comeback_offer_until', 0 ) > time();
+}
+
+/**
+ * The last day the comeback trial can be started, such as "December 31". ClearPost's `ends_at` is the moment the
+ * offer stops (noon UTC on January 1), so the last full day is the UTC day before it.
+ *
+ * @return string
+ */
+function saiap_comeback_last_day() {
+	return wp_date( 'F j', (int) get_option( 'saiap_comeback_offer_until', 0 ) - DAY_IN_SECONDS, new DateTimeZone( 'UTC' ) );
+}
+
+/**
+ * Forget what the ended trial left on this install, just before a comeback trial's state is stored. Nothing of the new
+ * trial exists yet, so all of it goes. Kept, the old setup marks stop the new setup from starting
+ * (saiap_start_agent_setup), Home replays the old chat, and the first post's guard hands back the old post. Two callers:
+ * Start's success (saiap_start_trial; saiap_ajax_start_trial then stores the new prefill), and the first sync that finds
+ * the comeback trial already running (saiap_validate_premium_access: a 409, or Start's answer lost). That path has no
+ * prefill, so setup starts without one.
+ */
+function saiap_forget_earlier_trial_setup() {
+	$options = array(
+		'saiap_setup_triggered_at',
+		'saiap_setup_completed_at',
+		'saiap_setup_refused_at',
+		'saiap_setup_refusal_reason',
+		'saiap_first_post_created',
+		'saiap_first_post_confirmed',
+		'saiap_onboarding_wizard_data',
+		'saiap_wizard_prefill_data',
+		'saiap_agent_saved_copy',
+	);
+	foreach ( $options as $option ) {
+		delete_option( $option );
+	}
+	delete_transient( 'saiap_premium_plan_lead' );
 }
 
 /**
@@ -742,6 +795,7 @@ function saiap_start_trial( $email = '' ) {
 			__( 'You are not eligible to start a trial.', 'clearpost-simple-ai-auto-post' )
 		);
 	}
+	$comeback = saiap_comeback_offer_open();
 
 	$domain = wp_parse_url( home_url(), PHP_URL_HOST );
 
@@ -783,6 +837,12 @@ function saiap_start_trial( $email = '' ) {
 	set_transient( 'saiap_start_proof', hash( 'sha256', $start_proof ), 2 * MINUTE_IN_SECONDS );
 	$body_payload['start_proof'] = $start_proof;
 	$body_payload['wp_path']     = (string) wp_parse_url( home_url(), PHP_URL_PATH );
+	// A site that updated in place still holds its ended trial's key. ClearPost keeps that key for the comeback trial
+	// when it is sent and is the trial's own, so a lost answer or a 409 leaves this site with a key that still works.
+	$held_key = (string) get_option( 'saiap_license_key', '' );
+	if ( $comeback && '' !== $held_key ) {
+		$body_payload['license_key'] = $held_key;
+	}
 
 	$response = wp_remote_post(
 		SAIAP_PREMIUM_API_URL . '/api/trial/start',
@@ -838,6 +898,10 @@ function saiap_start_trial( $email = '' ) {
 
 	// Success! Update local state.
 	if ( isset( $body['trial'] ) ) {
+		if ( $comeback ) {
+			saiap_forget_earlier_trial_setup();
+			delete_option( 'saiap_comeback_offer_until' );
+		}
 		update_option( 'saiap_trial_status', 'active' );
 		update_option( 'saiap_trial_started_at', $body['trial']['started_at'] );
 		if ( isset( $body['trial']['expires_at'] ) ) {
@@ -945,6 +1009,28 @@ function saiap_validate_premium_access() {
 	}
 
 	$body = json_decode( wp_remote_retrieve_body( $response ), true );
+
+	// The comeback trial already runs on ClearPost (a 409 on Start, or Start's answer lost and this is the WP-Cron sync).
+	// A new start date tells it from the ended trial (an extension keeps the date). Adopt it before its status turns
+	// active: forget the ended trial's setup and take the new start. The key stays: Start sent it, and ClearPost kept it
+	// for the comeback trial. Not saiap_comeback_offer_open(): a trial started just before the offer lapsed is still adopted.
+	$server_trial = isset( $body['trial'] ) && is_array( $body['trial'] ) ? $body['trial'] : array();
+	if ( ! empty( $body['isValid'] ) && 'active' === ( $server_trial['status'] ?? '' ) && ! empty( $server_trial['started_at'] )
+		&& 'expired' === get_option( 'saiap_trial_status', 'none' ) && get_option( 'saiap_comeback_offer_until', 0 )
+		&& strtotime( $server_trial['started_at'] ) !== strtotime( (string) get_option( 'saiap_trial_started_at', '' ) ) ) {
+		saiap_forget_earlier_trial_setup();
+		update_option( 'saiap_trial_started_at', $server_trial['started_at'] );
+	}
+
+	// An ended trial's comeback, while ClearPost says it is open (saiap_comeback_offer_open). Only a real answer changes it.
+	if ( is_array( $body ) && array_key_exists( 'isValid', $body ) ) {
+		$until = isset( $body['comeback_offer']['ends_at'] ) && is_string( $body['comeback_offer']['ends_at'] ) ? strtotime( $body['comeback_offer']['ends_at'] ) : false;
+		if ( $until ) {
+			update_option( 'saiap_comeback_offer_until', $until, false );
+		} else {
+			delete_option( 'saiap_comeback_offer_until' );
+		}
+	}
 
 	// Store source and wizard_data from trial response if present.
 	if ( isset( $body['trial'] ) ) {
@@ -1570,8 +1656,10 @@ function saiap_render_header_pill() {
 	}
 
 	if ( 'expired_trial' === $scenario ) {
-		$expires = saiap_get_trial_expires_at();
-		$ended   = $expires ? wp_date( 'M j', strtotime( $expires ) ) : '';
+		$expires  = saiap_get_trial_expires_at();
+		$ended    = $expires ? wp_date( 'M j', strtotime( $expires ) ) : '';
+		// While the comeback is open, Start on Home is the one primary button; Subscribe steps back.
+		$subscribe = saiap_comeback_offer_open() ? 'class="cp-btn"' : 'class="cp-btn cp-btn--primary" data-cp-state="primary"';
 		?>
 		<span class="cp-trial" data-cp="trial" data-cp-state="expired">
 			<?php
@@ -1582,7 +1670,7 @@ function saiap_render_header_pill() {
 					: __( 'Trial ended', 'clearpost-simple-ai-auto-post' )
 			);
 			?>
-			<a class="cp-btn cp-btn--primary" href="<?php echo esc_url( $checkout ); ?>" target="_blank" rel="noopener" data-cp="btn" data-cp-state="primary" data-saiap-upgrade="trial_pill_expired"><?php esc_html_e( 'Subscribe', 'clearpost-simple-ai-auto-post' ); ?></a>
+			<a <?php echo $subscribe; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- one of two fixed strings above. ?> href="<?php echo esc_url( $checkout ); ?>" target="_blank" rel="noopener" data-cp="btn" data-saiap-upgrade="trial_pill_expired"><?php esc_html_e( 'Subscribe', 'clearpost-simple-ai-auto-post' ); ?></a>
 		</span>
 		<?php
 		return;
