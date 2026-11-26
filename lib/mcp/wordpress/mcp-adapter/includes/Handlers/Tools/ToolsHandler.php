@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Handlers\Tools;
+namespace WP\MCP\Handlers\Tools; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 use WP\MCP\Core\McpServer;
 use WP\MCP\Domain\Utils\ContentBlockHelper;
@@ -147,7 +147,7 @@ class ToolsHandler {
 
 			$permission = $mcp_tool->check_permission( $args );
 			if ( true !== $permission ) {
-				$error_message = __( 'Permission denied', 'mcp-adapter' );
+				$error_message = __( 'Permission denied', 'clearpost-simple-ai-auto-post' );
 				if ( is_wp_error( $permission ) ) {
 					$error_message = $permission->get_error_message();
 

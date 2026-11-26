@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Core;
+namespace WP\MCP\Core; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 /**
  * Negotiates the MCP protocol version between client and server.

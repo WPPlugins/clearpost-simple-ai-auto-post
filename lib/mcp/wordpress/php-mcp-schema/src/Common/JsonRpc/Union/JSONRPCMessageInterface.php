@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Common\JsonRpc\Union;
+namespace WP\McpSchema\Common\JsonRpc\Union; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
 
 /**
  * Refers to any valid JSON-RPC object that can be decoded off the wire, or encoded to be sent.

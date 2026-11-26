@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Abilities;
+namespace WP\MCP\Abilities; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 use WP_Error;
 
@@ -31,6 +31,9 @@ final class GetAbilityInfoAbility {
 	 * Register the ability.
 	 */
 	public static function register(): void {
+		if ( ! function_exists( 'wp_register_ability' ) ) {
+			return;
+		}
 		wp_register_ability(
 			'mcp-adapter/get-ability-info',
 			array(
@@ -100,7 +103,7 @@ final class GetAbilityInfoAbility {
 			);
 		}
 
-		$ability = wp_get_ability( $ability_name );
+		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $ability_name ) : null;
 
 		if ( ! $ability ) {
 			return array(

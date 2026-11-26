@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Core;
+namespace WP\MCP\Core; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 use WP\MCP\Abilities\DiscoverAbilitiesAbility;
 use WP\MCP\Abilities\ExecuteAbilityAbility;
@@ -178,7 +178,7 @@ final class McpAdapter {
 				'invalid_error_handler',
 				sprintf(
 					/* translators: %s: error handler class name */
-					esc_html__( 'Error handler class "%s" does not exist.', 'mcp-adapter' ),
+					esc_html__( 'Error handler class "%s" does not exist.', 'clearpost-simple-ai-auto-post' ),
 					esc_html( $error_handler )
 				)
 			);
@@ -189,7 +189,7 @@ final class McpAdapter {
 				'invalid_error_handler',
 				sprintf(
 				/* translators: %s: error handler class name */
-					esc_html__( 'Error handler class "%s" must implement the McpErrorHandlerInterface.', 'mcp-adapter' ),
+					esc_html__( 'Error handler class "%s" must implement the McpErrorHandlerInterface.', 'clearpost-simple-ai-auto-post' ),
 					esc_html( $error_handler )
 				)
 			);
@@ -206,7 +206,7 @@ final class McpAdapter {
 				'invalid_observability_handler',
 				sprintf(
 				/* translators: %s: observability handler class name */
-					esc_html__( 'Observability handler class "%s" does not exist.', 'mcp-adapter' ),
+					esc_html__( 'Observability handler class "%s" does not exist.', 'clearpost-simple-ai-auto-post' ),
 					esc_html( $observability_handler )
 				)
 			);
@@ -217,7 +217,7 @@ final class McpAdapter {
 				'invalid_observability_handler',
 				sprintf(
 				/* translators: %s: observability handler class name */
-					esc_html__( 'Observability handler class "%s" must implement the McpObservabilityHandlerInterface interface.', 'mcp-adapter' ),
+					esc_html__( 'Observability handler class "%s" must implement the McpObservabilityHandlerInterface interface.', 'clearpost-simple-ai-auto-post' ),
 					esc_html( $observability_handler )
 				)
 			);
@@ -226,13 +226,13 @@ final class McpAdapter {
 		if ( ! doing_action( 'mcp_adapter_init' ) ) {
 			_doing_it_wrong(
 				__FUNCTION__,
-				esc_html__( 'MCP Servers must be created during the "mcp_adapter_init" action. Hook into "mcp_adapter_init" to register your server.', 'mcp-adapter' ),
+				esc_html__( 'MCP Servers must be created during the "mcp_adapter_init" action. Hook into "mcp_adapter_init" to register your server.', 'clearpost-simple-ai-auto-post' ),
 				'0.1.0'
 			);
 
 			return new WP_Error(
 				'invalid_timing',
-				esc_html__( 'MCP Server creation must be done during mcp_adapter_init action.', 'mcp-adapter' )
+				esc_html__( 'MCP Server creation must be done during mcp_adapter_init action.', 'clearpost-simple-ai-auto-post' )
 			);
 		}
 
@@ -241,7 +241,7 @@ final class McpAdapter {
 				__FUNCTION__,
 				sprintf(
 				// translators: %s: server ID
-					esc_html__( 'Server with ID "%s" already exists. Each server must have a unique ID.', 'mcp-adapter' ),
+					esc_html__( 'Server with ID "%s" already exists. Each server must have a unique ID.', 'clearpost-simple-ai-auto-post' ),
 					esc_html( $server_id )
 				),
 				'0.1.0'
@@ -250,7 +250,7 @@ final class McpAdapter {
 			return new WP_Error(
 				'duplicate_server_id',
 				// translators: %s: server ID.
-				sprintf( esc_html__( 'Server with ID "%s" already exists.', 'mcp-adapter' ), esc_html( $server_id ) )
+				sprintf( esc_html__( 'Server with ID "%s" already exists.', 'clearpost-simple-ai-auto-post' ), esc_html( $server_id ) )
 			);
 		}
 
@@ -276,7 +276,7 @@ final class McpAdapter {
 				'server_creation_failed',
 				sprintf(
 					/* translators: 1: server ID, 2: error message */
-					esc_html__( 'Failed to create server "%1$s": %2$s', 'mcp-adapter' ),
+					esc_html__( 'Failed to create server "%1$s": %2$s', 'clearpost-simple-ai-auto-post' ),
 					esc_html( $server_id ),
 					esc_html( $e->getMessage() )
 				)
@@ -328,6 +328,9 @@ final class McpAdapter {
 	 * @return void
 	 */
 	public function register_default_category(): void {
+		if ( ! function_exists( 'wp_register_ability_category' ) ) {
+			return;
+		}
 		wp_register_ability_category(
 			'mcp-adapter',
 			array(

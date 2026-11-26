@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Domain\Prompts\Contracts;
+namespace WP\MCP\Domain\Prompts\Contracts; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 use WP\McpSchema\Server\Prompts\DTO\Prompt;
 

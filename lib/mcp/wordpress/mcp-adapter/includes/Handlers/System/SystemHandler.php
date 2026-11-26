@@ -7,7 +7,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Handlers\System;
+namespace WP\MCP\Handlers\System; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 use WP\McpSchema\Common\AbstractDataTransferObject;
 use WP\McpSchema\Common\Protocol\DTO\Result;

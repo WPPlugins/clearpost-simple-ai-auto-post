@@ -22,8 +22,6 @@ class ComposerAutoloaderInita9f93e04d1f29e91c3fca5d6d4fce0fc
             return self::$loader;
         }
 
-        require __DIR__ . '/platform_check.php';
-
         spl_autoload_register(array('ComposerAutoloaderInita9f93e04d1f29e91c3fca5d6d4fce0fc', 'loadClassLoader'), true, true);
         self::$loader = $loader = new \Composer\Autoload\ClassLoader(\dirname(__DIR__));
         spl_autoload_unregister(array('ComposerAutoloaderInita9f93e04d1f29e91c3fca5d6d4fce0fc', 'loadClassLoader'));
@@ -36,7 +34,7 @@ class ComposerAutoloaderInita9f93e04d1f29e91c3fca5d6d4fce0fc
         $filesToLoad = \Composer\Autoload\ComposerStaticInita9f93e04d1f29e91c3fca5d6d4fce0fc::$files;
         $requireFile = \Closure::bind(static function ($fileIdentifier, $file) {
             if (empty($GLOBALS['__composer_autoload_files'][$fileIdentifier])) {
-                $GLOBALS['__composer_autoload_files'][$fileIdentifier] = true;
+                $GLOBALS['__composer_autoload_files'][$fileIdentifier] = true; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Composer-generated autoloader file, kept as generated.
 
                 require $file;
             }

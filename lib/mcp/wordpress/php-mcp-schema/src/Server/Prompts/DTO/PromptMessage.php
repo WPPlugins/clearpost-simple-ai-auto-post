@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Server\Prompts\DTO;
+namespace WP\McpSchema\Server\Prompts\DTO; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
 
 use WP\McpSchema\Common\AbstractDataTransferObject;
 use WP\McpSchema\Common\Protocol\Factory\ContentBlockFactory;

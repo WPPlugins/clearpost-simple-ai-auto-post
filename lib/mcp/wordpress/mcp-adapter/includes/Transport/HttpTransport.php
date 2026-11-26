@@ -12,7 +12,7 @@
 
 declare( strict_types=1 );
 
-namespace WP\MCP\Transport;
+namespace WP\MCP\Transport; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/mcp-adapter keeps its own namespace.
 
 use WP\MCP\Transport\Contracts\McpRestTransportInterface;
 use WP\MCP\Transport\Infrastructure\HttpRequestContext;

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Client\Elicitation\Union;
+namespace WP\McpSchema\Client\Elicitation\Union; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
 
 /**
  * The parameters for a request to elicit additional information from the user via the client.

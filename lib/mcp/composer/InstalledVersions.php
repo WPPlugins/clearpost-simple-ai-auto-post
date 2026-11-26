@@ -169,7 +169,7 @@ class InstalledVersions
             return implode(' || ', $ranges);
         }
 
-        throw new \OutOfBoundsException('Package "' . $packageName . '" is not installed');
+        throw new \OutOfBoundsException(esc_html( 'Package "' . $packageName . '" is not installed' ));
     }
 
     /**
@@ -190,7 +190,7 @@ class InstalledVersions
             return $installed['versions'][$packageName]['version'];
         }
 
-        throw new \OutOfBoundsException('Package "' . $packageName . '" is not installed');
+        throw new \OutOfBoundsException(esc_html( 'Package "' . $packageName . '" is not installed' ));
     }
 
     /**
@@ -211,7 +211,7 @@ class InstalledVersions
             return $installed['versions'][$packageName]['pretty_version'];
         }
 
-        throw new \OutOfBoundsException('Package "' . $packageName . '" is not installed');
+        throw new \OutOfBoundsException(esc_html( 'Package "' . $packageName . '" is not installed' ));
     }
 
     /**
@@ -232,7 +232,7 @@ class InstalledVersions
             return $installed['versions'][$packageName]['reference'];
         }
 
-        throw new \OutOfBoundsException('Package "' . $packageName . '" is not installed');
+        throw new \OutOfBoundsException(esc_html( 'Package "' . $packageName . '" is not installed' ));
     }
 
     /**
@@ -249,7 +249,7 @@ class InstalledVersions
             return isset($installed['versions'][$packageName]['install_path']) ? $installed['versions'][$packageName]['install_path'] : null;
         }
 
-        throw new \OutOfBoundsException('Package "' . $packageName . '" is not installed');
+        throw new \OutOfBoundsException(esc_html( 'Package "' . $packageName . '" is not installed' ));
     }
 
     /**
@@ -272,7 +272,7 @@ class InstalledVersions
      */
     public static function getRawData()
     {
-        @trigger_error('getRawData only returns the first dataset loaded, which may not be what you expect. Use getAllRawData() instead which returns all datasets for all autoloaders present in the process.', E_USER_DEPRECATED);
+        @trigger_error('getRawData only returns the first dataset loaded, which may not be what you expect. Use getAllRawData() instead which returns all datasets for all autoloaders present in the process.', E_USER_DEPRECATED); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_trigger_error -- Composer-generated autoloader file, kept as generated.
 
         if (null === self::$installed) {
             // only require the installed.php file if this file is loaded from its dumped location,

@@ -27,14 +27,19 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function saiap_load_bundled_abilities_api() {
 	if ( function_exists( 'wp_register_ability' ) ) {
-		return; // Provided by WP core or another plugin — don't double-load.
+		return; // Provided by WP core or another plugin, don't double-load.
+	}
+	// The bundled copy needs PHP 7.4+. On older PHP the MCP server stays off
+	// (saiap_mcp_server_supported), so there is nothing to load it for.
+	if ( version_compare( PHP_VERSION, '7.4', '<' ) ) {
+		return;
 	}
 	$autoload = plugin_dir_path( __FILE__ ) . '../lib/abilities-api/autoload.php';
 	if ( file_exists( $autoload ) ) {
 		require_once $autoload;
 	}
 }
-// Plugin load order — must run before saiap_mcp_server_boot so the
+// Plugin load order: must run before saiap_mcp_server_boot so the
 // function_exists check inside it passes.
 add_action( 'plugins_loaded', 'saiap_load_bundled_abilities_api', 1 );
 
@@ -91,6 +96,58 @@ function saiap_mcp_server_boot() {
 add_action( 'plugins_loaded', 'saiap_mcp_server_boot' );
 
 /**
+ * The abilities the MCP address offers, and the only ones a change this site collects may run (site-collect.php).
+ *
+ * @return string[]
+ */
+function saiap_mcp_server_abilities() {
+	return array(
+		'clearpost/list-posts',
+		'clearpost/get-post',
+		'clearpost/update-post',
+		'clearpost/bulk-find-replace',
+		'clearpost/get-post-performance',
+		'clearpost/get-content-calendar',
+		'clearpost/get-keywords',
+		'clearpost/get-site-metrics',
+		'clearpost/get-strategy-context',
+		'clearpost/generate-post',
+		'clearpost/add-to-calendar',
+		'clearpost/set-keyword-tracking',
+		'clearpost/get-seo-meta',
+		'clearpost/update-seo-meta',
+		'clearpost/get-menus',
+		'clearpost/update-menu',
+		'clearpost/get-site-identity',
+		'clearpost/update-site-identity',
+		'clearpost/get-head-code',
+
+		// An ability absent from THIS array is registered and never appears in
+		// tools/list, so it can never be called, here or in a collected change.
+		//
+		// set-head-code is left out on purpose (MCPAbilityExposureTest lists it).
+		// The license key is a bearer token, and what it writes prints in the
+		// <head> of every page, so three review rounds kept finding ways to
+		// deindex or hijack a site through it. Our server never sends it.
+		// get-head-code stays: it reads what prints, and what no longer does.
+
+		'clearpost/audit-taxonomy',
+		'clearpost/manage-term',
+		'clearpost/merge-terms',
+		'clearpost/set-redirect',
+		'clearpost/list-redirects',
+		'clearpost/set-post-schema',
+		'clearpost/resolve-url',
+		'clearpost/upload-media',
+		'clearpost/set-featured-image',
+		'clearpost/set-alt-text',
+		'clearpost/insert-image',
+		'clearpost/trash-draft',
+		'clearpost/untrash-post',
+	);
+}
+
+/**
  * Register the ClearPost MCP server with the adapter.
  *
  * @param object $adapter WP\MCP\Core\McpAdapter instance.
@@ -101,27 +158,12 @@ function saiap_mcp_register_server( $adapter ) {
 		'clearpost',
 		'mcp',
 		'ClearPost MCP',
-		'ClearPost SEO content tools: list, read, update, and generate posts, bulk find-replace, content calendar, keyword tracking, site strategy context, and Google Search Console performance.',
+		'ClearPost SEO content tools: list, read, update, and generate posts, bulk find-replace, content calendar, keyword tracking, site strategy context, navigation menus, site identity, and Google Search Console performance.',
 		defined( 'SAIAP_VERSION' ) ? SAIAP_VERSION : '1.0.0',
 		array( 'WP\\MCP\\Transport\\HttpTransport' ),
 		'WP\\MCP\\Infrastructure\\ErrorHandling\\ErrorLogMcpErrorHandler',
 		null,
-		array(
-			'clearpost/list-posts',
-			'clearpost/get-post',
-			'clearpost/update-post',
-			'clearpost/bulk-find-replace',
-			'clearpost/get-post-performance',
-			'clearpost/get-content-calendar',
-			'clearpost/get-keywords',
-			'clearpost/get-site-metrics',
-			'clearpost/get-strategy-context',
-			'clearpost/generate-post',
-			'clearpost/add-to-calendar',
-			'clearpost/set-keyword-tracking',
-			'clearpost/get-seo-meta',
-			'clearpost/update-seo-meta',
-		),
+		saiap_mcp_server_abilities(),
 		array(),
 		array(),
 		'saiap_mcp_transport_permission'
@@ -162,23 +204,41 @@ function saiap_render_mcp_card() {
 	}
 
 	$active = saiap_mcp_server_active();
+
+	// AN MCP CLIENT AUTHENTICATES WITH THE LICENCE KEY AND NOTHING ELSE.
+	// saiap_mcp_bearer_authenticated() (mcp-abilities.php:708-719) returns false
+	// the moment saiap_license_key is empty, so with no key the setup block below
+	// is a copy-paste command ending in "Authorization: Bearer " with nothing
+	// after it, under a card badged Enabled and a line claiming the key is shown
+	// above. The connection details are only drawn when there is a key to put in
+	// them.
+	$license_key = (string) get_option( 'saiap_license_key', '' );
+	$connectable = $active && '' !== $license_key;
 	?>
 	<div class="saiap-mcp-card" style="background: #fff; border: 1px solid #e2e4e7; border-radius: 8px; padding: 20px 24px; margin-top: 24px;">
 		<h3 style="margin: 0 0 4px;">
 			<?php esc_html_e( 'AI Assistants (MCP)', 'clearpost-simple-ai-auto-post' ); ?>
-			<?php if ( $active ) : ?>
+			<?php if ( $connectable ) : ?>
 				<span style="display: inline-block; margin-left: 8px; padding: 2px 10px; font-size: 12px; font-weight: 600; color: #00663d; background: #e5f5ec; border-radius: 10px; vertical-align: middle;"><?php esc_html_e( 'Enabled', 'clearpost-simple-ai-auto-post' ); ?></span>
 			<?php endif; ?>
 		</h3>
 		<?php if ( ! $active ) : ?>
 			<p style="margin: 8px 0 0; color: #646970;">
-				<?php esc_html_e( 'Connect Claude, Cursor, or any MCP client to manage your ClearPost content. Requires WordPress 6.9 or newer and PHP 7.4 or newer.', 'clearpost-simple-ai-auto-post' ); ?>
+				<?php esc_html_e( 'Connect Claude, Cursor, or any MCP client to manage your ClearPost content. Requires PHP 7.4 or newer.', 'clearpost-simple-ai-auto-post' ); ?>
 			</p>
+		<?php elseif ( ! $connectable ) : ?>
+			<p style="margin: 8px 0 12px; color: #646970;">
+				<?php esc_html_e( 'Connect Claude, Cursor, or any MCP client to list, update, and measure your ClearPost posts, and ask it how a post is doing in Google.', 'clearpost-simple-ai-auto-post' ); ?>
+			</p>
+			<p style="margin: 0 0 12px; color: #1d2327;">
+				<?php esc_html_e( 'An AI client signs in with your license key, and this site does not have one yet. The setup details appear here once it does.', 'clearpost-simple-ai-auto-post' ); ?>
+			</p>
+			<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=premium' ) ); ?>" class="button button-primary">
+				<?php esc_html_e( 'Get a license key', 'clearpost-simple-ai-auto-post' ); ?>
+			</a>
 		<?php else : ?>
 			<?php
-			$endpoint    = rest_url( 'clearpost/mcp' );
-			$license_key = get_option( 'saiap_license_key', '' );
-			$key_display = $license_key ? substr( $license_key, 0, 8 ) . '...' : 'YOUR-LICENSE-KEY';
+			$endpoint = rest_url( 'clearpost/mcp' );
 			?>
 			<p style="margin: 8px 0 12px; color: #646970;">
 				<?php esc_html_e( 'Connect Claude, Cursor, or any MCP client to list, update, and measure your ClearPost posts. Ask your assistant "how is my latest post doing in Google?" and get real Search Console numbers.', 'clearpost-simple-ai-auto-post' ); ?>
@@ -189,35 +249,50 @@ function saiap_render_mcp_card() {
 			<p style="margin: 0 0 4px; font-weight: 600;"><?php esc_html_e( 'Endpoint', 'clearpost-simple-ai-auto-post' ); ?></p>
 			<code style="display: block; padding: 8px 12px; background: #f6f7f7; border-radius: 4px; margin-bottom: 12px; user-select: all;"><?php echo esc_html( $endpoint ); ?></code>
 			<p style="margin: 0 0 4px; font-weight: 600;"><?php esc_html_e( 'Claude Code', 'clearpost-simple-ai-auto-post' ); ?></p>
-			<code style="display: block; padding: 8px 12px; background: #f6f7f7; border-radius: 4px; margin-bottom: 12px; user-select: all; white-space: pre-wrap;">claude mcp add --transport http clearpost <?php echo esc_html( $endpoint ); ?> --header "Authorization: Bearer <?php echo esc_html( $key_display ); ?>"</code>
+			<code style="display: block; padding: 8px 12px; background: #f6f7f7; border-radius: 4px; margin-bottom: 12px; user-select: all; white-space: pre-wrap; word-break: break-all;">claude mcp add --transport http clearpost <?php echo esc_html( $endpoint ); ?> --header "Authorization: Bearer <?php echo esc_html( $license_key ); ?>"</code>
 			<p style="margin: 0 0 4px; font-weight: 600;"><?php esc_html_e( 'Claude Desktop / Cursor (JSON config)', 'clearpost-simple-ai-auto-post' ); ?></p>
-			<code style="display: block; padding: 8px 12px; background: #f6f7f7; border-radius: 4px; user-select: all; white-space: pre-wrap;">{
+			<code style="display: block; padding: 8px 12px; background: #f6f7f7; border-radius: 4px; margin-bottom: 12px; user-select: all; white-space: pre-wrap; word-break: break-all;">{
   "mcpServers": {
     "clearpost": {
       "command": "npx",
-      "args": ["-y", "mcp-remote", "<?php echo esc_html( $endpoint ); ?>", "--header", "Authorization: Bearer <?php echo esc_html( $key_display ); ?>"]
+      "args": ["-y", "mcp-remote", "<?php echo esc_html( $endpoint ); ?>", "--header", "Authorization: Bearer <?php echo esc_html( $license_key ); ?>"]
     }
   }
 }</code>
+			<p style="margin: 0 0 4px; font-weight: 600;"><?php esc_html_e( 'ChatGPT (Pro / Plus with Developer Mode)', 'clearpost-simple-ai-auto-post' ); ?></p>
+			<div style="display: block; padding: 12px 16px; background: #f6f7f7; border-radius: 4px; margin-bottom: 4px; color: #1d2327; font-size: 13px; line-height: 1.6;">
+				<ol style="margin: 0; padding-left: 20px;">
+					<li><?php esc_html_e( 'In ChatGPT, open Settings → Connectors → Create.', 'clearpost-simple-ai-auto-post' ); ?></li>
+					<li><?php
+						printf(
+							/* translators: %s: URL endpoint */
+							esc_html__( 'Paste the endpoint URL: %s', 'clearpost-simple-ai-auto-post' ),
+							'<code style="background:#fff;padding:1px 4px;border-radius:3px;">' . esc_html( $endpoint ) . '</code>'
+						);
+					?></li>
+					<li><?php esc_html_e( 'Choose Bearer authentication and paste the license key shown above.', 'clearpost-simple-ai-auto-post' ); ?></li>
+				</ol>
+				<p style="margin: 8px 0 0; color: #646970; font-size: 12px;">
+					<?php esc_html_e( 'Developer Mode is in beta and only available on ChatGPT Pro and Plus. The free tier and Enterprise standard tier do not yet support arbitrary custom MCP tools, only the built-in search/fetch tools. If your connector setup rejects the Bearer header, OpenAI is still expanding auth support; check their connector docs for the current state.', 'clearpost-simple-ai-auto-post' ); ?>
+				</p>
+			</div>
 			<details style="margin: 16px 0 0;">
-				<summary style="cursor: pointer; font-weight: 600; color: #1d2327;"><?php esc_html_e( 'Available tools (12)', 'clearpost-simple-ai-auto-post' ); ?></summary>
+				<?php $saiap_tools = saiap_mcp_server_abilities(); ?>
+				<summary style="cursor: pointer; font-weight: 600; color: #1d2327;">
+					<?php
+					/* translators: %d: how many tools the AI assistant can use on this site */
+					printf( esc_html__( 'Available tools (%d)', 'clearpost-simple-ai-auto-post' ), count( $saiap_tools ) );
+					?>
+				</summary>
 				<ul style="margin: 8px 0 0 20px; color: #1d2327; font-size: 13px; line-height: 1.8;">
-					<li><strong>list-posts</strong> &mdash; <?php esc_html_e( 'Browse published, draft, or all posts with metadata', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>get-post</strong> &mdash; <?php esc_html_e( 'Read full content and ClearPost metadata for a post', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>update-post</strong> &mdash; <?php esc_html_e( 'Edit title, content, or excerpt of any post', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>generate-post</strong> &mdash; <?php esc_html_e( 'Create a new post with the ClearPost AI pipeline', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>bulk-find-replace</strong> &mdash; <?php esc_html_e( 'Search and replace text across all posts', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>get-post-performance</strong> &mdash; <?php esc_html_e( 'Clicks, impressions, CTR, and ranking queries from Search Console', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>get-site-metrics</strong> &mdash; <?php esc_html_e( 'Site-wide Search Console trends over time', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>get-keywords</strong> &mdash; <?php esc_html_e( 'View researched keywords with volume, difficulty, and tracking status', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>set-keyword-tracking</strong> &mdash; <?php esc_html_e( 'Add or toggle rank tracking for a keyword', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>get-content-calendar</strong> &mdash; <?php esc_html_e( 'See planned posts, scheduled dates, and statuses', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>add-to-calendar</strong> &mdash; <?php esc_html_e( 'Schedule a new post for a future date', 'clearpost-simple-ai-auto-post' ); ?></li>
-					<li><strong>get-strategy-context</strong> &mdash; <?php esc_html_e( 'Read the AI-generated site strategy and business summary', 'clearpost-simple-ai-auto-post' ); ?></li>
+					<?php foreach ( $saiap_tools as $saiap_tool ) : ?>
+						<?php $saiap_ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( $saiap_tool ) : null; ?>
+						<li><strong><?php echo esc_html( str_replace( 'clearpost/', '', $saiap_tool ) ); ?></strong><?php echo $saiap_ability ? ': ' . esc_html( $saiap_ability->get_label() ) : ''; ?></li>
+					<?php endforeach; ?>
 				</ul>
 			</details>
 			<p style="margin: 12px 0 0; color: #646970; font-size: 12px;">
-				<?php esc_html_e( 'Your license key is used for authentication. Tools respect your WordPress permissions; Search Console data additionally requires an administrator account.', 'clearpost-simple-ai-auto-post' ); ?>
+				<?php esc_html_e( 'Your license key is shown above so you can paste it into your AI client. Tools respect your WordPress permissions; Search Console data additionally requires an administrator account.', 'clearpost-simple-ai-auto-post' ); ?>
 			</p>
 		<?php endif; ?>
 	</div>

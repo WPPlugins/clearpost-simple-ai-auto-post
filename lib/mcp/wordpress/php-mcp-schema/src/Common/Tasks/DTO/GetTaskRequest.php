@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace WP\McpSchema\Common\Tasks\DTO;
+namespace WP\McpSchema\Common\Tasks\DTO; // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedNamespaceFound -- Bundled wordpress/php-mcp-schema keeps its own namespace.
 
 use WP\McpSchema\Common\JsonRpc\DTO\JSONRPCRequest;
 use WP\McpSchema\Common\Protocol\Union\ClientRequestInterface;
