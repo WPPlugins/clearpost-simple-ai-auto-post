@@ -922,6 +922,17 @@ a.kw:hover { border-color: var(--cp-indigo-border); background: var(--cp-indigo-
 .cp-allowed--note { display: flex; align-items: flex-start; white-space: normal; max-width: 100%; }
 .cp-allowed--note svg { flex: none; margin-top: 3px; }
 
+/* The start screen and the Premium tab offers on a phone or small tablet (WordPress admin's own 782px breakpoint, so
+   landscape phones are covered): one column, the steps under the pitch, Start full width with the price under it
+   (seen squeezed 2026-11-25). */
+@media (max-width: 782px) {
+.saiap-admin-page .cp-invite { grid-template-columns: 1fr; }
+.saiap-admin-page .cp-invite__pitch { padding: 24px 20px 22px; }
+.saiap-admin-page .cp-invite h2 { font-size: 25px; text-wrap: pretty; }
+.saiap-admin-page .cp-invite__cta { flex-direction: column; align-items: stretch; gap: 10px; }
+.saiap-admin-page .cp-invite__steps { border-left: 0; border-top: 1px solid var(--cp-border-subtle); padding: 22px 20px; }
+}
+
 @media (max-width: 600px) {
 .saiap-admin-page .cp-head__title { font-size: 20px; }
 .saiap-admin-page .cp-tabs { overflow: hidden; white-space: nowrap; margin-bottom: 12px; }
