@@ -142,7 +142,9 @@ jQuery(document).ready(function($) {
                     // License key saved - show validation result
                     if (response.data && response.data.validation) {
                         if (response.data.validation.isValid) {
-                            alert('License key saved and validated successfully!');
+                            // Setup can still have been refused (the message comes
+                            // composed and translated from PHP); its reason is the alert.
+                            alert(response.data.setup_refused || 'License key saved and validated successfully!');
                             location.reload();
                         } else {
                             alert('License key saved but validation failed: ' + (response.data.validation.error || 'Unknown error'));
@@ -380,6 +382,56 @@ jQuery(document).ready(function($) {
         }
     }
 
+    window.saveTaxonomySettings = function() {
+        var form = document.getElementById('saiap-taxonomy-settings-form');
+        var btn = document.getElementById('saiap-save-taxonomy-settings');
+
+        if (btn) {
+            btn.disabled = true;
+            btn.textContent = 'Saving...';
+        }
+
+        var formData = new FormData(form);
+        formData.append('action', 'saiap_save_taxonomy_settings');
+
+        $.ajax({
+            url: ajaxurl,
+            type: 'POST',
+            data: formData,
+            processData: false,
+            contentType: false,
+            success: function(response) {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Save Settings';
+                }
+                var messageType = response.success ? 'success' : 'error';
+                var message = response.success
+                    ? (response.data?.message || 'Settings saved.')
+                    : (response.data || 'Error saving settings.');
+                showTaxonomyMessage(messageType, message);
+            },
+            error: function() {
+                if (btn) {
+                    btn.disabled = false;
+                    btn.textContent = 'Save Settings';
+                }
+                showTaxonomyMessage('error', 'Server error occurred. Please try again later.');
+            }
+        });
+    };
+
+    function showTaxonomyMessage(type, message) {
+        var msgElem = document.getElementById('taxonomy-settings-message');
+        if (msgElem) {
+            msgElem.innerHTML = '<div class="notice notice-' + type + ' inline"><p>' + message + '</p></div>';
+            msgElem.style.display = 'block';
+            setTimeout(function() {
+                msgElem.style.display = 'none';
+            }, 5000);
+        }
+    }
+
     // Tracking consent notice handlers
     $('#saiap-tracking-allow').on('click', function() {
         $.post(ajaxurl, {
@@ -435,7 +487,7 @@ jQuery(document).ready(function($) {
             // Replace prompt with guidance to Generate tab
             var guidanceHtml = '<div class="notice notice-success saiap-next-step-guidance" id="saiap-next-step-guidance">' +
                 '<p><strong>You\'re all set!</strong> ' +
-                '<a href="' + window.location.pathname + '?page=saiap&tab=generate">Now try the Generate tab →</a></p>' +
+                '<a href="' + window.location.pathname + '?page=saiap&tab=write">Now try Write a post →</a></p>' +
                 '</div>';
             $prompt.replaceWith(guidanceHtml);
         } else {
@@ -521,23 +573,9 @@ jQuery(document).ready(function($) {
                 }
 
                 if (response && response.success) {
-                    // Check if wizard should be shown (always true for plugin-first trials now)
-                    if (response.data && response.data.show_wizard) {
-                        // Show the onboarding wizard with prefill data
-                        $btn.prop('disabled', false).text(originalText);
-                        if (typeof window.saiapShowOnboardingWizard === 'function') {
-                            // Pass prefill data to wizard
-                            var prefillData = response.data.prefill_data || null;
-                            window.saiapShowOnboardingWizard(prefillData);
-                        } else {
-                            console.error('Onboarding wizard not available');
-                            alert('Please refresh the page and try again.');
-                        }
-                        return;
-                    }
-
-                    // Success! Redirect to Dashboard with trial_started flag for tracking consent
-                    window.location.href = 'admin.php?page=saiap&tab=dashboard&trial_started=1';
+                    // Setup started with the trial (or will, from the dashboard's safety net):
+                    // straight to the chat, where the agent asks what it needs.
+                    window.location.href = 'admin.php?page=saiap&tab=home&trial_started=1';
                 } else {
                     // Show error message
                     var message = 'Failed to start trial. Please try again.';

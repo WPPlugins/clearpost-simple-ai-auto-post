@@ -259,21 +259,26 @@ jQuery(document).ready(function($) {
     }
 
     function showFreeUserMessage() {
-        // Show an admin notice above the site context interface
+        // Show an admin notice above the site context interface. The translated words are set as text, never as HTML.
         const noticeHtml = `
             <div class="notice notice-info saiap-site-context-premium-notice">
-                <p><strong>The Secret to Posts that Rank (and Sound Like You)</strong></p>
-                <p>This AI agent analyzes your existing content to understand your style, your audience, and your goals. It creates a custom context architecture that ensures your new posts naturally rank and sound like you.</p>
+                <p><strong class="saiap-free-notice-title"></strong></p>
+                <p class="saiap-free-notice-body"></p>
                 <p>
-                    <button class="button-primary premium-upgrade-btn">Grow organic traffic on autopilot</button>
-                    <button class="button-secondary notice-dismiss-btn" style="margin-left: 10px;">Dismiss</button>
+                    <button class="button-primary premium-upgrade-btn"></button>
+                    <button class="button-secondary notice-dismiss-btn" style="margin-left: 10px;"></button>
                 </p>
             </div>
         `;
         
         // Add notice before the site context interface if it doesn't already exist
         if (!$('.saiap-site-context-premium-notice').length) {
-            $('#saiap-context-display').before(noticeHtml);
+            const $notice = $(noticeHtml);
+            $notice.find('.saiap-free-notice-title').text(saiapAdmin.i18n.freeNoticeTitle || 'An SEO agent that lives on your site.');
+            $notice.find('.saiap-free-notice-body').text(saiapAdmin.i18n.freeNoticeBody || 'ClearPost Premium works on your site every day: it writes posts in your voice, sharpens the titles and links on pages you already have, and shows you the impact of its work on impressions, clicks and revenue.');
+            $notice.find('.premium-upgrade-btn').text(saiapAdmin.i18n.freeNoticeButton || 'Meet your SEO agent');
+            $notice.find('.notice-dismiss-btn').text(saiapAdmin.i18n.dismiss || 'Dismiss');
+            $('#saiap-context-display').before($notice);
         }
 
         // Handle upgrade button click
@@ -306,13 +311,16 @@ jQuery(document).ready(function($) {
                 if (response.success && response.data) {
                     // First-time experience: no context exists yet
                     if (response.data.no_context_yet) {
-                        const firstTimeHtml = `
+                        // The translated words are set as text, never as HTML.
+                        const $firstTime = $(`
                             <div class="notice notice-info is-dismissible">
-                                <p class="body-text"><strong>No site context yet</strong></p>
-                                <p class="body-text">Click “Update Context Now” to generate your site summary, topics, style guide, and taxonomy rules. This helps the AI produce content that matches your site.</p>
+                                <p class="body-text"><strong></strong></p>
+                                <p class="body-text saiap-no-context-body"></p>
                             </div>
-                        `;
-                        $('#saiap-context-display').html(firstTimeHtml);
+                        `);
+                        $firstTime.find('strong').text(saiapAdmin.i18n.noContextTitle || 'No site context yet');
+                        $firstTime.find('.saiap-no-context-body').text(saiapAdmin.i18n.noContextBody || 'Click “Read my site” to generate your site summary, topics, style guide, and taxonomy rules. This helps the AI produce content that matches your site.');
+                        $('#saiap-context-display').empty().append($firstTime);
                         return;
                     }
                     // Update the last updated timestamp if available
@@ -535,9 +543,6 @@ jQuery(document).ready(function($) {
             <div class="saiap-context-section saiap-business-info-section">
                 <div class="saiap-business-info-header">
                     <h4>📋 ${saiapAdmin.i18n.businessInfo || 'Site Overview'}</h4>
-                    <button id="saiap-edit-business-info" class="secondary-button">
-                        ${saiapAdmin.i18n.edit || 'Edit'}
-                    </button>
                 </div>
                 <div class="saiap-context-content saiap-business-info-grid">
                     <div class="saiap-business-info-row">
@@ -670,21 +675,6 @@ jQuery(document).ready(function($) {
     
     // Function to attach event handlers for edit buttons
     function attachEditEventHandlers() {
-        // Handle Edit Business Info button click - opens wizard modal in edit mode
-        $('#saiap-edit-business-info').off('click').on('click', function(e) {
-            e.preventDefault();
-
-            // Get current wizard data and add editMode flag
-            const wizardData = Object.assign({}, saiapAdmin.wizardData || {}, { editMode: true });
-
-            // Open the wizard modal with current data pre-populated
-            if (typeof window.saiapShowOnboardingWizard === 'function') {
-                window.saiapShowOnboardingWizard(wizardData);
-            } else {
-                console.error('Onboarding wizard not available');
-            }
-        });
-
         // Handle Edit Context button click
         $('.saiap-edit-context').off('click').on('click', function(e) {
             e.preventDefault();

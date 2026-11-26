@@ -192,251 +192,10 @@
 	}
 }
 
-/* ==========================================================================
-   Dashboard Top Row (Metrics + Autopilot Settings)
-   ========================================================================== */
-
-.saiap-dashboard-top-row {
-	display: flex;
-	flex-wrap: nowrap;
-	gap: 12px;
-	margin-bottom: 32px;
-	align-items: stretch;
-	overflow-x: visible;
-	width: 100%;
-	box-sizing: border-box;
-}
-
-.saiap-metric-card {
-	background: var(--saiap-card-bg, #fff);
-	border: 1px solid var(--saiap-border, #ddd);
-	border-radius: 12px;
-	padding: 16px 12px;
-	text-align: center;
-	flex: 0 0 auto;
-	width: auto;
-	min-width: 110px;
-	max-width: 130px;
-	box-sizing: border-box;
-}
-
-.saiap-metric-card__value {
-	font-size: 36px;
-	font-weight: 700;
-	color: var(--saiap-text-primary, #1e1e1e);
-	line-height: 1.2;
-}
-
-.saiap-metric-card__label {
-	font-size: 14px;
-	color: var(--saiap-text-secondary, #555);
-	margin-top: 4px;
-}
-
-.saiap-metric-card__sublabel {
-	font-size: 12px;
-	color: var(--saiap-text-muted, #888);
-	margin-top: 4px;
-}
-
-/* Inline Autopilot Settings */
-.saiap-autopilot-inline {
-	display: flex;
-	align-items: center;
-	flex-wrap: nowrap;
-	gap: 20px;
-	flex: 1 1 auto;
-	background: var(--saiap-card-bg, #fff);
-	border: 1px solid var(--saiap-border, #e5e7eb);
-	border-radius: 12px;
-	padding: 16px 20px;
-	min-width: 0;
-	max-width: none;
-	overflow: visible;
-	box-sizing: border-box;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-	position: relative;
-}
-
-.saiap-autopilot-inline--disabled {
-	opacity: 0.6;
-	pointer-events: none;
-}
-
-.saiap-autopilot-inline__control {
-	display: flex;
-	flex-direction: row;
-	align-items: center;
-	gap: 8px;
-	flex-shrink: 0;
-	white-space: nowrap;
-	position: relative;
-	justify-content: flex-start;
-}
-
-.saiap-autopilot-inline__control:not(:last-child)::after {
-	content: '';
-	position: absolute;
-	right: -10px;
-	top: 50%;
-	transform: translateY(-50%);
-	width: 1px;
-	height: 20px;
-	background: var(--saiap-border, #e5e7eb);
-}
-
-.saiap-autopilot-inline__control:first-child {
-	flex: 0 0 auto;
-	min-width: auto;
-}
-
-.saiap-toggle-label {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	font-weight: 500;
-	color: var(--saiap-text-primary, #1e1e1e);
-	cursor: pointer;
-	white-space: nowrap;
-	font-size: 13px;
-	line-height: 1.4;
-	margin: 0;
-	vertical-align: middle;
-}
-
-.saiap-toggle-label input[type="checkbox"] {
-	width: 18px !important;
-	height: 18px !important;
-	min-width: 18px !important;
-	min-height: 18px !important;
-	max-width: 18px !important;
-	max-height: 18px !important;
-	cursor: pointer;
-	flex-shrink: 0;
-	margin: 0 !important;
-	vertical-align: middle;
-	position: relative;
-	display: inline-block;
-	-webkit-appearance: none !important;
-	-moz-appearance: none !important;
-	appearance: none !important;
-	background-color: #fff !important;
-	border: 2px solid #d1d5db !important;
-	border-radius: 4px;
-	transition: all 0.2s ease;
-	box-sizing: border-box;
-	padding: 0 !important;
-	overflow: hidden;
-	/* Remove any default browser styling */
-	-webkit-box-shadow: none !important;
-	box-shadow: none !important;
-	outline: none;
-	/* Ensure no default checkmark shows */
-	accent-color: transparent !important;
-	-webkit-print-color-adjust: exact;
-	print-color-adjust: exact;
-}
-
-.saiap-toggle-label input[type="checkbox"]:checked {
-	background-color: var(--saiap-primary, #6366f1) !important;
-	border-color: var(--saiap-primary, #6366f1) !important;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14'%3E%3Cpath fill='none' stroke='white' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' d='M3 7l2.5 2.5 5.5-5.5'/%3E%3C/svg%3E") !important;
-	background-repeat: no-repeat !important;
-	background-position: 50% 50% !important;
-	background-size: 11px 11px !important;
-	-webkit-box-shadow: none !important;
-	box-shadow: none !important;
-	/* Hide any default checkmark */
-	accent-color: transparent !important;
-}
-
-/* Hide any pseudo-elements that might show default checkmark */
-.saiap-toggle-label input[type="checkbox"]::before,
-.saiap-toggle-label input[type="checkbox"]::after {
-	display: none !important;
-	content: none !important;
-}
-
-.saiap-toggle-label input[type="checkbox"]:hover {
-	border-color: var(--saiap-primary, #6366f1);
-}
-
-.saiap-toggle-label input[type="checkbox"]:focus {
-	outline: none;
-	box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
-}
-
 .saiap-toggle-text {
 	font-size: 13px;
 	font-weight: 500;
 	color: var(--saiap-text-primary, #1e1e1e);
-}
-
-.saiap-autopilot-inline__hint {
-	font-size: 13px;
-	color: var(--saiap-text-muted, #6b7280);
-	margin: 0;
-	white-space: nowrap;
-	font-weight: 400;
-	line-height: 1.4;
-}
-
-.saiap-select-label {
-	font-size: 13px;
-	color: var(--saiap-text-secondary, #4b5563);
-	margin: 0;
-	white-space: nowrap;
-	font-weight: 500;
-	line-height: 1.4;
-}
-
-.saiap-autopilot-inline select {
-	min-width: 60px;
-	width: auto;
-	padding: 7px 24px 7px 10px;
-	font-size: 13px;
-	border-radius: 8px;
-	border: 1px solid var(--saiap-border, #d1d5db);
-	background: var(--saiap-card-bg, #fff);
-	color: var(--saiap-text-primary, #1e1e1e);
-	cursor: pointer;
-	transition: border-color 0.2s ease, box-shadow 0.2s ease;
-	font-weight: 500;
-	text-align: center;
-	text-align-last: center;
-	appearance: none;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%234b5563' d='M6 9L1 4h10z'/%3E%3C/svg%3E");
-	background-repeat: no-repeat;
-	background-position: right 8px center;
-	background-size: 12px;
-	line-height: 1.4;
-	vertical-align: middle;
-	display: inline-block;
-	height: 32px;
-	box-sizing: border-box;
-}
-
-.saiap-autopilot-inline select option {
-	text-align: center;
-	padding: 4px;
-}
-
-.saiap-autopilot-inline select:hover:not(:disabled) {
-	border-color: var(--saiap-primary, #6366f1);
-}
-
-.saiap-autopilot-inline select:focus {
-	outline: none;
-	border-color: var(--saiap-primary, #6366f1);
-	box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1);
-}
-
-.saiap-autopilot-inline .saiap-save-autopilot-settings {
-	align-self: center;
-	margin-left: auto;
-	margin-top: 0;
-	margin-bottom: 0;
-	/* Let WordPress handle button styling */
 }
 
 /* Legacy Metrics Grid (kept for backward compatibility) */
@@ -561,8 +320,12 @@
 	color: var(--saiap-text-muted, #888);
 }
 
+/* Amber as TEXT, so it is the darker step. One --saiap-warning was doing both
+   jobs off two different fallbacks: #b45309 here and #f59e0b on the setup
+   loader's icon. Defining the token would have made this sentence unreadable,
+   so the two roles are now two tokens. */
 .saiap-dashboard-cta-expired {
-	color: var(--saiap-warning, #b45309);
+	color: var(--saiap-warning-text, #b45309);
 	font-weight: 500;
 	margin-bottom: 16px;
 }
@@ -636,28 +399,6 @@
 }
 
 /* ==========================================================================
-   Subscribe CTA (During Trial)
-   ========================================================================== */
-
-.saiap-dashboard-subscribe-cta {
-	background: var(--saiap-card-bg, #fff);
-	border: 1px solid var(--saiap-border, #ddd);
-	border-radius: 12px;
-	padding: 16px 24px;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	flex-wrap: wrap;
-	gap: 16px;
-	margin-bottom: 32px;
-}
-
-.saiap-dashboard-subscribe-cta p {
-	margin: 0;
-	color: var(--saiap-text-secondary, #555);
-}
-
-/* ==========================================================================
    SEO Calendar
    ========================================================================== */
 
@@ -698,19 +439,19 @@
 	height: 32px;
 }
 
-.saiap-seo-calendar__actions .saiap-calendar-regenerate {
+.saiap-seo-calendar__actions .saiap-pipeline-rerun {
 	width: auto;
 	padding: 0 12px;
 	gap: 4px;
 }
 
-.saiap-seo-calendar__actions .saiap-calendar-regenerate .dashicons {
+.saiap-seo-calendar__actions .saiap-pipeline-rerun .dashicons {
 	font-size: 16px;
 	width: 16px;
 	height: 16px;
 }
 
-.saiap-seo-calendar__actions .saiap-calendar-regenerate .spinner {
+.saiap-seo-calendar__actions .saiap-pipeline-rerun .spinner {
 	margin: 0;
 }
 
@@ -803,8 +544,11 @@
 	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
+/* A day outside the month on screen is inert, not a chip, so it takes the
+   subtle surface. It was the only call site reading --saiap-bg-alt as #f9f9f9
+   while four others read it as #f5f5f5, and those are two roles, not one. */
 .saiap-calendar-day--other-month {
-	background: var(--saiap-bg-alt, #f9f9f9);
+	background: var(--saiap-bg-subtle, #f9f9f9);
 	opacity: 0.6;
 }
 
@@ -1150,6 +894,46 @@
 .saiap-seo-calendar__overlay-content p {
 	margin: 0 0 16px;
 	color: var(--saiap-text-secondary, #555);
+}
+
+/* Mock calendar preview (pre-trial) */
+.saiap-calendar-item-card--mock {
+	pointer-events: none;
+	cursor: default;
+}
+
+.saiap-calendar-item-card--mock:hover {
+	transform: none;
+	box-shadow: none;
+}
+
+.saiap-seo-calendar--preview {
+	position: relative;
+}
+
+.saiap-seo-calendar__preview-cta {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 16px;
+	background: linear-gradient(135deg, #f0f0ff 0%, #faf5ff 100%);
+	border: 1px solid rgba(99, 102, 241, 0.2);
+	border-radius: 0 0 12px 12px;
+	margin-top: 8px;
+	font-size: 13px;
+	color: var(--saiap-text-secondary, #555);
+}
+
+.saiap-seo-calendar__preview-cta .dashicons {
+	color: var(--saiap-primary, #6366f1);
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+}
+
+.saiap-seo-calendar__preview-cta .button-primary {
+	margin-left: auto;
+	white-space: nowrap;
 }
 
 /* ==========================================================================
@@ -1568,6 +1352,24 @@
 	margin-left: 4px;
 }
 
+.saiap-calendar-item-detail__audience {
+	margin-bottom: 16px;
+	font-size: 14px;
+}
+
+/* Audience labels are free text from the strategy planner and can be a full
+   phrase, so this wraps rather than truncating. */
+.saiap-audience-badge {
+	display: inline-block;
+	padding: 2px 8px;
+	border-radius: 4px;
+	font-size: 12px;
+	font-weight: 600;
+	background: rgba(14, 165, 233, 0.15);
+	color: #0369a1;
+	margin-left: 4px;
+}
+
 .saiap-calendar-item-detail__section {
 	margin-bottom: 16px;
 }
@@ -1774,29 +1576,6 @@
 	display: none;
 }
 
-/* ==========================================================================
-   Responsive
-   ========================================================================== */
-
-@media (max-width: 1100px) {
-	.saiap-dashboard-top-row {
-		flex-direction: row;
-		flex-wrap: nowrap;
-		overflow-x: auto;
-	}
-
-	.saiap-dashboard-top-row .saiap-metric-card {
-		flex: 0 0 auto;
-		min-width: 110px;
-		max-width: 130px;
-	}
-
-	.saiap-autopilot-inline {
-		min-width: 280px;
-		flex: 1 1 auto;
-	}
-}
-
 @media (max-width: 782px) {
 	.saiap-dashboard__header {
 		flex-direction: column;
@@ -1805,51 +1584,6 @@
 
 	.saiap-dashboard-metrics {
 		grid-template-columns: 1fr;
-	}
-
-	.saiap-dashboard-top-row {
-		flex-direction: column;
-		flex-wrap: wrap;
-	}
-
-	.saiap-dashboard-top-row .saiap-metric-card {
-		max-width: 100%;
-		width: 100%;
-	}
-
-	.saiap-autopilot-inline {
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 16px;
-		min-width: 100%;
-		padding: 16px;
-	}
-
-	.saiap-autopilot-inline__control::after {
-		display: none;
-	}
-
-	.saiap-autopilot-inline__control {
-		width: 100%;
-		padding-bottom: 12px;
-		border-bottom: 1px solid var(--saiap-border, #e5e7eb);
-	}
-
-	.saiap-autopilot-inline__control:last-child {
-		border-bottom: none;
-		padding-bottom: 0;
-	}
-
-	.saiap-autopilot-inline .saiap-save-autopilot-settings {
-		margin-left: 0;
-		margin-top: 4px;
-		width: 100%;
-		justify-content: center;
-	}
-
-	.saiap-dashboard-subscribe-cta {
-		flex-direction: column;
-		text-align: center;
 	}
 
 	.saiap-upcoming-posts__item {
@@ -1861,68 +1595,10 @@
 	}
 }
 
-/* ==========================================================================
-   First Post Generating Indicator
-   ========================================================================== */
-
-.saiap-first-post-generating {
-	background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
-	border: 1px solid #f59e0b;
-	border-radius: 8px;
-	padding: 16px 20px;
-	margin-bottom: 20px;
-}
-
-.saiap-first-post-generating__content {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-}
-
-.saiap-first-post-generating__spinner {
-	width: 20px;
-	height: 20px;
-	border: 2px solid #f59e0b;
-	border-top-color: transparent;
-	border-radius: 50%;
-	animation: saiap-spin 0.8s linear infinite;
-}
-
-.saiap-first-post-generating__text {
-	font-size: 14px;
-	font-weight: 500;
-	color: #92400e;
-}
-
 @keyframes saiap-spin {
 	to {
 		transform: rotate(360deg);
 	}
-}
-
-/* Ready state (success) */
-.saiap-first-post-generating--ready {
-	background: linear-gradient(135deg, #d1fae5 0%, #a7f3d0 100%);
-	border-color: #10b981;
-}
-
-.saiap-first-post-generating--ready .saiap-first-post-generating__text {
-	color: #065f46;
-}
-
-.saiap-first-post-generating__checkmark {
-	width: 20px;
-	height: 20px;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	font-size: 16px;
-	font-weight: bold;
-	color: #10b981;
-}
-
-.saiap-first-post-generating__button {
-	margin-left: auto;
 }
 
 /* ==========================================================================
@@ -1992,3 +1668,89 @@
 	cursor: not-allowed;
 }
 
+/* =========================================================================
+   Review Prompt: Persistent Nudge + Sentiment Gate Modal
+   ========================================================================= */
+
+.saiap-review-nudge {
+	text-align: center;
+	color: var(--saiap-text-secondary, #888);
+	font-size: 13px;
+	/* Its own block under the calendar: the Dashboard's usual gap above and below. */
+	margin: 20px 0;
+	padding: 0;
+}
+
+.saiap-review-nudge a {
+	color: var(--saiap-text-secondary, #888);
+	text-decoration: underline;
+}
+
+.saiap-review-nudge a:hover {
+	color: var(--saiap-text-primary, #1e1e1e);
+}
+
+/* Modal content sizing */
+.saiap-review-modal__content {
+	max-width: 440px;
+	text-align: center;
+}
+
+.saiap-review-modal__content h2 {
+	margin: 0 0 8px 0;
+	font-size: 20px;
+}
+
+.saiap-review-modal__content p {
+	margin: 0 0 20px 0;
+	color: var(--saiap-text-secondary, #555);
+	font-size: 14px;
+	line-height: 1.5;
+}
+
+.saiap-review-modal__actions {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	margin-bottom: 12px;
+}
+
+.saiap-review-modal__actions .button-primary {
+	min-width: 180px;
+}
+
+.saiap-review-modal__actions .button {
+	min-width: 140px;
+}
+
+.saiap-review-dismiss-permanent,
+.saiap-review-dismiss-temp {
+	display: inline-block;
+	color: var(--saiap-text-secondary, #888);
+	font-size: 12px;
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.saiap-review-dismiss-permanent:hover,
+.saiap-review-dismiss-temp:hover {
+	color: var(--saiap-text-primary, #1e1e1e);
+	text-decoration: underline;
+}
+
+#saiap-review-feedback-text {
+	width: 100%;
+	border: 1px solid #ddd;
+	border-radius: 8px;
+	padding: 10px;
+	font-size: 14px;
+	resize: vertical;
+	margin-bottom: 12px;
+}
+
+#saiap-review-feedback-text:focus {
+	border-color: #6366f1;
+	outline: none;
+	box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
+}

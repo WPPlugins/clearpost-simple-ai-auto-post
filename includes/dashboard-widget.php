@@ -24,7 +24,7 @@ function saiap_register_dashboard_widget() {
 
 	wp_add_dashboard_widget(
 		'saiap_dashboard_widget',
-		__( 'ClearPost - AI Content Generator & SEO Agent', 'clearpost-simple-ai-auto-post' ),
+		__( 'ClearPost - SEO AI Agent, Content Generator and MCP', 'clearpost-simple-ai-auto-post' ),
 		'saiap_render_dashboard_widget'
 	);
 }
@@ -97,7 +97,7 @@ function saiap_widget_no_trial_has_keys() {
 			<?php esc_html_e( 'Start Free Trial', 'clearpost-simple-ai-auto-post' ); ?>
 		</button>
 		<p class="saiap-widget__secondary">
-			<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=settings' ) ); ?>">
+			<a href="<?php echo esc_url( admin_url( 'admin.php?page=saiap&tab=write' ) ); ?>">
 				<?php esc_html_e( 'Continue with manual generation', 'clearpost-simple-ai-auto-post' ); ?>
 			</a>
 		</p>
@@ -110,8 +110,8 @@ function saiap_widget_no_trial_has_keys() {
  */
 function saiap_widget_active_trial() {
 	$total_generated = function_exists( 'saiap_get_generated_posts_count' ) ? saiap_get_generated_posts_count() : 0;
-	$scheduled       = function_exists( 'saiap_get_calendar_items_count' ) ? saiap_get_calendar_items_count() : 0;
-	$dashboard_url   = admin_url( 'admin.php?page=saiap&tab=dashboard' );
+	$scheduled       = function_exists( 'saiap_get_planned_calendar_items_count' ) ? saiap_get_planned_calendar_items_count() : 0;
+	$dashboard_url   = admin_url( 'admin.php?page=saiap&tab=home' );
 
 	?>
 	<div class="saiap-widget saiap-widget--status saiap-widget--active">
@@ -138,7 +138,7 @@ function saiap_widget_active_trial() {
 		</div>
 
 		<a href="<?php echo esc_url( $dashboard_url ); ?>" class="button">
-			<?php esc_html_e( 'Open Dashboard', 'clearpost-simple-ai-auto-post' ); ?>
+			<?php esc_html_e( 'Open ClearPost', 'clearpost-simple-ai-auto-post' ); ?>
 		</a>
 	</div>
 	<?php
@@ -160,7 +160,7 @@ function saiap_widget_expired_trial() {
 			<?php esc_html_e( 'Your 7-day trial has ended. Subscribe to continue automated publishing.', 'clearpost-simple-ai-auto-post' ); ?>
 		</p>
 
-		<a href="<?php echo esc_url( $pricing_url ); ?>" class="button button-primary" target="_blank">
+		<a href="<?php echo esc_url( $pricing_url ); ?>" class="button button-primary" target="_blank" data-saiap-upgrade="wp_dashboard_widget">
 			<?php esc_html_e( 'Resume Publishing', 'clearpost-simple-ai-auto-post' ); ?>
 		</a>
 
@@ -178,8 +178,8 @@ function saiap_widget_expired_trial() {
  */
 function saiap_widget_paid() {
 	$total_generated = function_exists( 'saiap_get_generated_posts_count' ) ? saiap_get_generated_posts_count() : 0;
-	$scheduled       = function_exists( 'saiap_get_calendar_items_count' ) ? saiap_get_calendar_items_count() : 0;
-	$dashboard_url   = admin_url( 'admin.php?page=saiap&tab=dashboard' );
+	$scheduled       = function_exists( 'saiap_get_planned_calendar_items_count' ) ? saiap_get_planned_calendar_items_count() : 0;
+	$dashboard_url   = admin_url( 'admin.php?page=saiap&tab=home' );
 
 	?>
 	<div class="saiap-widget saiap-widget--status saiap-widget--active">
@@ -200,7 +200,7 @@ function saiap_widget_paid() {
 		</div>
 
 		<a href="<?php echo esc_url( $dashboard_url ); ?>" class="button">
-			<?php esc_html_e( 'Open Dashboard', 'clearpost-simple-ai-auto-post' ); ?>
+			<?php esc_html_e( 'Open ClearPost', 'clearpost-simple-ai-auto-post' ); ?>
 		</a>
 	</div>
 	<?php

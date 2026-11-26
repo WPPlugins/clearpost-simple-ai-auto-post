@@ -166,10 +166,6 @@ function saiap_ajax_update_prompt() {
         wp_send_json_error( $data );
     }
 
-    if ( ! empty( $license_key ) && function_exists( 'saiap_premium_onboarding_mark_step_complete' ) ) {
-        saiap_premium_onboarding_mark_step_complete( 4 );
-    }
-
     wp_send_json_success( $data['prompt'] );
 }
 add_action( 'wp_ajax_saiap_update_prompt', 'saiap_ajax_update_prompt' );
@@ -271,10 +267,6 @@ function saiap_ajax_create_prompt() {
         wp_send_json_error( $data );
     }
 
-    if ( ! empty( $license_key ) && function_exists( 'saiap_premium_onboarding_mark_step_complete' ) ) {
-        saiap_premium_onboarding_mark_step_complete( 4 );
-    }
-
     wp_send_json_success( $data['prompt'] );
 }
 add_action( 'wp_ajax_saiap_create_prompt', 'saiap_ajax_create_prompt' );
@@ -351,10 +343,6 @@ function saiap_ajax_generate_research() {
 
     if ( ! in_array( wp_remote_retrieve_response_code( $response ), array( 200, 201 ), true ) ) {
         wp_send_json_error( $data );
-    }
-
-    if ( ! empty( $license_key ) && function_exists( 'saiap_premium_onboarding_mark_step_complete' ) ) {
-        saiap_premium_onboarding_mark_step_complete( 3 );
     }
 
     wp_send_json_success( $data['data'] );
@@ -465,15 +453,38 @@ function saiap_ajax_get_stream_token() {
 add_action( 'wp_ajax_saiap_get_stream_token', 'saiap_ajax_get_stream_token' );
 
 /**
- * Schedule the daily cron job for generating posts.
+ * Retire the plugin's own daily post generator.
+ *
+ * This used to call wp_schedule_event() on every `init` with no condition: no
+ * licence check, no autopilot check, and no check for whether the backend was
+ * already generating for this site. That gave one site two independent
+ * generators, both claiming from the same content_calendar queue.
+ *
+ * It never produced a duplicate post, because both writers claim a row with a
+ * conditional UPDATE and only one can win. The problem is which one wins. When
+ * the plugin won, the post came from saiap_orchestrate_post_creation() instead
+ * of the backend pipeline, and nothing recorded that it had happened.
+ *
+ * The backend retired /api/prompts/list/today first, so the run is already a
+ * no-op. This stops the daily HTTP call as well, on every site that has the
+ * event, including expired ones that just collect a 403.
+ *
+ * A guard on the registration alone would change nothing. Every site that ever
+ * ran an older build already has the event in wp-cron, so wp_next_scheduled()
+ * returns a timestamp and the old `if` never fires again. The event has to be
+ * cleared explicitly.
+ *
+ * saiap_do_generate_scheduled_post() and its add_action() binding stay below on
+ * purpose: with no scheduled event they never run, and keeping them makes this
+ * reversible in one line. Delete them once the backend change has been live
+ * long enough to be sure no site needs plugin-side generation.
  */
-function saiap_schedule_daily_post_generation() {
-    if ( ! wp_next_scheduled( 'saiap_generate_scheduled_post' ) ) {
-        // Schedule to run daily
-        wp_schedule_event( strtotime( '10:00:00' ), 'daily', 'saiap_generate_scheduled_post' );
+function saiap_retire_daily_post_generation() {
+    if ( wp_next_scheduled( 'saiap_generate_scheduled_post' ) ) {
+        wp_clear_scheduled_hook( 'saiap_generate_scheduled_post' );
     }
 }
-add_action( 'init', 'saiap_schedule_daily_post_generation' );
+add_action( 'init', 'saiap_retire_daily_post_generation' );
 
 /**
  * The main function for the daily cron job.
@@ -555,9 +566,12 @@ function saiap_do_generate_scheduled_post() {
         $status_to_set = 'completed';
         $wp_post_id    = null;
         try {
-            // Use default provider and model settings for generation
+            // Use default provider and model settings for generation. Fall back
+            // through saiap_get_model_for_provider() so a missing option (which
+            // shouldn't happen post-activation but has been seen in the wild)
+            // still sends a real model string to the backend.
             $provider = get_option( 'saiap_default_provider', 'openai' );
-            $model = get_option( "saiap_{$provider}_model" );
+            $model    = saiap_get_model_for_provider( $provider );
 
             $args = array(
                 'prompt'        => $prompt['prompt'],
@@ -615,7 +629,7 @@ function saiap_do_generate_scheduled_post() {
                         // Subject and body with i18n
                         $subject = sprintf(
                             /* translators: %s: post title */
-                            __( 'ClearPost: New AI draft — %s', 'clearpost-simple-ai-auto-post' ),
+                            __( 'ClearPost: New AI draft: %s', 'clearpost-simple-ai-auto-post' ),
                             $post ? $post->post_title : __( '(untitled)', 'clearpost-simple-ai-auto-post' )
                         );
 
@@ -664,8 +678,19 @@ function saiap_do_generate_scheduled_post() {
                         $email_payload = apply_filters( 'saiap_scheduler_notification_email', $email_payload, $post_id, $prompt );
 
                         if ( ! empty( $email_payload['recipients'] ) && ! empty( $email_payload['subject'] ) && isset( $email_payload['body'] ) ) {
-                            // Send the email (one message, multiple recipients)
-                            wp_mail( (array) $email_payload['recipients'], (string) $email_payload['subject'], (string) $email_payload['body'], (array) ( $email_payload['headers'] ?? array() ) );
+                            // Per-post notifications via wp_mail() are disabled by default. The
+                            // backend now ships a Resend-backed digest path (one ranked email
+                            // per site per day, authenticated, logged, much higher
+                            // deliverability), see wp-autopost-premium ResendService::
+                            // sendPostReviewDigest. Two notification paths firing in parallel
+                            // produces duplicate inbox noise, so we gate the legacy wp_mail()
+                            // path behind an opt-in option that defaults to false. Anyone who
+                            // has a working SMTP plugin and wants the per-post cadence back can
+                            // run update_option('saiap_notify_via_wp_mail', true).
+                            if ( get_option( 'saiap_notify_via_wp_mail', false ) ) {
+                                // Send the email (one message, multiple recipients)
+                                wp_mail( (array) $email_payload['recipients'], (string) $email_payload['subject'], (string) $email_payload['body'], (array) ( $email_payload['headers'] ?? array() ) );
+                            }
                         }
                     }
                 }

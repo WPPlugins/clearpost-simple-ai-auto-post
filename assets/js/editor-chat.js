@@ -108,6 +108,70 @@ const EditorChatComponent = () => {
 	};
 
 	/**
+	 * Check status of an async chat job
+	 */
+	const checkChatStatus = async (jobId) => {
+		const formData = new FormData();
+		formData.append('action', 'saiap_chat_status');
+		formData.append('nonce', window.saiapEditorChat.nonce);
+		formData.append('job_id', jobId);
+		formData.append('post_id', postId);
+
+		const response = await fetch(window.saiapEditorChat.ajaxurl, {
+			method: 'POST',
+			body: formData
+		});
+		return response.json();
+	};
+
+	/**
+	 * Replace the placeholder "Working on it..." message (if present) with a real incoming message.
+	 * Otherwise append the message.
+	 */
+	const replacePlaceholder = (realMessage) => {
+		setMessages(prevMessages => {
+			const last = prevMessages[prevMessages.length - 1];
+			if (last && last._placeholder) {
+				return [...prevMessages.slice(0, -1), realMessage];
+			}
+			return [...prevMessages, realMessage];
+		});
+	};
+
+	/**
+	 * Handle the result of a completed chat job
+	 */
+	const handleChatResult = (data) => {
+		const aiMessage = {
+			message: data.chat_message,
+			sentTime: "just now",
+			sender: "AI Assistant",
+			direction: "incoming"
+		};
+		replacePlaceholder(aiMessage);
+
+		// Check if the AI made any edits
+		if (data.has_edit && data.edited_content) {
+			// Update post content with AI edits
+			updatePost({ content: data.edited_content });
+
+			// Show a separate "Post edited" message
+			const editConfirmation = {
+				message: "Post edited.",
+				sentTime: "just now",
+				sender: "System",
+				direction: "incoming"
+			};
+			setMessages(prevMessages => [...prevMessages, editConfirmation]);
+		}
+
+		// Update featured image if one was set
+		if (data.featured_media) {
+			updatePost({ featured_media: data.featured_media });
+		}
+	};
+
+	/**
 	 * Handle sending a message
 	 */
 	const handleSend = async (message) => {
@@ -126,7 +190,17 @@ const EditorChatComponent = () => {
 			direction: "outgoing"
 		};
 
-		setMessages(prevMessages => [...prevMessages, userMessage]);
+		// Placeholder assistant message so the user sees an immediate acknowledgment
+		// even before the backend responds. Replaced with the real reply (or error) later.
+		const placeholderMessage = {
+			message: "_Working on it… this can take up to a minute._",
+			sentTime: "just now",
+			sender: "AI Assistant",
+			direction: "incoming",
+			_placeholder: true
+		};
+
+		setMessages(prevMessages => [...prevMessages, userMessage, placeholderMessage]);
 		setIsTyping(true);
 
 		try {
@@ -157,52 +231,78 @@ const EditorChatComponent = () => {
 			const data = await response.json();
 
 			if (data.success) {
-				const aiMessage = {
-					message: data.data.chat_message,
-					sentTime: "just now",
-					sender: "AI Assistant",
-					direction: "incoming"
-				};
-				setMessages(prevMessages => [...prevMessages, aiMessage]);
+				// Check if this is an async response with job_id
+				if (data.data.async && data.data.job_id) {
+					// Start polling for job completion
+					const POLL_INTERVAL = 3000; // 3 seconds
+					const MAX_POLLS = 60; // 3 minutes max
+					let pollCount = 0;
 
-				// Check if the AI made any edits
-				if (data.data.has_edit && data.data.edited_content) {
-					// Update post content with AI edits
-					updatePost({ content: data.data.edited_content });
+					const pollId = setInterval(async () => {
+						pollCount++;
+						try {
+							const statusResult = await checkChatStatus(data.data.job_id);
 
-					// Show a separate "Post edited" message
-					const editConfirmation = {
-						message: "Post edited.",
-						sentTime: "just now",
-						sender: "System",
-						direction: "incoming"
-					};
-					setMessages(prevMessages => [...prevMessages, editConfirmation]);
+							if (statusResult.success && statusResult.data.status === 'completed') {
+								clearInterval(pollId);
+								setIsTyping(false);
+								handleChatResult(statusResult.data);
+							} else if (!statusResult.success || statusResult.data.status === 'error') {
+								clearInterval(pollId);
+								setIsTyping(false);
+								replacePlaceholder({
+									message: statusResult.data?.message || window.saiapEditorChat.i18n.errorGeneral,
+									sentTime: "just now",
+									sender: "AI Assistant",
+									direction: "incoming"
+								});
+							} else if (pollCount >= MAX_POLLS) {
+								clearInterval(pollId);
+								setIsTyping(false);
+								replacePlaceholder({
+									message: 'Request timed out. The AI is taking longer than expected. Please try again.',
+									sentTime: "just now",
+									sender: "AI Assistant",
+									direction: "incoming"
+								});
+							}
+							// else: still pending, keep polling
+						} catch (pollError) {
+							console.error('Polling error:', pollError);
+							clearInterval(pollId);
+							setIsTyping(false);
+							replacePlaceholder({
+								message: window.saiapEditorChat.i18n.errorConnection,
+								sentTime: "just now",
+								sender: "AI Assistant",
+								direction: "incoming"
+							});
+						}
+					}, POLL_INTERVAL);
+				} else {
+					// Synchronous response (fallback for local provider)
+					setIsTyping(false);
+					handleChatResult(data.data);
 				}
 			} else {
 				// Add error message
-				const errorMessage = {
+				setIsTyping(false);
+				replacePlaceholder({
 					message: data.data?.message || window.saiapEditorChat.i18n.errorGeneral,
 					sentTime: "just now",
 					sender: "AI Assistant",
 					direction: "incoming"
-				};
-
-				setMessages(prevMessages => [...prevMessages, errorMessage]);
+				});
 			}
 		} catch (error) {
 			console.error('Chat error:', error);
-			
-			// Add error message
-			const errorMessage = {
+
+			replacePlaceholder({
 				message: window.saiapEditorChat.i18n.errorConnection,
 				sentTime: "just now",
 				sender: "AI Assistant",
 				direction: "incoming"
-			};
-
-			setMessages(prevMessages => [...prevMessages, errorMessage]);
-		} finally {
+			});
 			setIsTyping(false);
 		}
 	};

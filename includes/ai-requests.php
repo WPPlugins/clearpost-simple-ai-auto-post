@@ -74,13 +74,13 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
             );
         }
 
-        $response = wp_remote_post( 'https://api.openai.com/v1/responses', array(
+        $response = wp_remote_post( 'https://api.openai.com/v1/responses', array( // phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- free version, bring your own key: calls the provider the site owner chose, with their own key. The WordPress AI Client needs WordPress 7.0; the plugin supports 6.6.
             'headers' => array(
                 'Authorization' => 'Bearer ' . $api_key,
                 'Content-Type' => 'application/json',
             ),
             'body' => wp_json_encode( array(
-                'model' => $model ?: 'gpt-5.2',
+                'model' => $model ?: saiap_default_model_for_provider( 'openai' ),
                 'tools' => array( array( 'type' => 'web_search' ) ),
                 'input' => $input,
                 'text' => array(
@@ -155,7 +155,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 
 		// Prepare request body for Anthropic (enable web search + JSON tool)
 		$request_body = array(
-			'model'       => $model ?: 'claude-opus-4-5',
+			'model'       => $model ?: saiap_default_model_for_provider( 'anthropic' ),
 			'messages'    => $anthropic_messages,
 			'tool_choice' => array( 'type' => 'tool', 'name' => 'json_responder' ),
 			'tools'       => array( array( 'type' => 'web_search_20250305', 'name' => 'web_search' ), $tool_schema ),
@@ -166,7 +166,7 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 			$request_body['system'] = $system_content;
 		}
 
-		$response = wp_remote_post( 'https://api.anthropic.com/v1/messages', array(
+		$response = wp_remote_post( 'https://api.anthropic.com/v1/messages', array( // phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- free version, bring your own key: calls the provider the site owner chose, with their own key. The WordPress AI Client needs WordPress 7.0; the plugin supports 6.6.
 			'headers' => array(
 				'x-api-key'         => $api_key,
 				'anthropic-version' => '2023-06-01',
@@ -287,20 +287,11 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 		);
 
 		// Build URL with API key
-		$model_id = $model ?: 'gemini-2.5-pro';
-		$url      = "https://generativelanguage.googleapis.com/v1beta/models/{$model_id}:generateContent?key={$api_key}";
+		$model_id = $model ?: saiap_default_model_for_provider( 'gemini' );
+		$url      = "https://generativelanguage.googleapis.com/v1beta/models/{$model_id}:generateContent?key={$api_key}"; // phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- free version, bring your own key: calls the provider the site owner chose, with their own key. The WordPress AI Client needs WordPress 7.0; the plugin supports 6.6.
 
-		// Make request to Gemini API
-		$response = wp_remote_post(
-			$url,
-			array(
-				'headers' => array(
-					'Content-Type' => 'application/json',
-				),
-				'body'    => wp_json_encode( $gemini_request ),
-				'timeout' => 360, // 6 minutes
-			)
-		);
+		// Make request to Gemini API, grounded with Google Search
+		$response = saiap_gemini_post_with_search( $url, $gemini_request, $model_id );
 
 		if ( is_wp_error( $response ) ) {
 			return $response;
@@ -329,18 +320,13 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
 			return new WP_Error( 'api_error', 'Gemini API Error: ' . sanitize_text_field( $data['error']['message'] ) );
 		}
 
-		// Check response structure
-		if ( ! $data ||
-			! isset( $data['candidates'] ) ||
-			! isset( $data['candidates'][0] ) ||
-			! isset( $data['candidates'][0]['content'] ) ||
-			! isset( $data['candidates'][0]['content']['parts'] ) ||
-			! isset( $data['candidates'][0]['content']['parts'][0] ) ||
-			! isset( $data['candidates'][0]['content']['parts'][0]['text'] ) ) {
+		// Read the answer text (a grounded answer can span several parts)
+		$text = saiap_gemini_json_text( saiap_gemini_response_text( $data ) );
+		if ( '' === $text ) {
 			return new WP_Error( 'invalid_response', 'Invalid response from Gemini API. Please check your API key and try again.' );
 		}
 
-		return $data['candidates'][0]['content']['parts'][0]['text'];
+		return $text;
 	}
 	
 	return new WP_Error( 'unsupported_provider', 'Unsupported provider: ' . $provider );
@@ -354,9 +340,15 @@ function saiap_make_ai_request( $user_message, $provider = 'openai', $model = ''
  * @param string $provider The AI provider (openai or anthropic)
  * @param string $type_key Optional post type map key to guide generation
  * @param string $content_brief Optional content brief with structure and image hints
- * @return array Generated content with title, content, link and link title; may include additional meta such as inline image tasks
+ * @param array  $extra Optional fields for the premium request, such as `respond` => 'job' (N29: answer with a job to poll)
+ * @return array Generated content with title, content, link and link title; may include additional meta such as inline image tasks.
+ *               With `respond` => 'job' and a backend that supports it: `job_id` (and `poll_url`) instead.
  */
-function saiap_generate_post_content( $prompt, $model = 'gpt-5.2', $provider = 'openai', $type_key = '', $content_brief = '' ) {
+function saiap_generate_post_content( $prompt, $model = null, $provider = 'openai', $type_key = '', $content_brief = '', $extra = array() ) {
+	// J29: the default model comes from the central list, never a literal here.
+	if ( empty( $model ) ) {
+		$model = saiap_default_model_for_provider( $provider );
+	}
 	// Prepare the request data
 	$request_data = array(
 		'model'      => $model,
@@ -377,6 +369,9 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.2', $provider = '
 	if ( ! empty( $content_brief ) ) {
 		$request_data['content_brief'] = $content_brief;
 	}
+	if ( ! empty( $extra['respond'] ) ) {
+		$request_data['respond'] = (string) $extra['respond'];
+	}
 
 	// For users with premium license keys or active trials, try premium API first.
 	// If it fails due to auth, fall back to local API.
@@ -386,6 +381,10 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.2', $provider = '
 		try {
 			return saiap_generate_premium_content( $request_data, $provider );
 		} catch ( Exception $e ) {
+			// Usage is full: say so, never fall back to her own keys behind her back.
+			if ( $e instanceof SAIAP_Usage_Exhausted ) {
+				throw $e;
+			}
 			// If premium service fails due to auth issues, fall back to local API
 			// This allows graceful degradation for invalid keys
 			if ( strpos( $e->getMessage(), 'license' ) !== false || strpos( $e->getMessage(), 'auth' ) !== false ) {
@@ -467,7 +466,7 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.2', $provider = '
 		}
 
 		$response = wp_remote_post(
-			'https://api.anthropic.com/v1/messages',
+			'https://api.anthropic.com/v1/messages', // phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- free version, bring your own key: calls the provider the site owner chose, with their own key. The WordPress AI Client needs WordPress 7.0; the plugin supports 6.6.
 			array(
 				'headers' => array(
 					'x-api-key'         => $api_key,
@@ -616,19 +615,10 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.2', $provider = '
 
 		// Build URL with API key
 		$model_id = $model;
-		$url      = "https://generativelanguage.googleapis.com/v1beta/models/{$model_id}:generateContent?key={$api_key}";
+		$url      = "https://generativelanguage.googleapis.com/v1beta/models/{$model_id}:generateContent?key={$api_key}"; // phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- free version, bring your own key: calls the provider the site owner chose, with their own key. The WordPress AI Client needs WordPress 7.0; the plugin supports 6.6.
 
-		// Make request to Gemini API
-		$response = wp_remote_post(
-			$url,
-			array(
-				'headers' => array(
-					'Content-Type' => 'application/json',
-				),
-				'body'    => wp_json_encode( $gemini_request ),
-				'timeout' => 360, // 6 minutes
-			)
-		);
+		// Make request to Gemini API, grounded with Google Search
+		$response = saiap_gemini_post_with_search( $url, $gemini_request, $model_id );
 
 		if ( is_wp_error( $response ) ) {
 			throw new Exception( esc_html( $response->get_error_message() ) );
@@ -652,18 +642,11 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.2', $provider = '
 		$body = wp_remote_retrieve_body( $response );
 		$data = json_decode( $body, true );
 
-		// Check response structure
-		if ( ! $data ||
-			! isset( $data['candidates'] ) ||
-			! isset( $data['candidates'][0] ) ||
-			! isset( $data['candidates'][0]['content'] ) ||
-			! isset( $data['candidates'][0]['content']['parts'] ) ||
-			! isset( $data['candidates'][0]['content']['parts'][0] ) ||
-			! isset( $data['candidates'][0]['content']['parts'][0]['text'] ) ) {
+		// Read the answer text (a grounded answer can span several parts)
+		$json_text = saiap_gemini_json_text( saiap_gemini_response_text( $data ) );
+		if ( '' === $json_text ) {
 			throw new Exception( 'Invalid response from Gemini API. Please check your API key and try again.' );
 		}
-
-		$json_text = $data['candidates'][0]['content']['parts'][0]['text'];
 
 		// Parse the JSON response
 		$structured_output = json_decode( $json_text, true );
@@ -725,7 +708,7 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.2', $provider = '
 		}
 
 		$response = wp_remote_post(
-			'https://api.openai.com/v1/responses',
+			'https://api.openai.com/v1/responses', // phpcs:ignore PluginCheck.CodeAnalysis.AIProvider.DirectIntegration -- free version, bring your own key: calls the provider the site owner chose, with their own key. The WordPress AI Client needs WordPress 7.0; the plugin supports 6.6.
 			array(
 				'headers' => array(
 					'Authorization' => 'Bearer ' . $api_key,
@@ -823,6 +806,224 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.2', $provider = '
 	);
 }
 
+/**
+ * Whether a Gemini model can take Google Search and JSON mode in one request.
+ *
+ * Gemini 3 and later can ("Structured outputs with tools" in the Gemini API docs).
+ * Gemini 2.x answers 400 to the pair, so it gets search with the JSON asked for in the prompt.
+ *
+ * @param string $model_id Gemini model id, e.g. gemini-3-flash-preview.
+ * @return bool
+ */
+function saiap_gemini_search_keeps_json_mode( $model_id ) {
+	return 1 === preg_match( '/^gemini-(\d+)/', (string) $model_id, $m ) && (int) $m[1] >= 3;
+}
+
+/**
+ * The answer text of a decoded Gemini response: every text part of the first candidate, joined.
+ * A grounded answer can arrive in more than one part. Thought parts are skipped.
+ *
+ * @param mixed $data Decoded generateContent response.
+ * @return string
+ */
+function saiap_gemini_response_text( $data ) {
+	$text = '';
+	if ( isset( $data['candidates'][0]['content']['parts'] ) && is_array( $data['candidates'][0]['content']['parts'] ) ) {
+		foreach ( $data['candidates'][0]['content']['parts'] as $part ) {
+			if ( isset( $part['text'] ) && is_string( $part['text'] ) && empty( $part['thought'] ) ) {
+				$text .= $part['text'];
+			}
+		}
+	}
+	return $text;
+}
+
+/**
+ * The JSON object inside a Gemini answer. In JSON mode the answer is the object. A grounded
+ * Gemini 2.x answer, asked for JSON in the prompt, can wrap it in a code fence or a sentence.
+ *
+ * @param string $text Answer text.
+ * @return string The object if one decodes, otherwise the text unchanged.
+ */
+function saiap_gemini_json_text( $text ) {
+	$start = strpos( $text, '{' );
+	$end   = strrpos( $text, '}' );
+	if ( false !== $start && false !== $end && $end > $start ) {
+		$object = substr( $text, $start, $end - $start + 1 );
+		if ( is_array( json_decode( $object, true ) ) ) {
+			return $object;
+		}
+	}
+	return $text;
+}
+
+/**
+ * Send a Gemini generateContent request with Google Search grounding, as the OpenAI and
+ * Anthropic requests carry web search.
+ *
+ * If Gemini refuses the grounded request with anything but a bad key (HTTP 400, e.g. the tool is
+ * not supported for this model, a 429 search quota, or a 5xx) or its answer holds no JSON object,
+ * the call is sent once more exactly as $request, without search, so search can never break
+ * Gemini generation. A 401 or 403 is the key itself, so it is not retried.
+ *
+ * @param string $url      generateContent URL, key included.
+ * @param array  $request  Request body without search, JSON mode on.
+ * @param string $model_id Gemini model id.
+ * @return array|WP_Error wp_remote_post() response.
+ */
+function saiap_gemini_post_with_search( $url, $request, $model_id ) {
+	$post = function ( $body ) use ( $url ) {
+		return wp_remote_post(
+			$url,
+			array(
+				'headers' => array(
+					'Content-Type' => 'application/json',
+				),
+				'body'    => wp_json_encode( $body ),
+				'timeout' => 360, // 6 minutes
+			)
+		);
+	};
+
+	$grounded          = $request;
+	$grounded['tools'] = array( array( 'google_search' => new stdClass() ) );
+	if ( ! saiap_gemini_search_keeps_json_mode( $model_id ) ) {
+		$config = isset( $grounded['generationConfig'] ) ? $grounded['generationConfig'] : array();
+		$schema = isset( $config['responseSchema'] ) ? $config['responseSchema'] : ( isset( $config['response_schema'] ) ? $config['response_schema'] : null );
+		unset( $config['responseMimeType'], $config['responseSchema'], $config['response_mime_type'], $config['response_schema'] );
+		$grounded['generationConfig'] = $config;
+		$last                         = count( $grounded['contents'] ) - 1;
+		$grounded['contents'][ $last ]['parts'][] = array(
+			'text' => 'Answer with one JSON object only, no code fence and no other text, matching this schema: ' . wp_json_encode( $schema ),
+		);
+	}
+
+	$response = $post( $grounded );
+	if ( is_wp_error( $response ) ) {
+		return $response;
+	}
+	$code = (int) wp_remote_retrieve_response_code( $response );
+	$text = saiap_gemini_response_text( json_decode( wp_remote_retrieve_body( $response ), true ) );
+	// Any refusal but a bad key (a 400, a 429 search quota, a 5xx) or an answer with no JSON: once more, without search.
+	$refused = ( $code < 200 || $code > 299 ) && 401 !== $code && 403 !== $code;
+	if ( $refused || ( 200 === $code && ! is_array( json_decode( saiap_gemini_json_text( $text ), true ) ) ) ) {
+		return $post( $request );
+	}
+	return $response;
+}
+
+
+/**
+ * The bundled model list, used when the backend registry cannot be reached.
+ *
+ * THE FIRST ENTRY OF EACH PROVIDER IS THAT PROVIDER'S DEFAULT MODEL, and no
+ * other file is allowed to name one. That is the fix rather than a style
+ * choice. Six places in five files carried the literal 'claude-opus-4-5', which
+ * this list has not offered since the 4.6 refresh and which the backend
+ * registry (wp-autopost-premium/src/services/modelsRegistryService.ts) does not
+ * offer either. Anthropic still serves that id, so nothing 404s and nothing
+ * shows up in api_usage: the failure is silent in both directions. The dropdown
+ * matches no <option>, so the browser renders the first one instead and tells
+ * the customer some other vendor writes their posts; and a BYOK key posts an id
+ * we stopped standing behind, on the customer's own bill, where our telemetry
+ * cannot see it at all. The day Anthropic retires it, that becomes a hard
+ * failure on installs we never touched.
+ *
+ * Deriving the default from the head of this list makes both impossible: to
+ * ship a default we do not offer, you have to delete the model you are
+ * defaulting to.
+ *
+ * Order the providers newest-first.
+ *
+ * @return array Provider => ( model_id => label ).
+ */
+function saiap_bundled_ai_models() {
+	// Read from the production registry (GET /api/models) on 2026-11-19, each provider's recommended model first.
+	return array(
+		'openai'    => array(
+			'gpt-5.6-terra' => 'GPT-5.6 Terra',
+			'gpt-5.6-sol'   => 'GPT-5.6 Sol',
+			'gpt-5.6-luna'  => 'GPT-5.6 Luna',
+			'gpt-5.5'       => 'GPT-5.5',
+			'gpt-5.5-pro'   => 'GPT-5.5 Pro',
+			'gpt-5.4'       => 'GPT-5.4',
+			'gpt-5.4-mini'  => 'GPT-5.4 Mini',
+			'gpt-5.4-nano'  => 'GPT-5.4 Nano',
+			'gpt-5.2'       => 'GPT-5.2',
+			'gpt-5.1'       => 'GPT-5.1',
+			'gpt-4.1'       => 'GPT-4.1',
+			'gpt-4.1-mini'  => 'GPT-4.1 Mini',
+			'gpt-4o'        => 'GPT-4o',
+			'o4-mini'       => 'o4 Mini',
+		),
+		'anthropic' => array(
+			'claude-opus-5'     => 'Claude Opus 5',
+			'claude-sonnet-5'   => 'Claude Sonnet 5',
+			'claude-opus-4-8'   => 'Claude Opus 4.8',
+			'claude-opus-4-7'   => 'Claude Opus 4.7',
+			'claude-opus-4-6'   => 'Claude Opus 4.6',
+			'claude-sonnet-4-6' => 'Claude Sonnet 4.6',
+			'claude-sonnet-4-5' => 'Claude Sonnet 4.5',
+			'claude-haiku-4-5'  => 'Claude Haiku 4.5',
+		),
+		// The default is a Flash model, not a preview: a free Gemini key can call it.
+		'gemini'    => array(
+			'gemini-3.8-flash'       => 'Gemini 3.8 Flash',
+			'gemini-3.7-flash'       => 'Gemini 3.7 Flash',
+			'gemini-3.6-flash'       => 'Gemini 3.6 Flash',
+			'gemini-3.5-flash'       => 'Gemini 3.5 Flash',
+			'gemini-3.5-flash-lite'  => 'Gemini 3.5 Flash Lite',
+			'gemini-3.1-pro-preview' => 'Gemini 3.1 Pro (preview)',
+			'gemini-3-flash-preview' => 'Gemini 3 Flash (preview)',
+			'gemini-3.1-flash-lite'  => 'Gemini 3.1 Flash Lite',
+			'gemini-2.5-pro'         => 'Gemini 2.5 Pro',
+			'gemini-2.5-flash'       => 'Gemini 2.5 Flash',
+			'gemini-2.5-flash-lite'  => 'Gemini 2.5 Flash Lite',
+		),
+	);
+}
+
+/**
+ * The default model id for a provider.
+ *
+ * The head of that provider's bundled list, never a literal. Callers use this
+ * anywhere a model id has to be named without one already being stored.
+ *
+ * @param string $provider 'openai', 'anthropic' or 'gemini'.
+ * @return string A model id, or '' for a provider we do not bundle.
+ */
+function saiap_default_model_for_provider( $provider ) {
+	$bundled = saiap_bundled_ai_models();
+
+	if ( ! isset( $bundled[ $provider ] ) || empty( $bundled[ $provider ] ) ) {
+		return '';
+	}
+
+	$ids = array_keys( $bundled[ $provider ] );
+
+	return (string) $ids[0];
+}
+
+/**
+ * The first model id in a provider list, for falling back to something the
+ * dropdown actually offers.
+ *
+ * Takes the list being rendered rather than the bundled one, because the
+ * registry can serve a different set: falling back to a model the rendered
+ * <select> does not contain is the bug this replaces.
+ *
+ * @param array $provider_models model_id => label, one provider's list.
+ * @return string A model id, or '' for an empty list.
+ */
+function saiap_first_model_in_list( $provider_models ) {
+	if ( ! is_array( $provider_models ) || empty( $provider_models ) ) {
+		return '';
+	}
+
+	$ids = array_keys( $provider_models );
+
+	return (string) $ids[0];
+}
 
 /**
  * Get available AI models for all providers
@@ -830,31 +1031,23 @@ function saiap_generate_post_content( $prompt, $model = 'gpt-5.2', $provider = '
  * @return array Array of models grouped by provider
  */
 function saiap_get_ai_models() {
-	// Fallback bundled list used when API is unavailable
-	$fallback = array(
-		'openai'    => array(
-			'gpt-5.2'    => 'GPT-5.2',
-			'gpt-5.1'    => 'GPT-5.1',
-			'gpt-5'      => 'GPT-5',
-			'gpt-4o'     => 'GPT-4o',
-		),
-		'anthropic' => array(
-			'claude-opus-4-6'   => 'Claude Opus 4.6',
-			'claude-sonnet-4-5' => 'Claude Sonnet 4.5',
-			'claude-haiku-4-5'  => 'Claude Haiku 4.5',
-			'claude-opus-4-5'   => 'Claude Opus 4.5',
-		),
-		'gemini'    => array(
-			'gemini-3-pro-preview'   => 'Gemini 3 Pro',
-			'gemini-2.5-pro'         => 'Gemini 2.5 Pro',
-			'gemini-2.5-flash'       => 'Gemini 2.5 Flash',
-			'gemini-2.5-flash-lite'  => 'Gemini 2.5 Flash Lite',
-		),
-	);
+	$fallback = saiap_bundled_ai_models();
+
+	// The free path (her own AI key) uses the list shipped in the plugin, with no request to ClearPost. A model she
+	// saved that the list no longer has stays in it, so no dropdown switches her model behind her back.
+	if ( saiap_is_free_path() ) {
+		foreach ( $fallback as $provider => $list ) {
+			$saved = (string) get_option( "saiap_{$provider}_model", '' );
+			if ( '' !== $saved && ! isset( $list[ $saved ] ) ) {
+				$fallback[ $provider ][ $saved ] = $saved;
+			}
+		}
+		return $fallback;
+	}
 
 	// Fetch from models endpoint (no caching for now)
 	$response = wp_remote_get(
-		'https://saiap.gopurposego.com/api/models',
+		SAIAP_PREMIUM_API_URL . '/api/models',
 		array(
 			'timeout' => 15,
 			'headers' => array(
@@ -900,8 +1093,22 @@ function saiap_ajax_models_list() {
 		wp_send_json_error( 'Insufficient permissions' );
 	}
 
+	// The free path: the list shipped in the plugin, in the registry's shape, with no request to ClearPost.
+	if ( saiap_is_free_path() ) {
+		$providers = array();
+		foreach ( saiap_get_ai_models() as $provider => $models ) {
+			foreach ( $models as $id => $name ) {
+				$providers[ $provider ]['models'][] = array(
+					'id'   => $id,
+					'name' => $name,
+				);
+			}
+		}
+		wp_send_json_success( array( 'providers' => $providers ) );
+	}
+
 	$response = wp_remote_get(
-		'https://saiap.gopurposego.com/api/models',
+		SAIAP_PREMIUM_API_URL . '/api/models',
 		array(
 			'timeout' => 30,
 			'headers' => array( 'Accept' => 'application/json' ),
@@ -927,8 +1134,13 @@ add_action( 'wp_ajax_saiap_models_list', 'saiap_ajax_models_list' );
  * Cron callback to refresh the models registry transient in the background.
  */
 function saiap_cron_refresh_models_registry() {
+	// The free path never asks ClearPost for the model list.
+	if ( saiap_is_free_path() ) {
+		return;
+	}
+
 	$response = wp_remote_get(
-		'https://saiap.gopurposego.com/api/models',
+		SAIAP_PREMIUM_API_URL . '/api/models',
 		array(
 			'timeout' => 15,
 			'headers' => array( 'Accept' => 'application/json' ),
