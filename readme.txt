@@ -3,7 +3,7 @@ Contributors: purposego
 Tags: auto blogging, ai blog writer, ai content generator, ai writer, ai seo plugin
 Requires at least: 6.6
 Tested up to: 7.1
-Stable tag: 3.0.4
+Stable tag: 3.0.6
 Requires PHP: 7.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -224,6 +224,9 @@ ClearPost connects to these services. Nothing is sent until you use the feature 
 3.0 turns ClearPost into a site agent you guide from a chat on your dashboard. On a trial or subscription, posts wait as drafts until you allow the agent to publish them, in the chat or in Settings.
 
 == Changelog ==
+
+= 3.0.6 =
+* Fixed: ClearPost now reads your published posts and pages of any age, even when newer drafts are waiting, so the agent can add links between your live pages and your new posts.
 
 = 3.0.4 =
 * Fixed: on a phone or small tablet, the ClearPost start screen and the Premium tab offers now read in one column, with Start full width, the price under it and the first 15 minutes below.

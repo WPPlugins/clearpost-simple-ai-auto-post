@@ -703,20 +703,55 @@ function saiap_get_site_context() {
 		unset( $public_post_types['attachment'] );
 	}
 
-	// Get recent posts from all public post types
-	$args = array(
-		'post_type'        => array_values( $public_post_types ),  // Use all public post types
-		'posts_per_page'   => $post_limit,
-		'post_status'      => array( 'publish', 'draft' ),
-		'orderby'          => 'date',
-		'order'            => 'DESC',
-		'date_query'       => array(
+	// The newest $post_limit posts and drafts from the last $post_age days, as through 3.0.4.
+	$post_types = array_values( $public_post_types );
+	$recent     = array(
+		'post_type'      => $post_types,
+		'post_status'    => array( 'publish', 'draft' ),
+		'posts_per_page' => $post_limit,
+		'orderby'        => 'date',
+		'order'          => 'DESC',
+		'date_query'     => array(
 			array(
 				'after'     => $post_age . ' days ago',
 				'inclusive' => true,
 			),
 		),
-		'suppress_filters' => false,
+	);
+	$id_queries = array( $recent );
+	if ( saiap_has_premium_access() ) {
+		// Live items of any age as setup reads them (saiap_live_item_queries()), and drafts as before. One list of the
+		// 50 newest from the last year, drafts included, let a customer site with about 50 unapproved drafts send no
+		// live page at all, and live pages older than a year were never sent, so the agent had no page to add links
+		// from or to (2026-11-25). The agent and its links come with premium; other sites keep the read above.
+		$recent['post_status'] = 'draft';
+		$id_queries            = saiap_live_item_queries();
+		$id_queries[]          = $recent;
+	}
+	$post_ids = array();
+	foreach ( $id_queries as $id_query ) {
+		$post_ids = array_merge(
+			$post_ids,
+			get_posts(
+				array(
+					'fields'           => 'ids',
+					'suppress_filters' => false,
+				) + $id_query
+			)
+		);
+	}
+
+	$args = array(
+		'post_type'              => $post_types,
+		'post__in'               => $post_ids ? $post_ids : array( 0 ), // An empty post__in would mean every post.
+		'posts_per_page'         => -1,
+		'post_status'            => array( 'publish', 'draft' ),
+		'orderby'                => 'date',
+		'order'                  => 'DESC',
+		'ignore_sticky_posts'    => true,
+		'suppress_filters'       => false,
+		// Up to about 2,500 items, and a page builder can keep megabytes of meta per page: read meta only if a filter asks.
+		'update_post_meta_cache' => false,
 	);
 
 	$query = new WP_Query( $args );

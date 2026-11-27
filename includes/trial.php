@@ -1924,13 +1924,53 @@ function saiap_setup_nudged() {
 	return false;
 }
 
-/** The most posts (types other than pages and products) setup reads (N44). */
+/** The most posts (types other than pages and products) setup and the daily context sync read (N44). */
 if ( ! defined( 'SAIAP_SETUP_MAX_POSTS' ) ) {
 	define( 'SAIAP_SETUP_MAX_POSTS', 500 );
 }
 /** The size the posts list is kept under, below the backend's 10 MB body limit (N44). */
 if ( ! defined( 'SAIAP_SETUP_MAX_BYTES' ) ) {
 	define( 'SAIAP_SETUP_MAX_BYTES', 9000000 );
+}
+/** The types read whole, never cut to SAIAP_SETUP_MAX_POSTS. */
+if ( ! defined( 'SAIAP_WHOLE_ITEM_TYPES' ) ) {
+	define( 'SAIAP_WHOLE_ITEM_TYPES', array( 'page', 'product' ) );
+}
+
+/**
+ * The live items ClearPost reads, for setup and the daily context sync alike: every published page and product (setup
+ * reports "Read 14 pages" and "Read 42 products in your shop", so a cut would make those numbers wrong), and every
+ * published item of the other public types up to the SAIAP_SETUP_MAX_POSTS newest (N44: it was 50). The page and
+ * product reads stop at 1,000 each so a very large shop cannot stall the request.
+ *
+ * @return array[] WP_Query args, newest first: one per whole type, then one for the other public types.
+ */
+function saiap_live_item_queries() {
+	$public_post_types = get_post_types( array( 'public' => true ), 'names' );
+	unset( $public_post_types['attachment'] );
+	$whole_types = array_values( array_intersect( SAIAP_WHOLE_ITEM_TYPES, $public_post_types ) );
+	$other_types = array_values( array_diff( $public_post_types, $whole_types ) );
+
+	$queries = array();
+	foreach ( $whole_types as $whole_type ) {
+		$queries[] = array(
+			'post_type'      => $whole_type,
+			'posts_per_page' => 1000,
+			'post_status'    => 'publish',
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+		);
+	}
+	if ( $other_types ) {
+		$queries[] = array(
+			'post_type'      => $other_types,
+			'posts_per_page' => SAIAP_SETUP_MAX_POSTS,
+			'post_status'    => 'publish',
+			'orderby'        => 'date',
+			'order'          => 'DESC',
+		);
+	}
+	return $queries;
 }
 
 /**
@@ -1977,37 +2017,8 @@ function saiap_trigger_automated_setup( $wizard_data = null ) {
 		$site_data['store'] = $store;
 	}
 
-	// What setup reads: every published page and product (setup reports "Read 14 pages" and "Read 42 products in
-	// your shop", so a cut would make those numbers wrong), and every published item of the other public types up to
-	// the 500 newest (N44: it was 50, and wordpressaitools.com has 108 posts). The page and product reads stop at
-	// 1,000 each so a very large shop cannot stall the request.
-	$public_post_types = get_post_types( array( 'public' => true ), 'names' );
-	unset( $public_post_types['attachment'] );
-	$whole_types = array_values( array_intersect( array( 'page', 'product' ), $public_post_types ) );
-	$other_types = array_values( array_diff( $public_post_types, $whole_types ) );
-
-	$queries = array();
-	foreach ( $whole_types as $whole_type ) {
-		$queries[] = array(
-			'post_type'      => $whole_type,
-			'posts_per_page' => 1000,
-			'post_status'    => 'publish',
-			'orderby'        => 'date',
-			'order'          => 'DESC',
-		);
-	}
-	if ( $other_types ) {
-		$queries[] = array(
-			'post_type'      => $other_types,
-			'posts_per_page' => SAIAP_SETUP_MAX_POSTS,
-			'post_status'    => 'publish',
-			'orderby'        => 'date',
-			'order'          => 'DESC',
-		);
-	}
-
 	$posts = array();
-	foreach ( $queries as $query_args ) {
+	foreach ( saiap_live_item_queries() as $query_args ) {
 		$query = new WP_Query( $query_args );
 		if ( ! $query->have_posts() ) {
 			continue;
@@ -2062,7 +2073,7 @@ function saiap_trigger_automated_setup( $wizard_data = null ) {
 	// the content is that large the oldest posts are left out until it fits (pages and products always go).
 	$whole_count = 0;
 	foreach ( $posts as $item ) {
-		$whole_count += in_array( $item['post_type'], $whole_types, true ) ? 1 : 0;
+		$whole_count += in_array( $item['post_type'], SAIAP_WHOLE_ITEM_TYPES, true ) ? 1 : 0;
 	}
 	while ( count( $posts ) > $whole_count && strlen( (string) wp_json_encode( $posts ) ) > SAIAP_SETUP_MAX_BYTES ) {
 		array_pop( $posts );
